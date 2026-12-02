@@ -1,7 +1,7 @@
 {
   "name": "pfetl-household",
   "description": "Personal Finance ETL Household Android application.",
-  "version": "0.1.0-dev.1",
+  "version": "0.1.0-dev.2",
   "repository": "https://github.com/tks18/pfetl-household",
   "author": "tks18 <tksudharshan@gmail.com>",
   "license": "GPL-3.0-or-later",

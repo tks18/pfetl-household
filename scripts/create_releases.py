@@ -124,20 +124,44 @@ def publish_release(
         f.write(body)
         temp_notes_file = f.name
 
-    cmd = [
-        "gh",
-        "release",
-        "create",
-        tag,
-        "--title",
-        title,
-        "--notes-file",
-        temp_notes_file,
-    ]
-    if is_draft:
-        cmd.append("--draft")
-    if is_prerelease:
-        cmd.append("--prerelease")
+    existing = subprocess.run(
+        ["gh", "release", "view", tag],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    if existing.returncode == 0:
+        cmd = [
+            "gh",
+            "release",
+            "edit",
+            tag,
+            "--title",
+            title,
+            "--notes-file",
+            temp_notes_file,
+            f"--draft={'true' if is_draft else 'false'}",
+            f"--prerelease={'true' if is_prerelease else 'false'}",
+        ]
+        action_verb = "updated"
+    else:
+        cmd = [
+            "gh",
+            "release",
+            "create",
+            tag,
+            "--title",
+            title,
+            "--notes-file",
+            temp_notes_file,
+        ]
+        if is_draft:
+            cmd.append("--draft")
+        if is_prerelease:
+            cmd.append("--prerelease")
+        action_verb = "released"
 
     flags: list[str] = []
     if is_prerelease:
@@ -148,10 +172,10 @@ def publish_release(
 
     try:
         subprocess.run(cmd, cwd=repo_dir, check=True)
-        print(f"✔ Successfully released {tag}{suffix}")
+        print(f"✔ Successfully {action_verb} {tag}{suffix}")
         return 0
     except subprocess.CalledProcessError as e:
-        print(f"✘ Failed to create release for {tag}: {e}")
+        print(f"✘ Failed to publish release for {tag}: {e}")
         return e.returncode or 1
     finally:
         Path(temp_notes_file).unlink(missing_ok=True)

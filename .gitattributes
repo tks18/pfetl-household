@@ -1,0 +1,2 @@
+# Exclude repository automation scripts from GitHub language statistics
+scripts/** linguist-vendored

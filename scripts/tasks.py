@@ -5,8 +5,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.create_pr import get_project_root, main as create_pr_main
-from scripts.create_releases import is_prerelease_version, parse_changelog, run_release_cli
+from scripts.create_pr import get_project_root
+from scripts.create_pr import main as create_pr_main
+from scripts.create_releases import (
+    is_prerelease_version,
+    parse_changelog,
+    run_release_cli,
+)
 
 ANDROID_APP_ID = "io.github.tks18.pfetl.household"
 ANDROID_MAIN_ACTIVITY = "io.github.tks18.pfetl.household.android.MainActivity"
@@ -105,7 +110,9 @@ def verify_perf():
 
 def verify_all():
     """Run all Gradle verification gates (fast, full, visual, performance)."""
-    sys.exit(_run_gradle("verifyFast", "verifyFull", "verifyVisual", "verifyPerformance"))
+    sys.exit(
+        _run_gradle("verifyFast", "verifyFull", "verifyVisual", "verifyPerformance")
+    )
 
 
 def test_all():
@@ -242,7 +249,12 @@ def commit_overrides_preview():
     from scripts.auto_commit import main as auto_commit_main
 
     passed_args = sys.argv[1:]
-    sys.argv = [sys.argv[0], "--map", ".commit_overrides.json", "--dry-run"] + passed_args
+    sys.argv = [
+        sys.argv[0],
+        "--map",
+        ".commit_overrides.json",
+        "--dry-run",
+    ] + passed_args
     sys.exit(auto_commit_main())
 
 
@@ -251,7 +263,13 @@ def commit_overrides_only():
     from scripts.auto_commit import main as auto_commit_main
 
     passed_args = sys.argv[1:]
-    sys.argv = [sys.argv[0], "--map", ".commit_overrides.json", "--only-mapped", "--run"] + passed_args
+    sys.argv = [
+        sys.argv[0],
+        "--map",
+        ".commit_overrides.json",
+        "--only-mapped",
+        "--run",
+    ] + passed_args
     sys.exit(auto_commit_main())
 
 
@@ -271,7 +289,7 @@ def pr_create():
     sys.exit(create_pr_main(passed_args))
 
 
-def release_pipeline(with_pr: bool = True, draft: bool = True):
+def release_pipeline(with_pr: bool = True, draft: bool = False):
     """Execute post-tag release pipeline: git push -> create/update PR -> GitHub release."""
     from rich.console import Console
 
@@ -286,31 +304,50 @@ def release_pipeline(with_pr: bool = True, draft: bool = True):
 
     is_pre = is_prerelease_version(latest_version) if latest_version else False
 
-    console.print("\n[bold cyan]═════ Starting Automated Post-Release Pipeline ═════[/bold cyan]\n")
+    console.print(
+        "\n[bold cyan]═════ Starting Automated Post-Release Pipeline ═════[/bold cyan]\n"
+    )
 
     # Step 1: Git Push with follow-tags to origin dev
-    console.print("[bold yellow]Step 1: Pushing commits and release tags to origin dev...[/bold yellow]")
-    push_proc = subprocess.run(["git", "push", "--follow-tags", "origin", "dev"], cwd=root_dir, check=False)
+    console.print(
+        "[bold yellow]Step 1: Pushing commits and release tags to origin dev...[/bold yellow]"
+    )
+    push_proc = subprocess.run(
+        ["git", "push", "--follow-tags", "origin", "dev"], cwd=root_dir, check=False
+    )
     if push_proc.returncode != 0:
         console.print("[bold red]Pipeline aborted: git push failed.[/bold red]")
         sys.exit(push_proc.returncode)
 
     # Step 2: Create/update PR from dev into master (idempotent for both prereleases and milestone releases)
     if with_pr:
-        console.print("\n[bold yellow]Step 2: Creating/updating Pull Request into master...[/bold yellow]")
+        console.print(
+            "\n[bold yellow]Step 2: Creating/updating Pull Request into master...[/bold yellow]"
+        )
         pr_code = create_pr_main(["--run", "--head", "dev", "--base", "master"])
         if pr_code != 0:
-            console.print("[bold red]Pipeline warning: PR creation had errors.[/bold red]")
+            console.print(
+                "[bold red]Pipeline warning: PR creation had errors.[/bold red]"
+            )
 
-    # Step 3: Create GitHub Release (auto-marks --prerelease when SemVer has a prerelease suffix)
-    step_label = "GitHub Draft Prerelease" if (is_pre and draft) else ("GitHub Prerelease" if is_pre else "GitHub Draft Release")
-    console.print(f"\n[bold yellow]Step 3: Creating {step_label} for latest version...[/bold yellow]")
+    # Step 3: Create or publish GitHub Release (auto-marks --prerelease when SemVer has a prerelease suffix)
+    if is_pre:
+        step_label = "GitHub Draft Prerelease" if draft else "GitHub Prerelease"
+    else:
+        step_label = "GitHub Draft Release" if draft else "GitHub Release"
+    console.print(
+        f"\n[bold yellow]Step 3: Publishing {step_label} for latest version...[/bold yellow]"
+    )
     rel_flags = ["--latest", "--run"]
     if draft:
         rel_flags.append("--draft")
     rel_code = run_release_cli(rel_flags)
     if rel_code != 0:
-        console.print("[bold red]Pipeline warning: Release creation had errors.[/bold red]")
+        console.print(
+            "[bold red]Pipeline warning: Release creation had errors.[/bold red]"
+        )
 
-    console.print("\n[bold green]═════ Automated Post-Release Pipeline Completed ═════[/bold green]\n")
+    console.print(
+        "\n[bold green]═════ Automated Post-Release Pipeline Completed ═════[/bold green]\n"
+    )
     sys.exit(0)
