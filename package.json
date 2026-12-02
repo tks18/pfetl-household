@@ -1,0 +1,52 @@
+{
+  "name": "pfetl-household",
+  "description": "Personal Finance ETL Household Android application.",
+  "version": "0.0.0",
+  "repository": "https://github.com/tks18/pfetl-household",
+  "author": "tks18 <tksudharshan@gmail.com>",
+  "license": "GPL-3.0-or-later",
+  "packageManager": "yarn@4.12.0",
+  "homepage": "https://github.com/tks18/pfetl-household",
+  "bugs": {
+    "url": "https://github.com/tks18/pfetl-household/issues"
+  },
+  "keywords": [
+    "personal-finance",
+    "household",
+    "android",
+    "kotlin"
+  ],
+  "scripts": {
+    "git:stage": "git add",
+    "git:commit": "cz",
+    "git:push": "git push --follow-tags origin dev",
+    "release": "standard-version --commit-all",
+    "release:pre": "standard-version --commit-all --prerelease",
+    "release:patch": "standard-version --commit-all --release-as patch",
+    "release:minor": "standard-version --commit-all --release-as minor",
+    "release:major": "standard-version --commit-all --release-as major",
+    "release:as": "standard-version --commit-all --release-as",
+    "gh:release:preview": "python -c \"from scripts.tasks import release_preview; release_preview()\"",
+    "gh:release:preview:all": "python -c \"from scripts.tasks import release_preview_all; release_preview_all()\"",
+    "gh:release:dry-run": "python -c \"from scripts.tasks import release_dry_run; release_dry_run()\"",
+    "gh:release:latest": "python -c \"from scripts.tasks import release_latest; release_latest()\"",
+    "gh:release:latest:draft": "python -c \"from scripts.tasks import release_latest_draft; release_latest_draft()\"",
+    "gh:release:all": "python -c \"from scripts.tasks import release_all; release_all()\"",
+    "gh:release:all:draft": "python -c \"from scripts.tasks import release_all_draft; release_all_draft()\"",
+    "gh:pr:preview": "python -c \"from scripts.tasks import pr_preview; pr_preview()\"",
+    "gh:pr:create": "python -c \"from scripts.tasks import pr_create; pr_create()\"",
+    "release:pipeline": "python -c \"from scripts.tasks import release_pipeline; release_pipeline()\"",
+    "release:flow": "standard-version --commit-all && python -c \"from scripts.tasks import release_pipeline; release_pipeline()\"",
+    "release:flow:patch": "standard-version --commit-all --release-as patch && python -c \"from scripts.tasks import release_pipeline; release_pipeline()\"",
+    "release:flow:minor": "standard-version --commit-all --release-as minor && python -c \"from scripts.tasks import release_pipeline; release_pipeline()\"",
+    "release:flow:major": "standard-version --commit-all --release-as major && python -c \"from scripts.tasks import release_pipeline; release_pipeline()\"",
+    "commit:auto": "python -c \"from scripts.tasks import commit; commit()\"",
+    "commit:preview": "python -c \"from scripts.tasks import commit_preview; commit_preview()\"",
+    "commit:run": "python -c \"from scripts.tasks import commit_run; commit_run()\"",
+    "commit:interactive": "python -c \"from scripts.tasks import commit_interactive; commit_interactive()\"",
+    "commit:i": "python -c \"from scripts.tasks import commit_interactive; commit_interactive()\"",
+    "commit:overrides": "python -c \"from scripts.tasks import commit_overrides; commit_overrides()\"",
+    "commit:overrides:preview": "python -c \"from scripts.tasks import commit_overrides_preview; commit_overrides_preview()\"",
+    "commit:overrides:only": "python -c \"from scripts.tasks import commit_overrides_only; commit_overrides_only()\""
+  }
+}
