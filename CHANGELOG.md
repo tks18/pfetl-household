@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.1](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.0...v0.1.0-dev.1) (2026-12-02)
+
+
+### CI 🛠
+
+* **tasks:** enable automatic PR creation for prereleases ([e2f28d8](https://github.com/tks18/pfetl-household/commit/e2f28d8245084e23511da6977013edc470169a7a))
+
+
+### Features 🔥
+
+* **foundation:** add AppResult, HouseholdId, and HouseholdClock types ([fa657db](https://github.com/tks18/pfetl-household/commit/fa657db8221107ee9c815b15f8484784313f02df))
+* **platform:** add Android and JVM IdGenerator and clock adapters ([5895e09](https://github.com/tks18/pfetl-household/commit/5895e0924b56d67ecdd9dbcc10cb33688eae9eac))
+
+
+### Tests 🧪
+
+* **foundation:** cover typed IDs, clock doubles, and AppResult errors ([d187ca9](https://github.com/tks18/pfetl-household/commit/d187ca95562d147eff1110e57c92b36aa400f4dc))
+
+
+### Others 🔧
+
+* **scripts:** add lint, test, dev, and app run scripts to yarn ([369f8f2](https://github.com/tks18/pfetl-household/commit/369f8f244b05960607c4733e3eeb00099e12b7de))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 002 complete in roadmap tracker ([58bf4d6](https://github.com/tks18/pfetl-household/commit/58bf4d6c702a8674f303eb7dd90f0db7f14be3c4))
+
 ## 0.1.0-dev.0 (2026-12-02)
 
 

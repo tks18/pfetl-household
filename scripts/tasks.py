@@ -1,10 +1,15 @@
 # pylint: skip-file
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from scripts.create_pr import get_project_root, main as create_pr_main
 from scripts.create_releases import is_prerelease_version, parse_changelog, run_release_cli
+
+ANDROID_APP_ID = "io.github.tks18.pfetl.household"
+ANDROID_MAIN_ACTIVITY = "io.github.tks18.pfetl.household.android.MainActivity"
 
 
 def _gradle_wrapper(root_dir: Path) -> str:
@@ -14,21 +19,144 @@ def _gradle_wrapper(root_dir: Path) -> str:
     return str(root_dir / "gradlew")
 
 
+def _run_gradle(*tasks: str) -> int:
+    root_dir = get_project_root()
+    extra_args = sys.argv[1:]
+    cmd = [_gradle_wrapper(root_dir), *tasks, "--console=plain", *extra_args]
+    return subprocess.call(cmd, cwd=root_dir)
+
+
+def _find_adb(root_dir: Path) -> str:
+    on_path = shutil.which("adb")
+    if on_path:
+        return on_path
+
+    exe_name = "adb.exe" if sys.platform == "win32" else "adb"
+    for env_var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        sdk_env = os.environ.get(env_var)
+        if sdk_env:
+            candidate = Path(sdk_env) / "platform-tools" / exe_name
+            if candidate.exists():
+                return str(candidate)
+
+    local_props = root_dir / "local.properties"
+    if local_props.exists():
+        for raw_line in local_props.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if line.startswith("sdk.dir="):
+                raw_dir = line.split("=", 1)[1].strip()
+                # Unescape Java properties path separators (e.g. C\:\\Users\\...)
+                sdk_path = raw_dir.replace("\\\\", "\\").replace("\\:", ":")
+                candidate = Path(sdk_path) / "platform-tools" / exe_name
+                if candidate.exists():
+                    return str(candidate)
+
+    return exe_name
+
+
+def gradle_tasks(*tasks: str):
+    """Run arbitrary Gradle tasks forwarded from Yarn scripts."""
+    sys.exit(_run_gradle(*tasks))
+
+
+def lint():
+    """Run ktlintCheck across all Gradle modules."""
+    sys.exit(
+        _run_gradle(
+            ":shared:ktlintCheck",
+            ":androidApp:ktlintCheck",
+            ":desktopApp:ktlintCheck",
+            ":benchmark:ktlintCheck",
+        )
+    )
+
+
+def lint_fix():
+    """Run ktlintFormat across all Gradle modules."""
+    sys.exit(
+        _run_gradle(
+            ":shared:ktlintFormat",
+            ":androidApp:ktlintFormat",
+            ":desktopApp:ktlintFormat",
+            ":benchmark:ktlintFormat",
+        )
+    )
+
+
 def verify_fast():
     """Run Gradle verifyFast (ktlint checks, shared/desktop/android unit tests, debug & desktop builds)."""
-    root_dir = get_project_root()
-    sys.exit(subprocess.call([_gradle_wrapper(root_dir), "verifyFast", "--console=plain"], cwd=root_dir))
+    sys.exit(_run_gradle("verifyFast"))
 
 
 def verify_full():
     """Run Gradle verifyFast + verifyFull gates."""
-    root_dir = get_project_root()
+    sys.exit(_run_gradle("verifyFast", "verifyFull"))
+
+
+def verify_visual():
+    """Run Gradle verifyVisual gate."""
+    sys.exit(_run_gradle("verifyVisual"))
+
+
+def verify_perf():
+    """Run Gradle verifyPerformance gate."""
+    sys.exit(_run_gradle("verifyPerformance"))
+
+
+def verify_all():
+    """Run all Gradle verification gates (fast, full, visual, performance)."""
+    sys.exit(_run_gradle("verifyFast", "verifyFull", "verifyVisual", "verifyPerformance"))
+
+
+def test_all():
+    """Run all JVM and Android host unit test suites."""
     sys.exit(
-        subprocess.call(
-            [_gradle_wrapper(root_dir), "verifyFast", "verifyFull", "--console=plain"],
-            cwd=root_dir,
+        _run_gradle(
+            ":shared:jvmTest",
+            ":shared:testAndroidHostTest",
+            ":androidApp:testDebugUnitTest",
+            ":desktopApp:jvmTest",
         )
     )
+
+
+def android_run():
+    """Install debug APK on connected Android device/emulator and launch MainActivity."""
+    root_dir = get_project_root()
+    install_code = _run_gradle(":androidApp:installDebug")
+    if install_code != 0:
+        sys.exit(install_code)
+
+    adb_bin = _find_adb(root_dir)
+    component = f"{ANDROID_APP_ID}/{ANDROID_MAIN_ACTIVITY}"
+    launch_code = subprocess.call(
+        [adb_bin, "shell", "am", "start", "-W", "-n", component],
+        cwd=root_dir,
+    )
+    sys.exit(launch_code)
+
+
+def android_logcat():
+    """Stream Android logcat filtered to the running app PID (or full device log if not running)."""
+    root_dir = get_project_root()
+    adb_bin = _find_adb(root_dir)
+    pid_proc = subprocess.run(
+        [adb_bin, "shell", "pidof", "-s", ANDROID_APP_ID],
+        cwd=root_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    pid = pid_proc.stdout.strip()
+    cmd = [adb_bin, "logcat", "-v", "time"]
+    if pid:
+        cmd.append(f"--pid={pid}")
+    sys.exit(subprocess.call(cmd, cwd=root_dir))
+
+
+def desktop_run():
+    """Run the Compose Desktop companion app."""
+    sys.exit(_run_gradle(":desktopApp:run"))
 
 
 def release_preview():
@@ -143,13 +271,8 @@ def pr_create():
     sys.exit(create_pr_main(passed_args))
 
 
-def release_pipeline(with_pr: bool | None = None, draft: bool = True):
-    """Execute post-tag release pipeline: git push -> (optional PR for milestone releases) -> GitHub release.
-
-    For SemVer prereleases (e.g. v0.1.0-dev.0, v0.1.0-alpha.1, v1.0.0-beta.1), pushes to dev and
-    publishes a GitHub `--prerelease` without forcing a dev -> master PR unless `with_pr=True`.
-    For milestone/stable releases (e.g. v0.1.0, v1.0.0), opens/updates the dev -> master PR too.
-    """
+def release_pipeline(with_pr: bool = True, draft: bool = True):
+    """Execute post-tag release pipeline: git push -> create/update PR -> GitHub release."""
     from rich.console import Console
 
     console = Console()
@@ -162,7 +285,6 @@ def release_pipeline(with_pr: bool | None = None, draft: bool = True):
             latest_version = entries[0]["version"]
 
     is_pre = is_prerelease_version(latest_version) if latest_version else False
-    should_open_pr = (not is_pre) if with_pr is None else with_pr
 
     console.print("\n[bold cyan]═════ Starting Automated Post-Release Pipeline ═════[/bold cyan]\n")
 
@@ -173,17 +295,12 @@ def release_pipeline(with_pr: bool | None = None, draft: bool = True):
         console.print("[bold red]Pipeline aborted: git push failed.[/bold red]")
         sys.exit(push_proc.returncode)
 
-    # Step 2: Create/update PR from dev into master on milestone releases (or if explicitly requested)
-    if should_open_pr:
+    # Step 2: Create/update PR from dev into master (idempotent for both prereleases and milestone releases)
+    if with_pr:
         console.print("\n[bold yellow]Step 2: Creating/updating Pull Request into master...[/bold yellow]")
         pr_code = create_pr_main(["--run", "--head", "dev", "--base", "master"])
         if pr_code != 0:
             console.print("[bold red]Pipeline warning: PR creation had errors.[/bold red]")
-    else:
-        console.print(
-            f"\n[dim]Step 2: Skipping dev -> master PR for prerelease '{latest_version}' "
-            "(PR opens automatically when cutting milestone release).[/dim]"
-        )
 
     # Step 3: Create GitHub Release (auto-marks --prerelease when SemVer has a prerelease suffix)
     step_label = "GitHub Draft Prerelease" if (is_pre and draft) else ("GitHub Prerelease" if is_pre else "GitHub Draft Release")
