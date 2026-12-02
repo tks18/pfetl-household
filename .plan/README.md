@@ -39,11 +39,11 @@ No other planning file is required.
 
 ## 1. Product contract
 
-**Product name:** PFETL Household  
-**Repository:** `pfetl-household`  
-**Primary platform:** Android  
-**Companion platform:** Windows 10+ 64-bit  
-**Primary user:** Shan  
+**Product name:** PFETL Household
+**Repository:** `pfetl-household`
+**Primary platform:** Android
+**Companion platform:** Windows 10+ 64-bit
+**Primary user:** Shan
 
 PFETL Household replaces Money Manager as the authoritative day-to-day household-finance application while preserving the financial behavior that matters in Shan's real historical data and workflows.
 
@@ -1230,7 +1230,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 
 | Done | Phase | Implementation phase | Target release |
 |---|---:|---|---|
-| [ ] | **001** | [Development Environment and Three-Module Repository Bootstrap](phases/001-development-environment-and-three-module-repository-bootstrap.md) | `v0.1.0` |
+| [x] | **001** | [Development Environment and Three-Module Repository Bootstrap](phases/001-development-environment-and-three-module-repository-bootstrap.md) | `v0.1.0` |
 | [ ] | **002** | [Kotlin Foundations Through Canonical Value Types](phases/002-kotlin-foundations-through-canonical-value-types.md) | `v0.1.0` |
 | [ ] | **003** | [Architecture, Ports and Composition Roots](phases/003-architecture-ports-and-composition-roots.md) | `v0.1.0` |
 | [ ] | **004** | [Android Material 3 Expressive App Shell](phases/004-android-material-3-expressive-app-shell.md) | `v0.1.0` |

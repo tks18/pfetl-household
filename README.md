@@ -1,0 +1,40 @@
+# PFETL Household
+
+PFETL Household is a Kotlin Multiplatform household-finance application with an authoritative Android product (`androidApp`), a read-only Windows desktop companion (`desktopApp`), a UI-free shared business/data core (`shared`), and an Android Macrobenchmark/Baseline Profile suite (`benchmark`).
+
+## Module Topology
+
+- `:shared` — UI-free Kotlin Multiplatform library (`commonMain`, `androidMain`, `jvmMain`) owning domain contracts, financial rules, and persistence boundaries.
+- `:androidApp` — Authoritative Android Jetpack Compose (Material 3) application (`io.github.tks18.pfetl.household`).
+- `:desktopApp` — Read-only Windows Compose Multiplatform Desktop companion (`io.github.tks18.pfetl.household.desktop`).
+- `:benchmark` — Android Macrobenchmark and Baseline Profile module targeting `:androidApp`.
+
+## Local Development Environment (Windows)
+
+- **Gradle Wrapper:** `9.9.3` (always invoke `.\gradlew.bat` on Windows; do not rely on a global Gradle install)
+- **JDK:** Java 21 daemon toolchain (`gradle/gradle-daemon-jvm.properties`, Azul Zulu 21 auto-provisioned via Foojay) with `JVM_17` bytecode target
+- **Kotlin / AGP:** Kotlin `2.4.21`, Android Gradle Plugin `9.5.3`
+- **Android SDK:** `compileSdk = 37.1`, `targetSdk = 37`, `minSdk = 29`
+- **Local SDK Config:** Ensure `local.properties` sets `sdk.dir` (for example `C\:\\Users\\<user>\\AppData\\Local\\Android\\Sdk`)
+
+## Verification & Run Commands
+
+```powershell
+# Fast verification gate (ktlint + shared/app unit tests + module compilation)
+.\gradlew.bat verifyFast
+
+# Full verification gate (verifyFast + debug APK, desktop JAR, benchmark APK assembly)
+.\gradlew.bat verifyFull
+
+# Visual & performance gates (compile checks now; full harnesses activate in Phases 012/013)
+.\gradlew.bat verifyVisual
+.\gradlew.bat verifyPerformance
+
+# Build / launch apps
+.\gradlew.bat :androidApp:assembleDebug
+.\gradlew.bat :desktopApp:run
+```
+
+## Central Versioning
+
+Product version metadata is defined centrally in `gradle.properties` (`VERSION_NAME` and `VERSION_CODE`) and synchronized with `package.json` through `standard-version` (`.versionrc.js`). Both `:androidApp` (`BuildConfig.VERSION_NAME` / `versionCode`) and `:desktopApp` (`DesktopBuildConfig.VERSION_NAME` / `packageVersion`) consume that single source of truth.
