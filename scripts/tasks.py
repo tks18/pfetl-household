@@ -143,13 +143,8 @@ def pr_create():
     sys.exit(create_pr_main(passed_args))
 
 
-def release_pipeline(with_pr: bool | None = None, draft: bool = True):
-    """Execute post-tag release pipeline: git push -> (optional PR for milestone releases) -> GitHub release.
-
-    For SemVer prereleases (e.g. v0.1.0-dev.0, v0.1.0-alpha.1, v1.0.0-beta.1), pushes to dev and
-    publishes a GitHub `--prerelease` without forcing a dev -> master PR unless `with_pr=True`.
-    For milestone/stable releases (e.g. v0.1.0, v1.0.0), opens/updates the dev -> master PR too.
-    """
+def release_pipeline(with_pr: bool = True, draft: bool = True):
+    """Execute post-tag release pipeline: git push -> create/update PR -> GitHub release."""
     from rich.console import Console
 
     console = Console()
@@ -162,7 +157,6 @@ def release_pipeline(with_pr: bool | None = None, draft: bool = True):
             latest_version = entries[0]["version"]
 
     is_pre = is_prerelease_version(latest_version) if latest_version else False
-    should_open_pr = (not is_pre) if with_pr is None else with_pr
 
     console.print("\n[bold cyan]═════ Starting Automated Post-Release Pipeline ═════[/bold cyan]\n")
 
@@ -173,17 +167,12 @@ def release_pipeline(with_pr: bool | None = None, draft: bool = True):
         console.print("[bold red]Pipeline aborted: git push failed.[/bold red]")
         sys.exit(push_proc.returncode)
 
-    # Step 2: Create/update PR from dev into master on milestone releases (or if explicitly requested)
-    if should_open_pr:
+    # Step 2: Create/update PR from dev into master (idempotent for both prereleases and milestone releases)
+    if with_pr:
         console.print("\n[bold yellow]Step 2: Creating/updating Pull Request into master...[/bold yellow]")
         pr_code = create_pr_main(["--run", "--head", "dev", "--base", "master"])
         if pr_code != 0:
             console.print("[bold red]Pipeline warning: PR creation had errors.[/bold red]")
-    else:
-        console.print(
-            f"\n[dim]Step 2: Skipping dev -> master PR for prerelease '{latest_version}' "
-            "(PR opens automatically when cutting milestone release).[/dim]"
-        )
 
     # Step 3: Create GitHub Release (auto-marks --prerelease when SemVer has a prerelease suffix)
     step_label = "GitHub Draft Prerelease" if (is_pre and draft) else ("GitHub Prerelease" if is_pre else "GitHub Draft Release")
