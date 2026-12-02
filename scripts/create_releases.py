@@ -49,12 +49,31 @@ def get_existing_git_tags(repo_dir: Path) -> set[str]:
             cwd=repo_dir,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         )
         return set(result.stdout.strip().splitlines())
     except subprocess.CalledProcessError as e:
         print(f"Error fetching git tags: {e}")
+        if e.stderr:
+            print(e.stderr.strip())
         sys.exit(1)
+
+
+def get_current_branch(repo_dir: Path) -> str | None:
+    """Return the active branch name, or None when HEAD is detached."""
+    proc = subprocess.run(
+        ["git", "branch", "--show-current"],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    branch = proc.stdout.strip()
+    return branch or None
 
 
 def parse_changelog(filepath: Path) -> list[dict[str, str]]:
@@ -98,6 +117,7 @@ def print_release_preview(
     index: int,
     total: int,
     is_prerelease: bool = False,
+    target: str | None = None,
 ) -> None:
     separator = "=" * 80
     kind_label = "PRERELEASE" if is_prerelease else "STABLE"
@@ -105,11 +125,59 @@ def print_release_preview(
     print(f"[{index}/{total}] PREVIEW: {tag} [{kind_label}]")
     print(f"{separator}")
     print(f"• Target Git Tag   : {tag}")
+    if target:
+        print(f"• Target Ref       : {target}")
     print(f"• Release Title    : {title}")
     print(f"• Release Type     : {kind_label}")
     print("• Release Content  :\n")
     print(body)
     print(f"{separator}\n")
+
+
+def _verify_release_visibility(repo_dir: Path, tag: str, is_draft: bool) -> None:
+    """Verify release metadata on GitHub and warn if REST list indexing lags."""
+    view_proc = subprocess.run(
+        [
+            "gh",
+            "release",
+            "view",
+            tag,
+            "--json",
+            "url,isDraft,isPrerelease,targetCommitish",
+        ],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if view_proc.returncode != 0:
+        err = view_proc.stderr.strip() or view_proc.stdout.strip()
+        print(f"[!] Warning: Could not verify release '{tag}' via gh release view: {err}")
+        return
+
+    print(f"  ↳ Release URL: https://github.com/tks18/pfetl-household/releases/tag/{tag}")
+    if is_draft:
+        return
+
+    rest_proc = subprocess.run(
+        ["gh", "api", "repos/{owner}/{repo}/releases", "--jq", ".[].tag_name"],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if rest_proc.returncode == 0:
+        visible_tags = {line.strip() for line in rest_proc.stdout.splitlines() if line.strip()}
+        if tag not in visible_tags:
+            print(
+                f"[!] Note: '{tag}' is published on GitHub (tag URL & 'gh release list' active), "
+                "but GitHub's REST /releases index has not listed it yet. "
+                "Prereleases also do not populate /releases/latest until a stable release is cut."
+            )
 
 
 def publish_release(
@@ -119,6 +187,7 @@ def publish_release(
     body: str,
     is_draft: bool = False,
     is_prerelease: bool = False,
+    target: str | None = None,
 ) -> int:
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as f:
         f.write(body)
@@ -129,6 +198,8 @@ def publish_release(
         cwd=repo_dir,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
@@ -142,9 +213,12 @@ def publish_release(
             title,
             "--notes-file",
             temp_notes_file,
+            "--verify-tag",
             f"--draft={'true' if is_draft else 'false'}",
             f"--prerelease={'true' if is_prerelease else 'false'}",
         ]
+        if target:
+            cmd.extend(["--target", target])
         action_verb = "updated"
     else:
         cmd = [
@@ -156,11 +230,16 @@ def publish_release(
             title,
             "--notes-file",
             temp_notes_file,
+            "--verify-tag",
         ]
+        if target:
+            cmd.extend(["--target", target])
         if is_draft:
             cmd.append("--draft")
         if is_prerelease:
-            cmd.append("--prerelease")
+            cmd.extend(["--prerelease", "--latest=false"])
+        elif not is_draft:
+            cmd.append("--latest")
         action_verb = "released"
 
     flags: list[str] = []
@@ -171,11 +250,26 @@ def publish_release(
     suffix = f" ({', '.join(flags)})" if flags else ""
 
     try:
-        subprocess.run(cmd, cwd=repo_dir, check=True)
+        proc = subprocess.run(
+            cmd,
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
         print(f"✔ Successfully {action_verb} {tag}{suffix}")
+        if proc.stdout.strip():
+            print(f"  {proc.stdout.strip()}")
+        _verify_release_visibility(repo_dir, tag, is_draft=is_draft)
         return 0
     except subprocess.CalledProcessError as e:
         print(f"✘ Failed to publish release for {tag}: {e}")
+        if e.stdout and e.stdout.strip():
+            print(f"  stdout: {e.stdout.strip()}")
+        if e.stderr and e.stderr.strip():
+            print(f"  stderr: {e.stderr.strip()}")
         return e.returncode or 1
     finally:
         Path(temp_notes_file).unlink(missing_ok=True)
@@ -245,9 +339,16 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
         default=None,
         help="Path to CHANGELOG.md (defaults to project root / CHANGELOG.md)",
     )
+    parser.add_argument(
+        "--target",
+        type=str,
+        default=None,
+        help="Target branch or commit SHA for the release (defaults to current checked-out branch)",
+    )
 
     args = parser.parse_args(cli_args)
     root_dir = get_project_root()
+    resolved_target = args.target or get_current_branch(root_dir)
     changelog_path = Path(args.file) if args.file else (root_dir / "CHANGELOG.md")
 
     if not changelog_path.exists():
@@ -290,6 +391,7 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
             1,
             1,
             is_prerelease=resolve_is_prerelease(entry["version"]),
+            target=resolved_target,
         )
         return 0
 
@@ -361,7 +463,15 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
         body = rel["body"]
 
         if args.interactive:
-            print_release_preview(tag, title, body, idx, total_valid, is_prerelease=is_pre)
+            print_release_preview(
+                tag,
+                title,
+                body,
+                idx,
+                total_valid,
+                is_prerelease=is_pre,
+                target=resolved_target,
+            )
             choice = input(f"Publish release for tag '{tag}'? [y/n/q/all]: ").strip().lower()
             if choice == "q":
                 break
@@ -371,7 +481,10 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
                 args.interactive = False
 
         kind_desc = "prerelease" if is_pre else "stable release"
-        print(f"Publishing {kind_desc} [{idx}/{total_valid}] -> Tag '{tag}', Title '{title}'...")
+        target_label = f", Target '{resolved_target}'" if resolved_target else ""
+        print(
+            f"Publishing {kind_desc} [{idx}/{total_valid}] -> Tag '{tag}', Title '{title}'{target_label}..."
+        )
         rc = publish_release(
             root_dir,
             tag,
@@ -379,6 +492,7 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
             body,
             is_draft=args.draft,
             is_prerelease=is_pre,
+            target=resolved_target,
         )
         if rc != 0:
             overall_rc = rc

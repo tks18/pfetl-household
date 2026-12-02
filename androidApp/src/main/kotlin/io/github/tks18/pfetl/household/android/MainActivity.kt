@@ -45,10 +45,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        val metadata = BootstrapMetadata.create(versionName = BuildConfig.VERSION_NAME)
+        val appGraph = (application as HouseholdApplication).appGraph
         setContent {
             HouseholdLaunchTheme {
-                BootstrapLaunchScreen(metadata = metadata)
+                BootstrapLaunchScreen(metadata = appGraph.bootstrapMetadata)
             }
         }
     }

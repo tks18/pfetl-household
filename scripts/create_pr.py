@@ -95,7 +95,15 @@ def run_gradle_verification(root_dir: Path, tasks: list[str]) -> dict[str, Any]:
     wrapper = _gradle_wrapper(root_dir)
     started = time.monotonic()
     cmd = [wrapper, *tasks, "--console=plain"]
-    proc = subprocess.run(cmd, cwd=root_dir, capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        cmd,
+        cwd=root_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     duration = time.monotonic() - started
     return {
         "tasks": tasks,
@@ -150,10 +158,62 @@ def format_verification_markdown(
 def check_gh_cli() -> bool:
     """Check if GitHub CLI (gh) is installed and authenticated."""
     try:
-        proc = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            ["gh", "auth", "status"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
         return proc.returncode == 0
     except FileNotFoundError:
         return False
+
+
+def _inspect_branch_divergence(repo_dir: Path, head: str, base: str) -> tuple[int, int] | None:
+    """Return (base_ahead, head_ahead) commits between origin/<base> and <head>, or None if unknown."""
+    subprocess.run(
+        ["git", "fetch", "origin", base],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    remote_base = f"origin/{base}"
+    head_ref = f"origin/{head}"
+    verify_head = subprocess.run(
+        ["git", "rev-parse", "--verify", head_ref],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if verify_head.returncode != 0:
+        head_ref = head
+
+    proc = subprocess.run(
+        ["git", "rev-list", "--left-right", "--count", f"{remote_base}...{head_ref}"],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    parts = proc.stdout.strip().split()
+    if len(parts) != 2:
+        return None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
 
 
 def find_existing_pr(head: str, base: str, repo_dir: Path) -> dict[str, Any] | None:
@@ -172,14 +232,26 @@ def find_existing_pr(head: str, base: str, repo_dir: Path) -> dict[str, Any] | N
         "number,title,url,state",
     ]
     try:
-        proc = subprocess.run(cmd, cwd=repo_dir, capture_output=True, text=True, check=True)
-        raw_output: object = json.loads(proc.stdout)
+        proc = subprocess.run(
+            cmd,
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+        raw_output: object = json.loads(proc.stdout or "[]")
         if isinstance(raw_output, list) and raw_output:
             first_item = cast(object, raw_output[0])
             if isinstance(first_item, dict):
                 return cast(dict[str, Any], first_item)
-    except Exception:  # nosec B110
-        pass
+    except subprocess.CalledProcessError as e:
+        console.print(
+            f"[yellow]Warning: Could not query existing PRs ({e.stderr.strip() or e}).[/yellow]"
+        )
+    except json.JSONDecodeError as e:
+        console.print(f"[yellow]Warning: Failed to parse gh pr list JSON: {e}[/yellow]")
     return None
 
 
@@ -215,6 +287,19 @@ def create_or_update_pr(
         console.print("[dim]Run 'gh auth login' to authenticate with your GitHub account.[/dim]")
         return 1
 
+    divergence = _inspect_branch_divergence(repo_dir=repo_dir, head=head, base=base)
+    if divergence is not None:
+        base_ahead, head_ahead = divergence
+        if base_ahead > 0:
+            console.print(
+                f"[yellow]Note: origin/{base} has {base_ahead} merge commit(s) ahead of {head}.[/yellow]"
+            )
+        if head_ahead == 0:
+            console.print(
+                f"[yellow]No unmerged commits on '{head}' ahead of 'origin/{base}'. Skipping PR creation.[/yellow]"
+            )
+            return 0
+
     existing_pr = find_existing_pr(head=head, base=base, repo_dir=repo_dir)
 
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False, suffix=".md") as f:
@@ -236,7 +321,15 @@ def create_or_update_pr(
                 "--body-file",
                 temp_body_path,
             ]
-            subprocess.run(cmd, cwd=repo_dir, check=True)
+            subprocess.run(
+                cmd,
+                cwd=repo_dir,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=True,
+            )
             console.print(f"[bold green]✔ Successfully updated PR #{pr_number}:[/bold green] {pr_url}")
             return 0
 
@@ -257,13 +350,25 @@ def create_or_update_pr(
         if draft:
             cmd.append("--draft")
 
-        proc = subprocess.run(cmd, cwd=repo_dir, capture_output=True, text=True, check=True)
+        proc = subprocess.run(
+            cmd,
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
         new_url = proc.stdout.strip()
         console.print(f"[bold green]✔ Successfully created Pull Request:[/bold green] {new_url}")
         return 0
 
     except subprocess.CalledProcessError as e:
         console.print(f"[bold red]✘ Failed to create/update pull request:[/bold red] {e}")
+        if e.stdout and e.stdout.strip():
+            console.print(f"[dim]stdout:[/dim] {e.stdout.strip()}")
+        if e.stderr and e.stderr.strip():
+            console.print(f"[red]stderr:[/red] {e.stderr.strip()}")
         return 1
     finally:
         Path(temp_body_path).unlink(missing_ok=True)
