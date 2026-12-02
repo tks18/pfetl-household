@@ -8,6 +8,7 @@ from pathlib import Path
 from scripts.create_pr import get_project_root
 from scripts.create_pr import main as create_pr_main
 from scripts.create_releases import (
+    get_current_branch,
     is_prerelease_version,
     parse_changelog,
     run_release_cli,
@@ -152,6 +153,8 @@ def android_logcat():
         cwd=root_dir,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     pid = pid_proc.stdout.strip()
@@ -303,49 +306,68 @@ def release_pipeline(with_pr: bool = True, draft: bool = False):
             latest_version = entries[0]["version"]
 
     is_pre = is_prerelease_version(latest_version) if latest_version else False
+    head_branch = get_current_branch(root_dir) or "dev"
+    base_branch = "master"
 
     console.print(
         "\n[bold cyan]═════ Starting Automated Post-Release Pipeline ═════[/bold cyan]\n"
     )
 
-    # Step 1: Git Push with follow-tags to origin dev
+    # Step 1: Git Push with follow-tags to origin <head_branch>
     console.print(
-        "[bold yellow]Step 1: Pushing commits and release tags to origin dev...[/bold yellow]"
+        f"[bold yellow]Step 1: Pushing commits and release tags to origin {head_branch}...[/bold yellow]"
     )
     push_proc = subprocess.run(
-        ["git", "push", "--follow-tags", "origin", "dev"], cwd=root_dir, check=False
+        ["git", "push", "--follow-tags", "origin", head_branch],
+        cwd=root_dir,
+        check=False,
     )
     if push_proc.returncode != 0:
         console.print("[bold red]Pipeline aborted: git push failed.[/bold red]")
         sys.exit(push_proc.returncode)
 
-    # Step 2: Create/update PR from dev into master (idempotent for both prereleases and milestone releases)
-    if with_pr:
-        console.print(
-            "\n[bold yellow]Step 2: Creating/updating Pull Request into master...[/bold yellow]"
-        )
-        pr_code = create_pr_main(["--run", "--head", "dev", "--base", "master"])
-        if pr_code != 0:
-            console.print(
-                "[bold red]Pipeline warning: PR creation had errors.[/bold red]"
-            )
+    pipeline_rc = 0
 
-    # Step 3: Create or publish GitHub Release (auto-marks --prerelease when SemVer has a prerelease suffix)
+    # Step 2: Create/update PR from <head_branch> into master (idempotent for prereleases and milestones)
+    if with_pr:
+        if head_branch == base_branch:
+            console.print(
+                f"\n[yellow]Step 2: Skipping PR because active branch is already '{base_branch}'.[/yellow]"
+            )
+        else:
+            console.print(
+                f"\n[bold yellow]Step 2: Creating/updating Pull Request '{head_branch}' -> '{base_branch}'...[/bold yellow]"
+            )
+            pr_code = create_pr_main(["--run", "--head", head_branch, "--base", base_branch])
+            if pr_code != 0:
+                console.print(
+                    "[bold red]Pipeline error: PR creation/update failed.[/bold red]"
+                )
+                pipeline_rc = pr_code
+
+    # Step 3: Create or publish GitHub Release targeting the pushed branch so tag commit resolves cleanly
     if is_pre:
         step_label = "GitHub Draft Prerelease" if draft else "GitHub Prerelease"
     else:
         step_label = "GitHub Draft Release" if draft else "GitHub Release"
     console.print(
-        f"\n[bold yellow]Step 3: Publishing {step_label} for latest version...[/bold yellow]"
+        f"\n[bold yellow]Step 3: Publishing {step_label} for latest version (target: {head_branch})...[/bold yellow]"
     )
-    rel_flags = ["--latest", "--run"]
+    rel_flags = ["--latest", "--run", "--target", head_branch]
     if draft:
         rel_flags.append("--draft")
     rel_code = run_release_cli(rel_flags)
     if rel_code != 0:
         console.print(
-            "[bold red]Pipeline warning: Release creation had errors.[/bold red]"
+            "[bold red]Pipeline error: Release creation failed.[/bold red]"
         )
+        pipeline_rc = rel_code
+
+    if pipeline_rc != 0:
+        console.print(
+            "\n[bold red]═════ Automated Post-Release Pipeline Finished With Errors ═════[/bold red]\n"
+        )
+        sys.exit(pipeline_rc)
 
     console.print(
         "\n[bold green]═════ Automated Post-Release Pipeline Completed ═════[/bold green]\n"
