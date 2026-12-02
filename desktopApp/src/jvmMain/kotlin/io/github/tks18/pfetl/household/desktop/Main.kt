@@ -24,11 +24,13 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import io.github.tks18.pfetl.household.desktop.di.DesktopAppGraph
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import org.jetbrains.skia.Image
 
 fun main() {
-    val metadata = BootstrapMetadata.create(versionName = DesktopBuildConfig.VERSION_NAME)
+    val appGraph = DesktopAppGraph.create(versionName = DesktopBuildConfig.VERSION_NAME)
+    val metadata = appGraph.bootstrapMetadata
     application {
         val windowIcon = remember { loadWindowIcon() }
         Window(

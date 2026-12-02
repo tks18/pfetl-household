@@ -1,0 +1,60 @@
+package io.github.tks18.pfetl.household.desktop.di
+
+import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
+import io.github.tks18.pfetl.household.foundation.id.IdGenerator
+import io.github.tks18.pfetl.household.foundation.logging.AppLogger
+import io.github.tks18.pfetl.household.foundation.logging.LogLevel
+import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
+import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
+import io.github.tks18.pfetl.household.platform.contract.AppDispatchers
+import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
+import io.github.tks18.pfetl.household.platform.contract.PlatformKind
+import io.github.tks18.pfetl.household.platform.contract.currentPlatformInfo
+import io.github.tks18.pfetl.household.platform.contract.platformAppDispatchers
+import io.github.tks18.pfetl.household.platform.contract.platformHouseholdClock
+import io.github.tks18.pfetl.household.platform.contract.platformIdGenerator
+import kotlinx.coroutines.Dispatchers
+
+/**
+ * Manual constructor-based composition root for the read-only Windows Desktop companion.
+ * Enforces read-only platform invariants and exposes zero mutation ports or services.
+ */
+class DesktopAppGraph(
+    val versionName: String,
+    val platformInfo: PlatformInfo,
+    val clock: HouseholdClock,
+    val idGenerator: IdGenerator,
+    val dispatchers: AppDispatchers,
+    val logger: AppLogger,
+) {
+    init {
+        require(versionName.isNotBlank()) { "versionName must not be blank." }
+        require(platformInfo.kind == PlatformKind.DESKTOP_JVM) {
+            "DesktopAppGraph requires DESKTOP_JVM PlatformInfo."
+        }
+        require(!platformInfo.isAuthoritativeWriter) {
+            "DesktopAppGraph must remain strictly read-only."
+        }
+    }
+
+    val bootstrapMetadata: BootstrapMetadata =
+        BootstrapMetadata.create(
+            versionName = versionName,
+            platform = platformInfo,
+        )
+
+    companion object {
+        fun create(
+            versionName: String,
+            minLogLevel: LogLevel = LogLevel.INFO,
+        ): DesktopAppGraph =
+            DesktopAppGraph(
+                versionName = versionName,
+                platformInfo = currentPlatformInfo(),
+                clock = platformHouseholdClock(),
+                idGenerator = platformIdGenerator(),
+                dispatchers = platformAppDispatchers(mainDispatcher = Dispatchers.Main.immediate),
+                logger = platformAppLogger(minLevel = minLogLevel),
+            )
+    }
+}
