@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.3](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.2...v0.1.0-dev.3) (2026-12-02)
+
+
+### Features 🔥
+
+* **android:** wire manual AndroidAppGraph composition root ([74c2e3e](https://github.com/tks18/pfetl-household/commit/74c2e3ef451b5e9bf3a8aafd245295fcd3bda634))
+* **desktop:** wire read-only DesktopAppGraph composition root ([7a05ba7](https://github.com/tks18/pfetl-household/commit/7a05ba7feadf8b1f7921bc54cd624a2e2bc68ffd))
+* **shared:** add AppDispatchers and privacy-safe AppLogger contracts ([fb1ea1d](https://github.com/tks18/pfetl-household/commit/fb1ea1d5afe7442763fb4538526670022ed1a351))
+
+
+### Tests 🧪
+
+* **architecture:** enforce dependency boundaries and DI smoke tests ([d4b6a95](https://github.com/tks18/pfetl-household/commit/d4b6a95dcebc605b631b1fadb72780dc27e7f1cc))
+
+
+### CI 🛠
+
+* **scripts:** fix release target tagging and PR diagnostics ([b37a5aa](https://github.com/tks18/pfetl-household/commit/b37a5aa9303fa3cc1ef07073b1e761675793e6b0))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 003 complete in roadmap tracker ([09287d5](https://github.com/tks18/pfetl-household/commit/09287d5ab58c332bb753240f2ea94d0445b3d83c))
+
 ## [0.1.0-dev.2](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.1...v0.1.0-dev.2) (2026-12-02)
 
 
