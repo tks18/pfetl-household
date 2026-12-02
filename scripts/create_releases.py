@@ -2,7 +2,7 @@
 # ruff: noqa
 # type: ignore
 # pylint: skip-file
-"""Module to parse CHANGELOG.md and publish GitHub releases."""
+"""Module to parse CHANGELOG.md and publish GitHub releases (including prereleases)."""
 
 from __future__ import annotations
 
@@ -23,12 +23,22 @@ if sys.platform == "win32":
 
 
 def get_project_root() -> Path:
-    """Finds project root by inspecting parents of this file for pyproject.toml."""
+    """Find project root by inspecting parents of this file for build/config markers."""
     current = Path(__file__).resolve().parent
     for p in [current, *current.parents]:
-        if (p / "pyproject.toml").exists() or (p / "CHANGELOG.md").exists():
+        if (
+            (p / "settings.gradle.kts").exists()
+            or (p / "package.json").exists()
+            or (p / "CHANGELOG.md").exists()
+        ):
             return p
     return current.parent
+
+
+def is_prerelease_version(version_or_tag: str) -> bool:
+    """Return True when the SemVer version/tag carries a prerelease identifier (e.g. -dev.0, -alpha.1, -rc.1)."""
+    clean = version_or_tag.lstrip("v").split("+", 1)[0]
+    return "-" in clean
 
 
 def get_existing_git_tags(repo_dir: Path) -> set[str]:
@@ -48,6 +58,7 @@ def get_existing_git_tags(repo_dir: Path) -> set[str]:
 
 
 def parse_changelog(filepath: Path) -> list[dict[str, str]]:
+    """Parse CHANGELOG.md entries into ordered release dictionaries."""
     content = filepath.read_text(encoding="utf-8")
 
     header_pattern = re.compile(
@@ -56,7 +67,7 @@ def parse_changelog(filepath: Path) -> list[dict[str, str]]:
     )
 
     matches = list(header_pattern.finditer(content))
-    releases = []
+    releases: list[dict[str, str]] = []
 
     for i, match in enumerate(matches):
         version = (match.group("ver_bracket") or match.group("ver_plain")).strip()
@@ -72,26 +83,43 @@ def parse_changelog(filepath: Path) -> list[dict[str, str]]:
 
 
 def resolve_git_tag(version: str, existing_tags: set[str]) -> str | None:
+    """Resolve matching tag in git tags with or without 'v' prefix."""
     clean_ver = version.lstrip("v")
-    for candidate in [clean_ver, f"v{clean_ver}"]:
+    for candidate in [f"v{clean_ver}", clean_ver]:
         if candidate in existing_tags:
             return candidate
     return None
 
 
-def print_release_preview(tag: str, title: str, body: str, index: int, total: int):
+def print_release_preview(
+    tag: str,
+    title: str,
+    body: str,
+    index: int,
+    total: int,
+    is_prerelease: bool = False,
+) -> None:
     separator = "=" * 80
+    kind_label = "PRERELEASE" if is_prerelease else "STABLE"
     print(f"\n{separator}")
-    print(f"[{index}/{total}] PREVIEW: {tag}")
+    print(f"[{index}/{total}] PREVIEW: {tag} [{kind_label}]")
     print(f"{separator}")
     print(f"• Target Git Tag   : {tag}")
     print(f"• Release Title    : {title}")
-    print(f"• Release Content  :\n")
+    print(f"• Release Type     : {kind_label}")
+    print("• Release Content  :\n")
     print(body)
     print(f"{separator}\n")
 
 
-def publish_release(repo_dir: Path, tag: str, title: str, body: str, is_draft: bool = False):
+def publish_release(
+    repo_dir: Path,
+    tag: str,
+    title: str,
+    body: str,
+    is_draft: bool = False,
+    is_prerelease: bool = False,
+) -> int:
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as f:
         f.write(body)
         temp_notes_file = f.name
@@ -108,20 +136,31 @@ def publish_release(repo_dir: Path, tag: str, title: str, body: str, is_draft: b
     ]
     if is_draft:
         cmd.append("--draft")
+    if is_prerelease:
+        cmd.append("--prerelease")
+
+    flags: list[str] = []
+    if is_prerelease:
+        flags.append("prerelease")
+    if is_draft:
+        flags.append("draft")
+    suffix = f" ({', '.join(flags)})" if flags else ""
 
     try:
         subprocess.run(cmd, cwd=repo_dir, check=True)
-        print(f"✔ Successfully released {tag}{' (as draft)' if is_draft else ''}")
+        print(f"✔ Successfully released {tag}{suffix}")
+        return 0
     except subprocess.CalledProcessError as e:
         print(f"✘ Failed to create release for {tag}: {e}")
+        return e.returncode or 1
     finally:
         Path(temp_notes_file).unlink(missing_ok=True)
 
 
 def run_release_cli(cli_args: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="poe release",
-        description="Release manager: publish historical or latest tags with changelog to GitHub",
+        prog="release",
+        description="Release manager: publish prerelease or milestone tags with changelog to GitHub",
     )
     parser.add_argument(
         "--run",
@@ -137,19 +176,34 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
         "--single",
         type=str,
         metavar="VERSION",
-        help="Target a specific version to release (e.g., --single 8.2.0)",
+        help="Target a specific version to release (e.g., --single 0.1.0-dev.0)",
     )
     parser.add_argument(
         "--draft",
         action="store_true",
-        help="Create release as a Draft on GitHub (safe testing)",
+        help="Create release as a Draft on GitHub",
+    )
+    parser.add_argument(
+        "--prerelease",
+        dest="prerelease_override",
+        action="store_const",
+        const=True,
+        default=None,
+        help="Force mark GitHub release as a prerelease (default: auto-detected from SemVer tag)",
+    )
+    parser.add_argument(
+        "--no-prerelease",
+        dest="prerelease_override",
+        action="store_const",
+        const=False,
+        help="Force mark GitHub release as non-prerelease",
     )
     parser.add_argument(
         "--preview",
         nargs="?",
-        const="LATEST",  # Defaults to latest if --preview is passed without a version
+        const="LATEST",
         metavar="VERSION",
-        help="Preview full notes. Pass a version (e.g., --preview 8.1.1) or leave blank/combine with --latest for newest",
+        help="Preview full notes. Pass a version or leave blank/combine with --latest for newest",
     )
     parser.add_argument(
         "--preview-all",
@@ -183,9 +237,13 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
         print(f"Error: No releases could be parsed from {changelog_path.name}.")
         return 1
 
+    def resolve_is_prerelease(ver: str) -> bool:
+        if args.prerelease_override is not None:
+            return bool(args.prerelease_override)
+        return is_prerelease_version(ver)
+
     # 1. Preview Single / Latest Version
     if args.preview is not None or (args.latest and not args.run and not args.preview_all):
-        # Determine whether to preview 'latest' or a specific version
         if args.preview in (None, "LATEST") or args.latest:
             entry = releases[0]
             print(f"[*] Previewing latest version in changelog: v{entry['version'].lstrip('v')}")
@@ -198,10 +256,17 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
 
         tag = (
             resolve_git_tag(entry["version"], existing_tags)
-            or f"{entry['version']} (TAG NOT IN GIT)"
+            or f"v{entry['version'].lstrip('v')} (TAG NOT IN GIT)"
         )
         title = f"Release - v{entry['version'].lstrip('v')}"
-        print_release_preview(tag, title, entry["body"], 1, 1)
+        print_release_preview(
+            tag,
+            title,
+            entry["body"],
+            1,
+            1,
+            is_prerelease=resolve_is_prerelease(entry["version"]),
+        )
         return 0
 
     # 2. Preview All
@@ -209,10 +274,17 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
         for idx, rel in enumerate(releases, 1):
             tag = (
                 resolve_git_tag(rel["version"], existing_tags)
-                or f"{rel['version']} (TAG NOT IN GIT)"
+                or f"v{rel['version'].lstrip('v')} (TAG NOT IN GIT)"
             )
             title = f"Release - v{rel['version'].lstrip('v')}"
-            print_release_preview(tag, title, rel["body"], idx, len(releases))
+            print_release_preview(
+                tag,
+                title,
+                rel["body"],
+                idx,
+                len(releases),
+                is_prerelease=resolve_is_prerelease(rel["version"]),
+            )
         return 0
 
     # 3. Handle --latest for publishing
@@ -243,25 +315,29 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
         print("No matching git tags found to release.")
         return 0
 
-    # Dry-Run Summary (only reaches here if --run is not passed and neither preview mode was triggered)
+    # Dry-Run Summary
     if not args.run:
         print(f"\n[DRY RUN] Found {total_valid} release(s) ready in {changelog_path.name}:")
         for idx, (tag, rel) in enumerate(valid_releases, 1):
+            is_pre = resolve_is_prerelease(tag)
+            kind = "PRERELEASE" if is_pre else "STABLE    "
             title = f"Release - v{rel['version'].lstrip('v')}"
             first_line = rel["body"].splitlines()[0] if rel["body"] else ""
             print(
-                f"[{idx:02d}/{total_valid:02d}] Tag: {tag:<10} | Title: {title:<20} | Starts: {first_line[:40]}..."
+                f"[{idx:02d}/{total_valid:02d}] [{kind}] Tag: {tag:<18} | Title: {title:<26} | {first_line[:36]}..."
             )
-        print("\nPass '--run' to publish. You can combine with '--draft' to test on GitHub first.")
+        print("\nPass '--run' to publish. Combine with '--draft' to test as draft on GitHub.")
         return 0
 
     # Publish Execution
+    overall_rc = 0
     for idx, (tag, rel) in enumerate(valid_releases, 1):
+        is_pre = resolve_is_prerelease(tag)
         title = f"Release - v{rel['version'].lstrip('v')}"
         body = rel["body"]
 
         if args.interactive:
-            print_release_preview(tag, title, body, idx, total_valid)
+            print_release_preview(tag, title, body, idx, total_valid, is_prerelease=is_pre)
             choice = input(f"Publish release for tag '{tag}'? [y/n/q/all]: ").strip().lower()
             if choice == "q":
                 break
@@ -270,10 +346,20 @@ def run_release_cli(cli_args: list[str] | None = None) -> int:
             elif choice == "all":
                 args.interactive = False
 
-        print(f"Publishing release [{idx}/{total_valid}] -> Tag '{tag}', Title '{title}'...")
-        publish_release(root_dir, tag, title, body, is_draft=args.draft)
+        kind_desc = "prerelease" if is_pre else "stable release"
+        print(f"Publishing {kind_desc} [{idx}/{total_valid}] -> Tag '{tag}', Title '{title}'...")
+        rc = publish_release(
+            root_dir,
+            tag,
+            title,
+            body,
+            is_draft=args.draft,
+            is_prerelease=is_pre,
+        )
+        if rc != 0:
+            overall_rc = rc
 
-    return 0
+    return overall_rc
 
 
 if __name__ == "__main__":

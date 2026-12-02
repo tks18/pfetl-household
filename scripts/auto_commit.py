@@ -148,28 +148,32 @@ def _format_header(type_scope: str, desc: str) -> str:
 def _infer_scope(filepath: str) -> str:
     """Infer a conventional commit scope based on directory path."""
     norm = filepath.replace("\\", "/")
-    if norm.startswith("src/personal_finance_etl/"):
-        rel = norm.replace("src/personal_finance_etl/", "")
-        parts = rel.split("/")
-        if len(parts) >= 2 and parts[0] in {
-            "domain",
-            "application",
-            "infrastructure",
-            "presentation",
-        }:
-            return parts[1].rstrip("_")
-        return parts[0].rstrip("_")
-    if norm.startswith("tests/"):
-        stem = Path(norm).stem.replace("test_", "").rstrip("_")
-        return stem[:15].rstrip("_")
+    if norm.startswith("shared/"):
+        return "shared"
+    if norm.startswith("androidApp/"):
+        return "android"
+    if norm.startswith("desktopApp/"):
+        return "desktop"
+    if norm.startswith("benchmark/"):
+        return "benchmark"
+    if norm.startswith("gradle/") or norm in {
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle.properties",
+        "gradlew",
+        "gradlew.bat",
+    }:
+        return "gradle"
     if norm.startswith("scripts/"):
         return Path(norm).stem[:15].rstrip("_")
     if norm.startswith(".githooks/"):
         return "hooks"
-    if norm.startswith(".github/"):
+    if norm.startswith(".github/workflows/"):
         return "ci"
-    if norm.startswith(".planning/"):
-        return "planning"
+    if norm.startswith(".github/"):
+        return "repo"
+    if norm.startswith(".plan/"):
+        return "plan"
     if norm.endswith(".md"):
         return Path(norm).stem[:15].rstrip("_")
     return Path(norm).stem[:15].rstrip("_")
@@ -181,12 +185,6 @@ def _infer_commit_message(file_item: ChangedFile) -> str:
 
     # Deletions checked first across all files
     if file_item.status == "D":
-        if norm.endswith("__init__.py"):
-            pkg_parts = norm.split("/")
-            pkg_name = pkg_parts[-2] if len(pkg_parts) >= 2 else "root"
-            return _format_header(
-                f"refactor({pkg_name[:15].rstrip('_')})", "remove package facade"
-            )
         stem = Path(norm).stem
         scope = _infer_scope(norm)
         return _format_header(f"refactor({scope})", f"remove deprecated {stem}")
@@ -198,26 +196,20 @@ def _infer_commit_message(file_item: ChangedFile) -> str:
         orig_stem = Path(norm_orig).stem
         scope = _infer_scope(norm)
         if orig_stem == stem:
-            # File kept same name but moved folders
-            dest_parts = norm.split("/")
-            dest_layer = dest_parts[2] if len(dest_parts) >= 3 else "infrastructure"
-            return _format_header(
-                f"refactor({scope})", f"relocate {stem} to {dest_layer}"
-            )
+            return _format_header(f"refactor({scope})", f"relocate {stem}")
         return _format_header(f"refactor({scope})", f"rename {orig_stem} to {stem}")
 
-    # Package __init__.py declaration
-    if norm.endswith("__init__.py"):
-        pkg_parts = norm.split("/")
-        pkg_name = pkg_parts[-2] if len(pkg_parts) >= 2 else "root"
-        return _format_header(
-            f"refactor({pkg_name[:15].rstrip('_')})", "update package exports"
-        )
-
-    # Tests
-    if norm.startswith("tests/"):
+    # Tests across KMP/Android modules
+    if (
+        "/src/test/" in norm
+        or "/src/commonTest/" in norm
+        or "/src/jvmTest/" in norm
+        or "/src/androidHostTest/" in norm
+        or "/src/androidDeviceTest/" in norm
+    ):
         scope = _infer_scope(norm)
-        return _format_header(f"test({scope})", "update test suite")
+        stem = Path(norm).stem[:20]
+        return _format_header(f"test({scope})", f"update {stem}")
 
     # Scripts
     if norm.startswith("scripts/"):
@@ -226,36 +218,30 @@ def _infer_commit_message(file_item: ChangedFile) -> str:
         return _format_header(f"ci({stem})", f"{action} script")
 
     # CI & Tooling configurations
-    if norm.startswith(".github/"):
+    if norm.startswith(".github/workflows/"):
         return _format_header("ci(github)", "update workflow configuration")
     if norm.startswith(".githooks/"):
         stem = Path(norm).stem.rstrip("_")
         return _format_header(f"ci({stem[:12]})", "update git hook")
-    if norm in {
-        "ruff.toml",
-        "mypy.ini",
-        "pyrightconfig.json",
-        "pyrefly.toml",
-        "uv.toml",
-        ".pylintrc",
-        "poe_tasks.toml",
-    }:
-        tool_name = Path(norm).stem.lstrip(".").split(".")[0].rstrip("_")
-        return _format_header(f"ci({tool_name})", "update tool configuration")
-    if norm in {"pyproject.toml", "package.json", "uv.lock"}:
-        tool_name = Path(norm).stem.rstrip("_")
+    if norm in {".editorconfig", ".versionrc.js", "package.json", "yarn.lock"}:
+        tool_name = Path(norm).stem.lstrip(".").rstrip("_")
         return _format_header(f"chore({tool_name})", "update project configuration")
 
-    # Source code packages
-    if norm.startswith("src/personal_finance_etl/"):
+    # KMP / Android source modules & Gradle build files
+    if norm.endswith(".gradle.kts") or norm.startswith("gradle/"):
+        scope = _infer_scope(norm)
+        stem = Path(norm).name
+        return _format_header(f"build({scope})", f"update {stem}")
+    if norm.startswith(("shared/", "androidApp/", "desktopApp/", "benchmark/")):
         scope = _infer_scope(norm)
         stem = Path(norm).stem
         action = "add" if file_item.status in ("?", "??", "A") else "update"
-        return _format_header(f"refactor({scope})", f"{action} {stem}")
+        commit_type = "perf" if scope == "benchmark" else "feat"
+        return _format_header(f"{commit_type}({scope})", f"{action} {stem}")
 
     # Documentation & Planning
-    if norm.startswith(".planning/"):
-        return _format_header("docs(planning)", "update refactoring plan and progress")
+    if norm.startswith(".plan/"):
+        return _format_header("docs(plan)", "update program plan progress")
     if norm.endswith(".md"):
         stem = Path(norm).stem[:15].rstrip("_")
         return _format_header(f"docs({stem})", "update documentation")
