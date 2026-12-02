@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.2](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.1...v0.1.0-dev.2) (2026-12-02)
+
+
+### Others 🔧
+
+* **repo:** exclude scripts directory from GitHub language stats ([fc38eaa](https://github.com/tks18/pfetl-household/commit/fc38eaa3b905c269974d1808adb3592657dfc2ab))
+
+
+### CI 🛠
+
+* **scripts:** publish releases directly and make updates idempotent ([56d73b5](https://github.com/tks18/pfetl-household/commit/56d73b5adf2ed15443ee80dc92d741c593852a55))
+
 ## [0.1.0-dev.1](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.0...v0.1.0-dev.1) (2026-12-02)
 
 
