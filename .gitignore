@@ -1,0 +1,9 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Node / Yarn
+node_modules/
+.yarn/install-state.gz
+
