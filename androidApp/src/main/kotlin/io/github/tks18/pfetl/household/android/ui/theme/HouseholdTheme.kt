@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
+import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
+import io.github.tks18.pfetl.household.android.ui.motion.LocalHouseholdMotionScheme
+import io.github.tks18.pfetl.household.android.ui.motion.rememberSystemReducedMotion
 
 object HouseholdTheme {
     val financeColors: HouseholdFinanceColors
@@ -27,6 +30,11 @@ object HouseholdTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalHouseholdTypographyRoles.current
+
+    val motion: HouseholdMotionScheme
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalHouseholdMotionScheme.current
 }
 
 /**
@@ -36,6 +44,7 @@ object HouseholdTheme {
 fun HouseholdTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    reducedMotion: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -51,12 +60,15 @@ fun HouseholdTheme(
         } else {
             HouseholdLightFinanceColors
         }
+    val resolvedReducedMotion = reducedMotion ?: rememberSystemReducedMotion(context)
+    val motionScheme = HouseholdMotionScheme(isReducedMotion = resolvedReducedMotion)
 
     CompositionLocalProvider(
         LocalHouseholdFinanceColors provides financeColors,
         LocalHouseholdSpacing provides HouseholdDefaultSpacing,
         LocalHouseholdDimensions provides HouseholdDefaultDimensions,
         LocalHouseholdTypographyRoles provides HouseholdDefaultTypographyRoles,
+        LocalHouseholdMotionScheme provides motionScheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
