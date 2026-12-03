@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.8](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.7...v0.1.0-dev.8) (2026-12-03)
+
+
+### Features 🔥
+
+* **android:** wire haptics into theme, settings copy, and previews ([01f1150](https://github.com/tks18/pfetl-household/commit/01f11505638410e0833b61d8b027711f090f546d))
+* **design:** add semantic HapticIntent and HouseholdHaptics ([3f237e1](https://github.com/tks18/pfetl-household/commit/3f237e1284dff0311da235a540db60f54d7ecf79))
+
+
+### Tests 🧪
+
+* **android:** add semantic haptics, boundary, and shell tests ([e14e834](https://github.com/tks18/pfetl-household/commit/e14e83470c336ea84360aab372d3898930209746))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 007 complete in roadmap tracker ([850c03d](https://github.com/tks18/pfetl-household/commit/850c03dbb6f07e0f369792d10a148e490e80625d))
+
 ## [0.1.0-dev.7](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.6...v0.1.0-dev.7) (2026-12-03)
 
 
