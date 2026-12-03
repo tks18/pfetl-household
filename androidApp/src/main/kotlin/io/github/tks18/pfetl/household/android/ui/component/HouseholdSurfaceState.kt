@@ -3,7 +3,6 @@ package io.github.tks18.pfetl.household.android.ui.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,9 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
 /**
@@ -48,6 +51,7 @@ internal fun HouseholdLoadingState(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
+        val defaultLoadingDescription = stringResource(R.string.loading_default_message)
         Column(
             modifier = Modifier.padding(spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -55,6 +59,12 @@ internal fun HouseholdLoadingState(
         ) {
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.primary,
+                modifier =
+                    if (message.isNullOrBlank()) {
+                        Modifier.semantics { contentDescription = defaultLoadingDescription }
+                    } else {
+                        Modifier
+                    },
             )
             if (!message.isNullOrBlank()) {
                 Text(
@@ -213,7 +223,7 @@ private fun HouseholdMessageStateSurface(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.householdHeading(),
             )
 
             Text(
@@ -225,7 +235,7 @@ private fun HouseholdMessageStateSurface(
             if (hasAction) {
                 FilledTonalButton(
                     onClick = onActionClick,
-                    modifier = Modifier.defaultMinSize(minHeight = dimensions.minTouchTarget),
+                    modifier = Modifier.householdMinimumTouchTarget(dimensions.minTouchTarget),
                 ) {
                     Text(text = actionLabel)
                 }

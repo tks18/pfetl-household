@@ -4,12 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,9 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
 /**
@@ -108,7 +108,8 @@ internal fun HouseholdSelectionSheetContent(
             modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = spacing.lg),
+                .padding(bottom = spacing.lg)
+                .semantics { paneTitle = title },
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
         Row(
@@ -127,7 +128,7 @@ internal fun HouseholdSelectionSheetContent(
                     text = title,
                     style = typographyRoles.screenTitle,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.householdHeading(),
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
@@ -139,11 +140,7 @@ internal fun HouseholdSelectionSheetContent(
             }
             IconButton(
                 onClick = onDismiss,
-                modifier =
-                    Modifier.sizeIn(
-                        minWidth = dimensions.minTouchTarget,
-                        minHeight = dimensions.minTouchTarget,
-                    ),
+                modifier = Modifier.householdMinimumTouchTarget(dimensions.minTouchTarget),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
@@ -180,7 +177,7 @@ internal fun HouseholdSelectionSheetContent(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = spacing.lg)
-                        .defaultMinSize(minHeight = dimensions.minTouchTarget),
+                        .householdMinimumTouchTarget(dimensions.minTouchTarget),
             ) {
                 Text(text = confirmLabel)
             }

@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionRole
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
@@ -118,7 +119,10 @@ internal fun HapticFeedbackSpecimenCard(
                         text = stringResource(R.string.haptics_preview_title),
                         style = typographyRoles.sectionHeading,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.align(Alignment.CenterVertically),
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterVertically)
+                                .householdHeading(),
                     )
                     Surface(
                         shape = MaterialTheme.shapes.small,
@@ -145,7 +149,6 @@ internal fun HapticFeedbackSpecimenCard(
                                 } else {
                                     financeColors.onNeutralContainer
                                 },
-                            maxLines = 1,
                             modifier =
                                 Modifier
                                     .testTag("haptics_availability_badge")

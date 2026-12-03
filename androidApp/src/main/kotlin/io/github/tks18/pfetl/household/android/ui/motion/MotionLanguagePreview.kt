@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
 internal enum class MotionSpecimenState(
@@ -83,7 +84,10 @@ internal fun MotionLanguageSpecimenCard(
                         text = stringResource(R.string.motion_preview_title),
                         style = typographyRoles.sectionHeading,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.align(Alignment.CenterVertically),
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterVertically)
+                                .householdHeading(),
                     )
                     Surface(
                         shape = MaterialTheme.shapes.small,
@@ -100,7 +104,6 @@ internal fun MotionLanguageSpecimenCard(
                                 ),
                             style = typographyRoles.caption,
                             color = financeColors.onNeutralContainer,
-                            maxLines = 1,
                             modifier =
                                 Modifier
                                     .testTag("motion_mode_badge")

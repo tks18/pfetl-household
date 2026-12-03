@@ -19,8 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionRole
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
@@ -76,7 +75,7 @@ internal fun HouseholdScreen(
                                 text = title,
                                 style = typographyRoles.screenTitle,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.semantics { heading() },
+                                modifier = Modifier.householdHeading(),
                             )
                         }
                         if (!subtitle.isNullOrBlank()) {

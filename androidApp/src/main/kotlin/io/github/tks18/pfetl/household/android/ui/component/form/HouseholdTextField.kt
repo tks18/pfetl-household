@@ -1,6 +1,5 @@
 package io.github.tks18.pfetl.household.android.ui.component.form
 
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -19,6 +18,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
 /**
@@ -84,7 +84,7 @@ internal fun HouseholdTextField(
         modifier =
             modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = dimensions.minTouchTarget)
+                .householdMinimumTouchTarget(dimensions.minTouchTarget)
                 .semantics {
                     if (effectiveIsError && effectiveErrorMessage != null) {
                         error(effectiveErrorMessage)
@@ -137,12 +137,6 @@ internal fun HouseholdTextField(
                     Text(
                         text = supportingMessage,
                         style = typographyRoles.caption,
-                        modifier =
-                            Modifier.semantics {
-                                if (effectiveIsError && effectiveErrorMessage != null) {
-                                    error(effectiveErrorMessage)
-                                }
-                            },
                     )
                 }
             } else {

@@ -25,8 +25,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.buildAccessibilitySummary
 import io.github.tks18.pfetl.household.android.ui.presentation.FormattedFinancialText
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
@@ -62,17 +62,13 @@ internal fun HouseholdSummaryMetric(
     val (containerColor, contentColor, accentColor) = resolveMetricPalette(tone)
     val roleDescription = metricToneDescription(tone)
     val accessibilityDescription =
-        buildList {
-            add(label)
-            add(roleDescription)
-            add(value.accessibilityText)
-            if (!badgeText.isNullOrBlank()) {
-                add(badgeText)
-            }
-            if (!supportingText.isNullOrBlank()) {
-                add(supportingText)
-            }
-        }.joinToString(separator = ", ")
+        buildAccessibilitySummary(
+            label,
+            roleDescription,
+            value.accessibilityText,
+            badgeText,
+            supportingText,
+        )
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -119,7 +115,6 @@ internal fun HouseholdSummaryMetric(
                             text = badgeText,
                             style = typographyRoles.caption,
                             color = contentColor,
-                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
                         )
                     }
@@ -134,8 +129,6 @@ internal fun HouseholdSummaryMetric(
                         HouseholdMetricEmphasis.HERO -> typographyRoles.heroAmount
                     },
                 color = contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
 
             if (!supportingText.isNullOrBlank()) {
