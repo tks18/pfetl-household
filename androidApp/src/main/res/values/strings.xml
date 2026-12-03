@@ -30,7 +30,10 @@
 
     <string name="settings_placeholder_title">Settings and operations</string>
     <string name="settings_placeholder_body">Currency rules, periods, backup status, and device preferences will be organized here in upcoming milestones.</string>
+    <string name="settings_runtime_section_title">Runtime diagnostics</string>
+    <string name="settings_runtime_row_title">Build and platform</string>
     <string name="settings_runtime_summary">Version %1$s • %2$s</string>
+    <string name="loading_default_message">Loading…</string>
 
     <string name="specimen_card_title">Financial presentation hierarchy</string>
     <string name="specimen_hero_label">Sample net balance</string>
