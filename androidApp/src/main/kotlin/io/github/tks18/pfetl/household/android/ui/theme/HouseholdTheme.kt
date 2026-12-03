@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
+import io.github.tks18.pfetl.household.android.ui.haptics.HouseholdHaptics
+import io.github.tks18.pfetl.household.android.ui.haptics.LocalHouseholdHaptics
+import io.github.tks18.pfetl.household.android.ui.haptics.rememberHouseholdHaptics
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
 import io.github.tks18.pfetl.household.android.ui.motion.LocalHouseholdMotionScheme
 import io.github.tks18.pfetl.household.android.ui.motion.rememberSystemReducedMotion
@@ -35,6 +38,11 @@ object HouseholdTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalHouseholdMotionScheme.current
+
+    val haptics: HouseholdHaptics
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalHouseholdHaptics.current
 }
 
 /**
@@ -45,6 +53,7 @@ fun HouseholdTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     reducedMotion: Boolean? = null,
+    haptics: HouseholdHaptics? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -62,6 +71,7 @@ fun HouseholdTheme(
         }
     val resolvedReducedMotion = reducedMotion ?: rememberSystemReducedMotion(context)
     val motionScheme = HouseholdMotionScheme(isReducedMotion = resolvedReducedMotion)
+    val resolvedHaptics = haptics ?: rememberHouseholdHaptics(context = context)
 
     CompositionLocalProvider(
         LocalHouseholdFinanceColors provides financeColors,
@@ -69,6 +79,7 @@ fun HouseholdTheme(
         LocalHouseholdDimensions provides HouseholdDefaultDimensions,
         LocalHouseholdTypographyRoles provides HouseholdDefaultTypographyRoles,
         LocalHouseholdMotionScheme provides motionScheme,
+        LocalHouseholdHaptics provides resolvedHaptics,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
