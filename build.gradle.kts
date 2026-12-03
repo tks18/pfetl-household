@@ -25,6 +25,7 @@ tasks.register("verifyFast") {
         ":desktopApp:jvmTest",
         ":androidApp:testDebugUnitTest",
         ":androidApp:compileDebugKotlin",
+        ":androidApp:compileDebugScreenshotTestKotlin",
         ":desktopApp:compileKotlinJvm",
         ":benchmark:compileBenchmarkKotlin",
     )
@@ -46,14 +47,18 @@ tasks.register("verifyFull") {
 
 tasks.register("verifyVisual") {
     group = "verification"
-    description = "Visual verification gate: compiles UI entry points and runs screenshot regression when enabled."
+    description = "Visual verification gate: compiles UI entry points and verifies screenshot regressions without modifying references."
     dependsOn(
         ":androidApp:compileDebugKotlin",
         ":desktopApp:compileKotlinJvm",
+        ":androidApp:testDebugScreenshotTestDefaultTestSuite",
     )
-    doLast {
-        logger.lifecycle("verifyVisual: Compose screenshot regression harness activates in Phase 012.")
-    }
+}
+
+tasks.register("updateVisualReferences") {
+    group = "verification"
+    description = "Explicit developer-only command to intentionally record or update reviewed screenshot golden references."
+    dependsOn(":androidApp:updateDebugScreenshotTestDefaultTestSuite")
 }
 
 tasks.register("verifyPerformance") {
