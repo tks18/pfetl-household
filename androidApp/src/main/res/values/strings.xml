@@ -53,4 +53,23 @@
     <string name="motion_preview_state_idle">Ready for entry</string>
     <string name="motion_preview_state_saved">Saved cleanly</string>
     <string name="motion_preview_state_attention">Review details</string>
+
+    <string name="settings_runtime_copy_cd">Copy runtime version and platform summary</string>
+    <string name="settings_runtime_copied_status">Runtime summary copied</string>
+
+    <string name="haptics_preview_title">Semantic haptic feedback</string>
+    <string name="haptics_preview_active_badge">Touch feedback ready</string>
+    <string name="haptics_preview_inactive_badge">No-op fallback</string>
+    <string name="haptics_preview_option_standard">Standard</string>
+    <string name="haptics_preview_option_detailed">Detailed</string>
+    <string name="haptics_preview_option_summary">Summary</string>
+    <string name="haptics_preview_action_confirm">Confirm save</string>
+    <string name="haptics_preview_action_reject">Simulate reject</string>
+    <string name="haptics_preview_long_press_label">Hold for threshold action</string>
+    <string name="haptics_preview_long_press_cd">Press and hold to trigger threshold action</string>
+    <string name="haptics_preview_status_idle">No feedback triggered yet</string>
+    <string name="haptics_preview_status_selected">Selected view: %1$s</string>
+    <string name="haptics_preview_status_confirmed">Confirmed action</string>
+    <string name="haptics_preview_status_rejected">Action rejected — check input</string>
+    <string name="haptics_preview_status_threshold">Threshold action activated</string>
 </resources>

@@ -1,10 +1,13 @@
 package io.github.tks18.pfetl.household.android.ui.component
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,8 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -41,6 +48,7 @@ import io.github.tks18.pfetl.household.android.navigation.HouseholdNavDisplay
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavigationState
 import io.github.tks18.pfetl.household.android.navigation.TopLevelDestination
 import io.github.tks18.pfetl.household.android.navigation.rememberHouseholdNavigationState
+import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionRole
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
@@ -140,11 +148,15 @@ internal fun ShellPlaceholderPane(
     description: String,
     modifier: Modifier = Modifier,
     footerText: String? = null,
+    footerActionLabel: String? = null,
+    footerStatusText: String? = null,
+    onFooterClick: (() -> Unit)? = null,
 ) {
     val spacing = HouseholdTheme.spacing
     val dimensions = HouseholdTheme.dimensions
     val typographyRoles = HouseholdTheme.typographyRoles
     val financeColors = HouseholdTheme.financeColors
+    val motionScheme = HouseholdTheme.motion
 
     Box(
         modifier =
@@ -209,16 +221,69 @@ internal fun ShellPlaceholderPane(
                 )
 
                 if (!footerText.isNullOrBlank()) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                    ) {
-                        Text(
-                            text = footerText,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs),
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                        if (onFooterClick != null) {
+                            Surface(
+                                onClick = onFooterClick,
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = dimensions.minTouchTarget)
+                                        .testTag("shell_footer_action")
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                            if (!footerActionLabel.isNullOrBlank()) {
+                                                contentDescription = "$footerText. $footerActionLabel"
+                                            }
+                                        },
+                            ) {
+                                Row(
+                                    modifier =
+                                        Modifier.padding(
+                                            horizontal = spacing.md,
+                                            vertical = spacing.sm,
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = footerText,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Text(
+                                    text = footerText,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs),
+                                )
+                            }
+                        }
+
+                        AnimatedContent(
+                            targetState = footerStatusText,
+                            transitionSpec = { motionScheme.stateChangeTransform(HouseholdMotionRole.SUCCESS) },
+                            label = "ShellFooterStatus",
+                        ) { status ->
+                            if (!status.isNullOrBlank()) {
+                                Text(
+                                    text = status,
+                                    style = typographyRoles.caption,
+                                    color = financeColors.income,
+                                    modifier =
+                                        Modifier
+                                            .testTag("shell_footer_status")
+                                            .semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                        }
                     }
                 }
             }
