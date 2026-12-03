@@ -80,6 +80,18 @@ android {
         unitTests {
             isIncludeAndroidResources = true
         }
+        // Test-only experimental AGP screenshot test suite; isolated from runtime dependencies.
+        screenshotTests.create("screenshotTest") {
+            engineVersion =
+                libs.versions.android.screenshot.validation
+                    .get()
+            targetVariants.add("debug")
+            dependencies {
+                implementation(project.dependencies.platform(libs.androidx.compose.bom))
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation(libs.android.screenshot.validation.api)
+            }
+        }
     }
     buildTypes {
         release {

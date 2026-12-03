@@ -26,14 +26,21 @@ PFETL Household is a Kotlin Multiplatform household-finance application with an 
 # Full verification gate (verifyFast + debug APK, desktop JAR, benchmark APK assembly)
 .\gradlew.bat verifyFull
 
-# Visual & performance gates (compile checks now; full harnesses activate in Phases 012/013)
+# Visual regression gate (compares against reviewed goldens; never mutates references)
 .\gradlew.bat verifyVisual
+
+# Explicitly record/update reviewed golden reference PNGs (developer-only; never for verification)
+.\gradlew.bat updateVisualReferences
+
+# Performance gate (builds benchmark APK; full harness activates in Phase 013)
 .\gradlew.bat verifyPerformance
 
 # Build / launch apps
 .\gradlew.bat :androidApp:assembleDebug
 .\gradlew.bat :desktopApp:run
 ```
+
+Screenshot reference PNGs are stored under `androidApp/src/screenshotTestDefaultDebug/reference/` and visual-mismatch HTML diff reports are generated under `androidApp/build/reports/tests/testDebugScreenshotTestDefaultTestSuite/index.html`.
 
 ## Central Versioning
 
