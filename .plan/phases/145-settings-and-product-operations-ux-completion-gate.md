@@ -1,10 +1,10 @@
 # Phase 145 - Settings and Product Operations UX Completion Gate
 
-**Target release:** `v0.10.0`  
-**Expected effort:** 8-12 focused hours  
-**Previous:** Phase 144 - More, Help and Diagnostics Hub  
-**Next:** Phase 146 - Android PIN Enrollment and Verification  
-**Risk:** Milestone certification gate  
+**Target release:** `v0.10.0`
+**Expected effort:** 8-12 focused hours
+**Previous:** Phase 144 - More, Help and Diagnostics Hub
+**Next:** Phase 146 - Android PIN Enrollment and Verification
+**Risk:** Milestone certification gate
 **Release result:** `v0.10.0` only after every mandatory assertion passes
 
 ## 1. Outcome
@@ -294,7 +294,8 @@ Before `v0.10.0`:
 
 - migration files committed;
 - schema versions intentional;
-- release build/R8 succeeds;
+- release build/R8 succeeds with `isMinifyEnabled = true` and `isShrinkResources = true` enabled in `androidApp` and narrow, justified rules in `proguard-rules.pro` (no broad `-keep class **` escapes);
+- Android personal release keystore (`local.properties`/env-driven `signingConfig`, never committed in VCS) is wired before installing any build meant to retain real household data so future upgrades preserve app-private DB/Keystore state in-place;
 - no debug-only diagnostic data leaks;
 - dependencies/licenses recorded;
 - exported workbook opens in supported external tool;
@@ -324,7 +325,7 @@ Release is blocked by any:
 - [ ] accessibility/performance/memory gates pass;
 - [ ] full financial/evidence regression suite green;
 - [ ] upgrade + fresh install green;
-- [ ] release build green.
+- [ ] release build with R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) and external keystore signing readiness green.
 
 ## 38. Commit and release
 Certification fixes should be semantically grouped. Only after all mandatory checks pass should the version be advanced/tagged as the M9 release according to repository release conventions.

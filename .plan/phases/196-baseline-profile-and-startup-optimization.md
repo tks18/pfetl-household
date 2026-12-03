@@ -1,11 +1,11 @@
 # Phase 196 - Baseline Profile and Startup Optimization
 
-**Target release:** `v1.0.0-rc.1`  
-**Expected effort:** 10-16 focused hours  
-**Previous:** Phase 195 - Critical-Journey Macrobenchmark Suite  
-**Next:** Phase 197 - Large-Data, Memory and Recomposition Hardening  
-**Risk:** High - startup tuning can hide work, break security initialization or optimize synthetic paths only  
-**Runtime behavior change:** Faster startup and critical-path execution while preserving observable behavior  
+**Target release:** `v1.0.0-rc.1`
+**Expected effort:** 10-16 focused hours
+**Previous:** Phase 195 - Critical-Journey Macrobenchmark Suite
+**Next:** Phase 197 - Large-Data, Memory and Recomposition Hardening
+**Risk:** High - startup tuning can hide work, break security initialization or optimize synthetic paths only
+**Runtime behavior change:** Faster startup and critical-path execution while preserving observable behavior
 **Schema/persistence change:** None unless an independently justified defect fix is required
 
 ## 1. Outcome
@@ -249,13 +249,13 @@ Add release verification that the built artifact actually packages the intended 
 
 Do not treat successful generation as proof of shipping.
 
-## 18. R8/minification parity
+## 18. R8/minification and release signing parity
 
-Benchmark the same shrink/optimization posture intended for RC.
+Benchmark and verify the exact shrink/optimization/signing posture intended for RC and v1.0.0:
 
-If minification rules are changed for startup/profile behavior:
-
-- justify each keep rule;
+- ensure `isMinifyEnabled = true` and `isShrinkResources = true` are active on `androidApp` `release` (recognizing R8 provides size/startup optimization and symbol hygiene, not cryptographic secrecy);
+- ensure personal release keystore signing reads from `local.properties` or environment variables outside VCS so production upgrades preserve app-private DB/Keystore data in-place;
+- justify each keep rule in `androidApp/proguard-rules.pro`;
 - prevent broad `-keep class **` style escapes;
 - rerun release build and startup benchmarks.
 
@@ -404,7 +404,7 @@ On physical device:
 - [ ] Startup hotspots optimized only where evidence supports it.
 - [ ] Large-fixture startup checked.
 - [ ] Process-death/restore/upgrade startup paths tested.
-- [ ] No broad keep-rule or semantic shortcut introduced.
+- [ ] R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) and external release-keystore signing verified with no broad keep-rule or semantic shortcut introduced.
 
 ## 32. Handoff
 
