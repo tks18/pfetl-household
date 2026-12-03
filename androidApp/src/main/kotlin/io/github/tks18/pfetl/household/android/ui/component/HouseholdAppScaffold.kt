@@ -1,7 +1,6 @@
 package io.github.tks18.pfetl.household.android.ui.component
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,22 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,31 +29,22 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import io.github.tks18.pfetl.household.android.R
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavDisplay
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavigationState
 import io.github.tks18.pfetl.household.android.navigation.TopLevelDestination
 import io.github.tks18.pfetl.household.android.navigation.rememberHouseholdNavigationState
-import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionRole
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
@@ -274,156 +259,6 @@ private fun HouseholdNavigationRail(
                     },
                     alwaysShowLabel = true,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ShellPlaceholderPane(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    modifier: Modifier = Modifier,
-    footerText: String? = null,
-    footerActionLabel: String? = null,
-    footerStatusText: String? = null,
-    onFooterClick: (() -> Unit)? = null,
-) {
-    val spacing = HouseholdTheme.spacing
-    val dimensions = HouseholdTheme.dimensions
-    val typographyRoles = HouseholdTheme.typographyRoles
-    val financeColors = HouseholdTheme.financeColors
-    val motionScheme = HouseholdTheme.motion
-
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.xl, vertical = spacing.xl),
-        contentAlignment = Alignment.Center,
-    ) {
-        ElevatedCard(
-            modifier =
-                Modifier
-                    .widthIn(max = dimensions.placeholderCardMaxWidth)
-                    .fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors =
-                CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-        ) {
-            Column(
-                modifier = Modifier.padding(spacing.xl),
-                verticalArrangement = Arrangement.spacedBy(spacing.lg),
-            ) {
-                Surface(
-                    modifier = Modifier.size(dimensions.heroIconContainerSize),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = financeColors.neutralContainer,
-                ) {
-                    Text(
-                        text = stringResource(R.string.shell_placeholder_badge),
-                        style = typographyRoles.caption,
-                        color = financeColors.onNeutralContainer,
-                        modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs),
-                    )
-                }
-
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                if (!footerText.isNullOrBlank()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                        if (onFooterClick != null) {
-                            Surface(
-                                onClick = onFooterClick,
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = dimensions.minTouchTarget)
-                                        .testTag("shell_footer_action")
-                                        .semantics(mergeDescendants = true) {
-                                            role = Role.Button
-                                            if (!footerActionLabel.isNullOrBlank()) {
-                                                contentDescription = "$footerText. $footerActionLabel"
-                                            }
-                                        },
-                            ) {
-                                Row(
-                                    modifier =
-                                        Modifier.padding(
-                                            horizontal = spacing.md,
-                                            vertical = spacing.sm,
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = footerText,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    )
-                                }
-                            }
-                        } else {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                            ) {
-                                Text(
-                                    text = footerText,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs),
-                                )
-                            }
-                        }
-
-                        AnimatedContent(
-                            targetState = footerStatusText,
-                            transitionSpec = { motionScheme.stateChangeTransform(HouseholdMotionRole.SUCCESS) },
-                            label = "ShellFooterStatus",
-                        ) { status ->
-                            if (!status.isNullOrBlank()) {
-                                Text(
-                                    text = status,
-                                    style = typographyRoles.caption,
-                                    color = financeColors.income,
-                                    modifier =
-                                        Modifier
-                                            .testTag("shell_footer_status")
-                                            .semantics { liveRegion = LiveRegionMode.Polite },
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }
