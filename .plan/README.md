@@ -1233,7 +1233,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **001** | [Development Environment and Three-Module Repository Bootstrap](phases/001-development-environment-and-three-module-repository-bootstrap.md) | `v0.1.0` |
 | [x] | **002** | [Kotlin Foundations Through Canonical Value Types](phases/002-kotlin-foundations-through-canonical-value-types.md) | `v0.1.0` |
 | [x] | **003** | [Architecture, Ports and Composition Roots](phases/003-architecture-ports-and-composition-roots.md) | `v0.1.0` |
-| [ ] | **004** | [Android Material 3 Expressive App Shell](phases/004-android-material-3-expressive-app-shell.md) | `v0.1.0` |
+| [x] | **004** | [Android Material 3 Expressive App Shell](phases/004-android-material-3-expressive-app-shell.md) | `v0.1.0` |
 | [ ] | **005** | [Typography, Spacing and Financial Number Presentation System](phases/005-typography-spacing-and-financial-number-presentation-system.md) | `v0.1.0` |
 | [ ] | **006** | [Motion Scheme and Transition Language](phases/006-motion-scheme-and-transition-language.md) | `v0.1.0` |
 | [ ] | **007** | [Semantic Haptics and Interaction Feedback](phases/007-semantic-haptics-and-interaction-feedback.md) | `v0.1.0` |
