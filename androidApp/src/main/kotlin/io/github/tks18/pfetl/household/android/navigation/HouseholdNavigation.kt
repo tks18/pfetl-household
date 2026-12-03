@@ -1,5 +1,6 @@
 package io.github.tks18.pfetl.household.android.navigation
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -21,6 +22,7 @@ import io.github.tks18.pfetl.household.android.feature.accounts.AccountsPlacehol
 import io.github.tks18.pfetl.household.android.feature.analytics.AnalyticsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.settings.SettingsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionsPlaceholderScreen
+import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 
@@ -103,18 +105,19 @@ internal fun HouseholdNavDisplay(
     modifier: Modifier = Modifier,
 ) {
     val motionScheme = HouseholdTheme.motion
+    val topLevelMetadata = remember { mapOf(TOP_LEVEL_ENTRY_METADATA_KEY to true) }
     val provider =
         entryProvider<NavKey> {
-            entry<HouseholdRoute.Transactions> {
+            entry<HouseholdRoute.Transactions>(metadata = topLevelMetadata) {
                 TransactionsPlaceholderScreen()
             }
-            entry<HouseholdRoute.Accounts> {
+            entry<HouseholdRoute.Accounts>(metadata = topLevelMetadata) {
                 AccountsPlaceholderScreen()
             }
-            entry<HouseholdRoute.Analytics> {
+            entry<HouseholdRoute.Analytics>(metadata = topLevelMetadata) {
                 AnalyticsPlaceholderScreen()
             }
-            entry<HouseholdRoute.Settings> {
+            entry<HouseholdRoute.Settings>(metadata = topLevelMetadata) {
                 SettingsPlaceholderScreen(metadata = metadata)
             }
         }
@@ -122,9 +125,47 @@ internal fun HouseholdNavDisplay(
     NavDisplay(
         entries = navigationState.toDecoratedEntries(provider),
         onBack = { navigationState.goBack() },
-        transitionSpec = { motionScheme.topLevelContentTransform() },
-        popTransitionSpec = { motionScheme.topLevelContentTransform() },
-        predictivePopTransitionSpec = { _ -> motionScheme.topLevelContentTransform() },
+        transitionSpec = {
+            resolveNavContentTransform(
+                initialEntries = initialState.entries,
+                targetEntries = targetState.entries,
+                isPop = false,
+                motionScheme = motionScheme,
+            )
+        },
+        popTransitionSpec = {
+            resolveNavContentTransform(
+                initialEntries = initialState.entries,
+                targetEntries = targetState.entries,
+                isPop = true,
+                motionScheme = motionScheme,
+            )
+        },
+        predictivePopTransitionSpec = { _ ->
+            resolveNavContentTransform(
+                initialEntries = initialState.entries,
+                targetEntries = targetState.entries,
+                isPop = true,
+                motionScheme = motionScheme,
+            )
+        },
         modifier = modifier,
     )
 }
+
+private fun resolveNavContentTransform(
+    initialEntries: List<NavEntry<NavKey>>,
+    targetEntries: List<NavEntry<NavKey>>,
+    isPop: Boolean,
+    motionScheme: HouseholdMotionScheme,
+): ContentTransform {
+    val initialIsTopLevel = initialEntries.lastOrNull()?.metadata?.get(TOP_LEVEL_ENTRY_METADATA_KEY) == true
+    val targetIsTopLevel = targetEntries.lastOrNull()?.metadata?.get(TOP_LEVEL_ENTRY_METADATA_KEY) == true
+    return if (initialIsTopLevel && targetIsTopLevel) {
+        motionScheme.topLevelContentTransform()
+    } else {
+        motionScheme.hierarchicalContentTransform(isPop = isPop)
+    }
+}
+
+private const val TOP_LEVEL_ENTRY_METADATA_KEY: String = "pfetl.household.topLevelEntry"
