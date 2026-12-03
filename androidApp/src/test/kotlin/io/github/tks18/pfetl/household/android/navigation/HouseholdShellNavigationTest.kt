@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -140,6 +141,7 @@ class HouseholdShellNavigationTest {
             .assertIsDisplayed()
         composeRule
             .onNodeWithText(BuildConfig.VERSION_NAME, substring = true)
+            .performScrollTo()
             .assertIsDisplayed()
         composeRule
             .onNodeWithText(context.getString(R.string.analytics_placeholder_title))
@@ -399,9 +401,10 @@ class HouseholdShellNavigationTest {
         composeRule.onNodeWithTag("nav_destination_SETTINGS").performClick()
         assertTrue(recordedIntents.isEmpty())
 
-        composeRule.onNodeWithTag("shell_footer_action").performClick()
+        composeRule.onNodeWithTag("shell_footer_action").performScrollTo().performClick()
         composeRule
             .onNodeWithTag("shell_footer_status")
+            .performScrollTo()
             .assertTextEquals(context.getString(R.string.settings_runtime_copied_status))
         assertEquals(listOf(HapticIntent.CONFIRMATION), recordedIntents)
     }

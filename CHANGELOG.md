@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.10](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.9...v0.1.0-dev.10) (2026-12-03)
+
+
+### Features 🔥
+
+* **android:** add HouseholdScreen, section header, metric, and row ([9be9a55](https://github.com/tks18/pfetl-household/commit/9be9a55640e25e226b9bcde97293a5448b1241c4))
+* **android:** add Loading, Empty, Error, and Unavailable states ([2b48c68](https://github.com/tks18/pfetl-household/commit/2b48c68eeb43a22585cb4bbd88fcfe275188d1c4))
+
+
+### Code Refactoring 🖌
+
+* **android:** adopt Household components in placeholder screens ([aa2e074](https://github.com/tks18/pfetl-household/commit/aa2e074598c599ef9575d34c3fa13b6bb29c484f))
+
+
+### Tests 🧪
+
+* **android:** add component previews and surface-state semantics tests ([ad3d2fd](https://github.com/tks18/pfetl-household/commit/ad3d2fd71b98084482795067aa6f719cea4966dd))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 009 complete in roadmap tracker ([9019cd1](https://github.com/tks18/pfetl-household/commit/9019cd138711de83485caaabe97246543f0ed5f9))
+
 ## [0.1.0-dev.9](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.8...v0.1.0-dev.9) (2026-12-03)
 
 
