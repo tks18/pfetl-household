@@ -21,6 +21,8 @@ import io.github.tks18.pfetl.household.android.BuildConfig
 import io.github.tks18.pfetl.household.android.MainActivity
 import io.github.tks18.pfetl.household.android.R
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdAppScaffold
+import io.github.tks18.pfetl.household.android.ui.haptics.HapticIntent
+import io.github.tks18.pfetl.household.android.ui.haptics.HouseholdHaptics
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
@@ -220,5 +222,43 @@ class HouseholdShellNavigationTest {
         composeRule
             .onNodeWithText(context.getString(R.string.settings_placeholder_title))
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun topLevelNavigationRemainsSilentWhileSettingsRuntimeActionConfirmsWithHaptic() {
+        val context = composeRule.activity
+        val metadata =
+            BootstrapMetadata.create(
+                versionName = BuildConfig.VERSION_NAME,
+                platform =
+                    PlatformInfo(
+                        kind = PlatformKind.ANDROID,
+                        runtimeLabel = "Android API 37",
+                        isAuthoritativeWriter = true,
+                    ),
+            )
+        val recordedIntents = mutableListOf<HapticIntent>()
+
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                HouseholdTheme(
+                    dynamicColor = false,
+                    haptics = HouseholdHaptics { intent -> recordedIntents.add(intent) },
+                ) {
+                    HouseholdAppScaffold(metadata = metadata)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_destination_ACCOUNTS").performClick()
+        composeRule.onNodeWithTag("nav_destination_ANALYTICS").performClick()
+        composeRule.onNodeWithTag("nav_destination_SETTINGS").performClick()
+        assertTrue(recordedIntents.isEmpty())
+
+        composeRule.onNodeWithTag("shell_footer_action").performClick()
+        composeRule
+            .onNodeWithTag("shell_footer_status")
+            .assertTextEquals(context.getString(R.string.settings_runtime_copied_status))
+        assertEquals(listOf(HapticIntent.CONFIRMATION), recordedIntents)
     }
 }
