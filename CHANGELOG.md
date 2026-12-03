@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.7](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.6...v0.1.0-dev.7) (2026-12-03)
+
+
+### Features 🔥
+
+* **android:** wire motion scheme into theme, nav, and previews ([3a92f0a](https://github.com/tks18/pfetl-household/commit/3a92f0ae5a50168d6e66fb8d881bb4ee3712383e))
+* **design:** define HouseholdMotionScheme and reduced-motion policy ([ac8f354](https://github.com/tks18/pfetl-household/commit/ac8f354bb7a5165b670d78eea9d6b72b73f3e204))
+
+
+### Tests 🧪
+
+* **android:** add motion scheme, boundary, and rapid-nav tests ([890f42e](https://github.com/tks18/pfetl-household/commit/890f42e711b00491cff57f754d53a99ad25e9a14))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 006 complete in roadmap tracker ([fa46337](https://github.com/tks18/pfetl-household/commit/fa46337df2e339620aa8a8403f3a6564e4c53f85))
+
 ## [0.1.0-dev.6](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.5...v0.1.0-dev.6) (2026-12-03)
 
 
