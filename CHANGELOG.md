@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.9](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.8...v0.1.0-dev.9) (2026-12-03)
+
+
+### Features 🔥
+
+* **android:** adapt shell chrome and NavDisplay for compact and wide ([3373cbd](https://github.com/tks18/pfetl-household/commit/3373cbd1673395500977003ab7265a88c25b35bb))
+* **android:** add adaptive window layout and edge-to-edge setup ([4f76d28](https://github.com/tks18/pfetl-household/commit/4f76d28d793475135fb373c6f85ced5a7687a8df))
+
+
+### Tests 🧪
+
+* **android:** add adaptive layout, resize, and back-contract tests ([a23d95a](https://github.com/tks18/pfetl-household/commit/a23d95a57b3bfc7e75e576c626f9a652985dab34))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 008 complete in roadmap tracker ([f560301](https://github.com/tks18/pfetl-household/commit/f560301bc25471d51502f40d94e0a24d1a600fa3))
+
 ## [0.1.0-dev.8](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.7...v0.1.0-dev.8) (2026-12-03)
 
 

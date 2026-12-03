@@ -4,12 +4,20 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -23,6 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,84 +71,211 @@ internal fun HouseholdAppScaffold(
     metadata: BootstrapMetadata,
     modifier: Modifier = Modifier,
     navigationState: HouseholdNavigationState = rememberHouseholdNavigationState(),
+    windowLayoutOverride: HouseholdWindowLayout? = null,
 ) {
     val activeDestination = navigationState.currentDestination
     val topLevelDestinations = TopLevelDestination.entries.filter { it.participatesInTopLevelNav }
     val typographyRoles = HouseholdTheme.typographyRoles
+    val dimensions = HouseholdTheme.dimensions
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(activeDestination.titleRes),
-                            style = typographyRoles.screenTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("shell_top_bar_title"),
-                        )
-                        Text(
-                            text = metadata.productName,
-                            style = typographyRoles.caption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val windowLayout =
+            windowLayoutOverride
+                ?: resolveHouseholdWindowLayout(
+                    width = maxWidth,
+                    height = maxHeight,
+                    dimensions = dimensions,
+                )
+        val usesNavigationRail = windowLayout.usesNavigationRail
+        val scaffoldContentInsets =
+            if (usesNavigationRail) {
+                WindowInsets.safeDrawing
+                    .exclude(WindowInsets.ime)
+                    .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+            } else {
+                WindowInsets.safeDrawing.exclude(WindowInsets.ime)
+            }
+        val topBarInsets =
+            if (usesNavigationRail) {
+                TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.End)
+            } else {
+                TopAppBarDefaults.windowInsets
+            }
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (usesNavigationRail) {
+                HouseholdNavigationRail(
+                    destinations = topLevelDestinations,
+                    activeDestination = activeDestination,
+                    onSelectDestination = navigationState::selectTopLevel,
+                )
+            }
+
+            Scaffold(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                contentWindowInsets = scaffoldContentInsets,
+                topBar = {
+                    TopAppBar(
+                        windowInsets = topBarInsets,
+                        title = {
+                            Column {
+                                Text(
+                                    text = stringResource(activeDestination.titleRes),
+                                    style = typographyRoles.screenTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("shell_top_bar_title"),
+                                )
+                                Text(
+                                    text = metadata.productName,
+                                    style = typographyRoles.caption,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        colors =
+                            TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                    )
+                },
+                bottomBar = {
+                    if (!usesNavigationRail) {
+                        HouseholdNavigationBar(
+                            destinations = topLevelDestinations,
+                            activeDestination = activeDestination,
+                            onSelectDestination = navigationState::selectTopLevel,
                         )
                     }
                 },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-            )
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            ) {
-                topLevelDestinations.forEach { destination ->
-                    val selected = destination == activeDestination
-                    val label = stringResource(destination.labelRes)
-                    val description = stringResource(destination.contentDescriptionRes)
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { navigationState.selectTopLevel(destination) },
-                        modifier =
+            ) { innerPadding ->
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
+                            .imePadding()
+                            .testTag("shell_content_host"),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val contentModifier =
+                        if (windowLayout.usesExpandedWorkspaceCap) {
                             Modifier
-                                .testTag("nav_destination_${destination.name}")
-                                .semantics { contentDescription = description },
-                        icon = {
-                            Icon(
-                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                                contentDescription = null,
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = label,
-                                style = typographyRoles.caption,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        alwaysShowLabel = true,
+                                .widthIn(max = dimensions.expandedWorkspaceMaxWidth)
+                                .fillMaxSize()
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                    HouseholdNavDisplay(
+                        navigationState = navigationState,
+                        metadata = metadata,
+                        modifier = contentModifier,
                     )
                 }
             }
-        },
-    ) { innerPadding ->
-        HouseholdNavDisplay(
-            navigationState = navigationState,
-            metadata = metadata,
+        }
+    }
+}
+
+@Composable
+private fun HouseholdNavigationBar(
+    destinations: List<TopLevelDestination>,
+    activeDestination: TopLevelDestination,
+    onSelectDestination: (TopLevelDestination) -> Unit,
+) {
+    val typographyRoles = HouseholdTheme.typographyRoles
+    NavigationBar(
+        modifier = Modifier.testTag("shell_navigation_bar"),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        destinations.forEach { destination ->
+            val selected = destination == activeDestination
+            val label = stringResource(destination.labelRes)
+            val description = stringResource(destination.contentDescriptionRes)
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelectDestination(destination) },
+                modifier =
+                    Modifier
+                        .testTag("nav_destination_${destination.name}")
+                        .semantics { contentDescription = description },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                        contentDescription = null,
+                    )
+                },
+                label = {
+                    Text(
+                        text = label,
+                        style = typographyRoles.caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                alwaysShowLabel = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HouseholdNavigationRail(
+    destinations: List<TopLevelDestination>,
+    activeDestination: TopLevelDestination,
+    onSelectDestination: (TopLevelDestination) -> Unit,
+) {
+    val spacing = HouseholdTheme.spacing
+    val typographyRoles = HouseholdTheme.typographyRoles
+    NavigationRail(
+        modifier = Modifier.testTag("shell_navigation_rail"),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        windowInsets = NavigationRailDefaults.windowInsets,
+    ) {
+        Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-        )
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+        ) {
+            destinations.forEach { destination ->
+                val selected = destination == activeDestination
+                val label = stringResource(destination.labelRes)
+                val description = stringResource(destination.contentDescriptionRes)
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = { onSelectDestination(destination) },
+                    modifier =
+                        Modifier
+                            .testTag("nav_destination_${destination.name}")
+                            .semantics { contentDescription = description },
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                            contentDescription = null,
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = label,
+                            style = typographyRoles.caption,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    alwaysShowLabel = true,
+                )
+            }
+        }
     }
 }
 
@@ -169,8 +307,8 @@ internal fun ShellPlaceholderPane(
         ElevatedCard(
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = dimensions.placeholderCardMaxWidth),
+                    .widthIn(max = dimensions.placeholderCardMaxWidth)
+                    .fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             colors =
                 CardDefaults.elevatedCardColors(
@@ -291,43 +429,62 @@ internal fun ShellPlaceholderPane(
     }
 }
 
-@Preview(name = "Shell Light", showBackground = true, widthDp = 360)
-@Preview(name = "Shell Dark", showBackground = true, widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Shell 200% Font", showBackground = true, widthDp = 360, fontScale = 2.0f)
+private fun previewMetadata(): BootstrapMetadata =
+    BootstrapMetadata.create(
+        versionName = "0.1.0-dev",
+        platform =
+            PlatformInfo(
+                kind = PlatformKind.ANDROID,
+                runtimeLabel = "Android API 37",
+                isAuthoritativeWriter = true,
+            ),
+    )
+
+@Preview(name = "Compact Light", showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(
+    name = "Compact Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 800,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(name = "Compact 200% Font", showBackground = true, widthDp = 360, heightDp = 800, fontScale = 2.0f)
 @Composable
 private fun HouseholdAppScaffoldPreview() {
-    val previewMetadata =
-        BootstrapMetadata.create(
-            versionName = "0.1.0-dev",
-            platform =
-                PlatformInfo(
-                    kind = PlatformKind.ANDROID,
-                    runtimeLabel = "Android API 37",
-                    isAuthoritativeWriter = true,
-                ),
-        )
     HouseholdTheme(dynamicColor = false) {
-        HouseholdAppScaffold(metadata = previewMetadata)
+        HouseholdAppScaffold(metadata = previewMetadata())
     }
 }
 
-@Preview(name = "Settings Shell Dark", showBackground = true, widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Landscape Rail", showBackground = true, widthDp = 800, heightDp = 360)
+@Preview(name = "Wide Rail Light", showBackground = true, widthDp = 960, heightDp = 720)
+@Preview(
+    name = "Wide Rail Dark",
+    showBackground = true,
+    widthDp = 960,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun HouseholdAppScaffoldAdaptivePreview() {
+    HouseholdTheme(dynamicColor = false) {
+        HouseholdAppScaffold(metadata = previewMetadata())
+    }
+}
+
+@Preview(
+    name = "Settings Shell Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 800,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Composable
 private fun HouseholdAppScaffoldSettingsPreview() {
-    val previewMetadata =
-        BootstrapMetadata.create(
-            versionName = "0.1.0-dev",
-            platform =
-                PlatformInfo(
-                    kind = PlatformKind.ANDROID,
-                    runtimeLabel = "Android API 37",
-                    isAuthoritativeWriter = true,
-                ),
-        )
     val navigationState = rememberHouseholdNavigationState(startDestination = TopLevelDestination.SETTINGS)
     HouseholdTheme(dynamicColor = false) {
         HouseholdAppScaffold(
-            metadata = previewMetadata,
+            metadata = previewMetadata(),
             navigationState = navigationState,
         )
     }

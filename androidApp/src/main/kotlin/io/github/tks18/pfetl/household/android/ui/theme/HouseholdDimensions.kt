@@ -14,6 +14,10 @@ data class HouseholdDimensions(
     val placeholderCardMaxWidth: Dp = 520.dp,
     val heroIconContainerSize: Dp = 52.dp,
     val specimenCardMaxWidth: Dp = 560.dp,
+    val compactWidthBreakpoint: Dp = 600.dp,
+    val expandedWidthBreakpoint: Dp = 840.dp,
+    val compactHeightBreakpoint: Dp = 480.dp,
+    val expandedWorkspaceMaxWidth: Dp = 960.dp,
 )
 
 internal val HouseholdDefaultDimensions: HouseholdDimensions = HouseholdDimensions()
