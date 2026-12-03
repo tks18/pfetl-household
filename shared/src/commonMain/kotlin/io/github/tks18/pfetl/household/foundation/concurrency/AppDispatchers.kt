@@ -1,4 +1,4 @@
-package io.github.tks18.pfetl.household.platform.contract
+package io.github.tks18.pfetl.household.foundation.concurrency
 
 import kotlinx.coroutines.CoroutineDispatcher
 
@@ -17,5 +17,3 @@ data class StandardAppDispatchers(
     override val default: CoroutineDispatcher,
     override val io: CoroutineDispatcher,
 ) : AppDispatchers
-
-expect fun platformAppDispatchers(mainDispatcher: CoroutineDispatcher): AppDispatchers
