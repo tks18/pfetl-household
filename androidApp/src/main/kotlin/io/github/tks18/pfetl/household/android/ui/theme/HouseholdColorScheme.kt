@@ -26,9 +26,13 @@ data class HouseholdFinanceColors(
     val expenseContainer: Color,
     val onExpenseContainer: Color,
     val neutral: Color,
+    val onNeutral: Color,
     val neutralContainer: Color,
+    val onNeutralContainer: Color,
     val warning: Color,
+    val onWarning: Color,
     val warningContainer: Color,
+    val onWarningContainer: Color,
 )
 
 internal val HouseholdLightColorScheme: ColorScheme =
@@ -112,9 +116,13 @@ internal val HouseholdLightFinanceColors =
         expenseContainer = Color(0xFFFCE3E1),
         onExpenseContainer = Color(0xFF3E0B07),
         neutral = Color(0xFF4A6365),
+        onNeutral = Color(0xFFFFFFFF),
         neutralContainer = Color(0xFFE5EBEB),
+        onNeutralContainer = Color(0xFF1B2A2C),
         warning = Color(0xFF8A5300),
+        onWarning = Color(0xFFFFFFFF),
         warningContainer = Color(0xFFFFE6BF),
+        onWarningContainer = Color(0xFF331D00),
     )
 
 internal val HouseholdDarkFinanceColors =
@@ -128,9 +136,13 @@ internal val HouseholdDarkFinanceColors =
         expenseContainer = Color(0xFF8C1D18),
         onExpenseContainer = Color(0xFFFCE3E1),
         neutral = Color(0xFFB1CBCE),
+        onNeutral = Color(0xFF1C3436),
         neutralContainer = Color(0xFF273436),
+        onNeutralContainer = Color(0xFFD6E6E8),
         warning = Color(0xFFFFCA7A),
+        onWarning = Color(0xFF462A00),
         warningContainer = Color(0xFF5D3800),
+        onWarningContainer = Color(0xFFFFE6BF),
     )
 
 internal val LocalHouseholdFinanceColors =
