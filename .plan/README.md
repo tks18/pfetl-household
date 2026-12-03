@@ -1238,7 +1238,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **006** | [Motion Scheme and Transition Language](phases/006-motion-scheme-and-transition-language.md) | `v0.1.0` |
 | [x] | **007** | [Semantic Haptics and Interaction Feedback](phases/007-semantic-haptics-and-interaction-feedback.md) | `v0.1.0` |
 | [x] | **008** | [Adaptive Navigation, Edge-to-Edge and Predictive Back](phases/008-adaptive-navigation-edge-to-edge-and-predictive-back.md) | `v0.1.0` |
-| [ ] | **009** | [Reusable Material Components and Surface States](phases/009-reusable-material-components-and-surface-states.md) | `v0.1.0` |
+| [x] | **009** | [Reusable Material Components and Surface States](phases/009-reusable-material-components-and-surface-states.md) | `v0.1.0` |
 | [ ] | **010** | [Form, Selector, Bottom-Sheet and IME Standards](phases/010-form-selector-bottom-sheet-and-ime-standards.md) | `v0.1.0` |
 | [ ] | **011** | [Accessibility Baseline and Reduced-Motion Contract](phases/011-accessibility-baseline-and-reduced-motion-contract.md) | `v0.1.0` |
 | [ ] | **012** | [Compose Preview and Screenshot Regression Infrastructure](phases/012-compose-preview-and-screenshot-regression-infrastructure.md) | `v0.1.0` |
