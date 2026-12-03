@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.6](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.5...v0.1.0-dev.6) (2026-12-03)
+
+
+### Features 🔥
+
+* **android:** apply design tokens to theme, shell, and previews ([0428ba2](https://github.com/tks18/pfetl-household/commit/0428ba2917e5cb2288bbb984e2d6dcec86a7515e))
+* **design:** add financial number presentation formatters ([8c3abd7](https://github.com/tks18/pfetl-household/commit/8c3abd71eef9e78fa8c0983f558f6c47a8b01d16))
+* **design:** add typography, spacing, and dimension tokens ([d351799](https://github.com/tks18/pfetl-household/commit/d351799863b613216c75f49c439f4a0a42cdfc6c))
+
+
+### Tests 🧪
+
+* **android:** add formatter, contrast, and font-scale tests ([f86d775](https://github.com/tks18/pfetl-household/commit/f86d775c291ad1d5b6ac67d8a394f52ca61953c5))
+
+
+### Docs 📃
+
+* add auth plan 10 batches ([070e9f2](https://github.com/tks18/pfetl-household/commit/070e9f26eebc873c3aa57b5aeef25c5b89c955e0))
+* add auth plan 11-13 batches ([f8af08e](https://github.com/tks18/pfetl-household/commit/f8af08e58a96997fd4c0fd8bb5246e304bdf160a))
+* add auth plan 13-15 batches ([546178f](https://github.com/tks18/pfetl-household/commit/546178f3ac366250c4ade4e8ea65fd2f7176b590))
+* add auth plan 16 batch ([25e6e27](https://github.com/tks18/pfetl-household/commit/25e6e27cb50569ca24874b1c433f2160d588e491))
+* add auth plan 17 batch ([267da64](https://github.com/tks18/pfetl-household/commit/267da646ff2358c33dfcb361eaf22147496ad44b))
+* add auth plan 18 batch ([c710408](https://github.com/tks18/pfetl-household/commit/c71040872f232eabbc0bfaaf600f682c748bca9a))
+* add auth plan 19 batch ([6786d63](https://github.com/tks18/pfetl-household/commit/6786d63205f2501bba1b773dc75c34d7aff63f97))
+* add auth plan 20 batch ([6fedad1](https://github.com/tks18/pfetl-household/commit/6fedad1599fad186764d45866c0c92b14c55a554))
+* add auth plan 21 batch ([36fa32a](https://github.com/tks18/pfetl-household/commit/36fa32acac210fe87f54bf4107199d4caaded356))
+* add auth plan 22 final batch ([c3b2858](https://github.com/tks18/pfetl-household/commit/c3b28584972111fb5cb9ddc251bc0e6d2e35c0d1))
+* **plan:** mark Phase 005 complete in roadmap tracker ([b0c5f2e](https://github.com/tks18/pfetl-household/commit/b0c5f2ed75a0b11e62bedaceadf9a76a5800110e))
+
 ## [0.1.0-dev.5](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.4...v0.1.0-dev.5) (2026-12-03)
 
 
