@@ -1,263 +1,85 @@
-# Phase 018 — Account Group Domain and Persistence
+# Phase 018 - Account Group Domain and Persistence
 
-**Milestone:** M1 — Financial Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.2.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 017  
+**Next:** Phase 019 - Account Domain and Persistence  
+**Risk:** Medium  
+**Runtime behavior change:** Adds account-group configuration data; no account rows yet  
+**Schema/persistence change:** Yes - account_group table
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Create the canonical account-group concept used to organize Accounts without copying Money Manager's numeric `ASSETGROUP.TYPE` enum into PFETL domain truth.
 
-Create typed account grouping with ordering and behavioral profile metadata without copying Money Manager numeric enums blindly.
+## 2. Forensic anchor
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+The source `ASSETGROUP` table contains stable UID, display name, numeric TYPE, order and lifecycle/sync metadata. The later backup has 20 groups spanning bank, credit-card, debit-card, savings, loan, cash and other behaviors.
 
----
+The source TYPE is evidence for migration. Canonical Household code uses explicit typed group behavior/classification.
 
-## 2. Starting-state contract
-
-Phase 017 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
-
-Before editing, the agent must:
-
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
-
-A mismatch is evidence to investigate, not permission to invent architecture.
-
----
-
-## 3. Objective
-
-Create typed account grouping with ordering and behavioral profile metadata without copying Money Manager numeric enums blindly.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/domain/AccountGroup.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/application/port/AccountGroupRepository.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/data/SqlDelightAccountGroupRepository.kt
-- shared/src/commonMain/sqldelight/household/AccountGroup.sq
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/feature/accounts/AccountGroupRepositoryTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Create AccountGroupId/name/order/lifecycle
-- model behavior role explicitly such as default/credit-card/debit-card where UI needs it
-- persist stable ordering
-- support archive not destructive delete when referenced
-- repository CRUD/use-case seams
-- source MMBAK numeric type remains future migration provenance only
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Group behavior is typed and independent from source numeric codes
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No full settings UI yet
-- provide synthetic preview data seam only
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- create/update/order/archive
-- cannot hard-delete referenced group once account FK exists
-- stable sort
-- schema migration test
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- entity lifecycle
-- repository port
-- ordered persistence
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not add every source ASSETGROUP numeric type as a canonical enum
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 018 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+## 3. Target contract
 
 ```text
-Phase: 018
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+AccountGroup
+  accountGroupId
+  name
+  kind: STANDARD | BANK | CASH | CREDIT_CARD | DEBIT_CARD | SAVINGS | LOAN | PREPAID | OTHER
+  sortOrder
+  lifecycle: ACTIVE | ARCHIVED
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+`kind` influences defaults/presentation and later eligibility checks; it must not become a giant switch that implements card/account financial logic. Specialized behavior belongs to account behavior profiles in later phases.
 
----
+## 4. Persistence
 
-## 20. Suggested commit shape
+Create `account_group` with stable UUID key, name, kind, sort order, lifecycle, timestamps. Use CHECK constraints for kind/lifecycle and deterministic ordering `(sort_order, name, account_group_id)`.
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Do not add source numeric type or source UID to the canonical table. Phase 174 migration provenance owns source IDs.
+
+## 5. Files in scope
+
+Create group domain types, repository port/adapter, `AccountGroup.sq`, migration and tests. No Android settings UI yet. Do not create Account table in this phase.
+
+## 6. Design rules
+
+- group name non-blank after trim;
+- duplicate names may be allowed only if UX can distinguish them; prefer rejecting case-folded duplicate active names for B1;
+- archived groups remain readable for historical accounts;
+- archiving a group with active accounts is not implemented yet because accounts do not exist; repository must not encode destructive cascade behavior;
+- sort order is presentation metadata, not identity.
+
+## 7. Implementation sequence
+
+1. Define `AccountGroupId`, `AccountGroupKind`, lifecycle model using existing foundation conventions.
+2. Add domain validation tests.
+3. Add SQL table/queries/migration.
+4. Implement repository mapping.
+5. Prove archive/read/list ordering behavior.
+6. Add architecture test that group domain has no card-specific implementation dependencies.
+
+## 8. Tests
+
+- all canonical group kinds round-trip;
+- unknown persisted kind fails loudly through mapper;
+- blank name rejected;
+- deterministic ordering;
+- archived group excluded from active list but fetchable by ID;
+- no delete cascade path exists;
+- migration/fresh schema parity.
+
+## 9. Non-goals
+
+No account creation, balances, group editing UI, source TYPE mapping, card logic or migration.
+
+## 10. Completion checklist
+
+- [ ] Group taxonomy is explicit and provider/source neutral.
+- [ ] Source numeric enums are not canonical truth.
+- [ ] Archived groups remain historically readable.
+- [ ] Persistence and tests are complete.
+- [ ] `verifyFast` passes.
+
+## 11. Handoff to Phase 019
+
+Phase 019 may assume stable AccountGroupId and group lifecycle exist. It must introduce Accounts with CurrencyId + GroupId while keeping specialized card/debit fields out of the base account table.

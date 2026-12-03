@@ -1,265 +1,212 @@
-# Phase 008 — Adaptive Navigation, Edge-to-Edge and Predictive Back
+# Phase 008 - Adaptive Navigation, Edge-to-Edge and Predictive Back
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 007  
+**Next:** Phase 009 - Reusable Material Components and Surface States  
+**Risk:** Medium  
+**Runtime behavior change:** Android shell becomes adaptive/system-integrated  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Finish the Android shell's structural interaction model: true edge-to-edge rendering, window-size-aware top-level navigation, correct system/IME insets and predictive-back-compatible navigation behavior.
 
-Build navigation correctly once, including compact/wide adaptation and modern Android back behavior, before feature screens proliferate.
+This phase turns the shell into a durable base for all later Android screens. Phase 009 can then build reusable components without having to revisit root layout/navigation assumptions.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this phase follows Phase 007
 
----
+The shell, visual tokens, motion and haptics are now defined. Adaptive navigation/back behavior can use those systems consistently instead of inventing local transitions/feedback.
 
-## 2. Starting-state contract
+This must be completed before feature screens proliferate because retrofitting edge-to-edge and predictive back after dozens of screens is error-prone.
 
-Phase 007 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 007 guarantees:
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+- root shell and four top-level destinations exist;
+- theme/typography/spacing are centralized;
+- semantic motion/reduced-motion and haptics exist;
+- no finance features/persistence exist.
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+## 4. Edge-to-edge contract
 
----
+Android renders edge-to-edge from the root activity.
 
-## 3. Objective
+Requirements:
 
-Build navigation correctly once, including compact/wide adaptation and modern Android back behavior, before feature screens proliferate.
+- content may draw behind system bars where appropriate;
+- interactive/critical content applies correct insets;
+- top app bar/navigation surfaces handle status/navigation bar regions coherently;
+- IME appearance does not permanently resize/obscure root navigation incorrectly;
+- no screen should later need to call legacy `fitsSystemWindows` style hacks.
 
-### Definition of the vertical slice
+Centralize root inset policy in the app shell; feature screens consume scaffold/content insets rather than re-reading system bars independently unless they have a special full-bleed surface.
 
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
+## 5. Adaptive top-level navigation
 
----
+Use current stable adaptive/navigation guidance based on window size/posture, not device-name checks.
 
-## 4. Canonical file ownership
+Expected behavior:
 
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
+- compact width: bottom navigation/bar appropriate for the four top-level destinations;
+- wider width: navigation rail or equivalent desktop/tablet-friendly top-level navigation;
+- very wide layouts may reserve space for future list-detail, but do not implement feature panes yet.
 
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/navigation/HouseholdDestination.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/navigation/HouseholdNavHost.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/navigation/HouseholdNavigationSuite.kt
-- androidApp/src/androidTest/kotlin/io/github/tks18/pfetl/household/android/navigation/NavigationBehaviorTest.kt
+Destination identity and state remain the same across navigation presentations.
 
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
+Do not duplicate separate phone/tablet navigation graphs.
 
----
+## 6. Predictive back contract
 
-## 5. Required implementation
+Use the selected stable Android navigation API's predictive-back support rather than intercepting root back manually.
 
-- Create typed top-level destinations Transactions/Stats/Accounts/More
-- use stable adaptive navigation component/pattern based on window size
-- support compact bottom navigation and wider rail/pane strategy
-- configure predictive back compatible navigation
-- persist appropriate navigation state across recreation
-- do not intercept root back unnecessarily
+At minimum prove:
 
-### Implementation discipline
+- from a top-level root, system back follows platform expectation (typically exits/backgrounds rather than navigating to arbitrary previous tab history unless intentionally designed);
+- future nested destinations can participate in predictive back without replacing the root architecture;
+- transition/motion scheme remains coherent during back progress;
+- reduced-motion behavior remains understandable.
 
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
+Do not implement custom back gesture progress animation solely for placeholders if the navigation library already supplies correct behavior.
 
----
+## 7. Navigation state policy
 
-## 6. Financial/domain contract
+Top-level destination switching should preserve each destination's root state where supported cleanly. Do not build a bespoke multi-back-stack framework if the stable navigation library provides it.
 
-- No finance policy
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- Navigation must feel native and spatially coherent
-- selected destination state uses Material 3 hierarchy and motion tokens
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- Top-level navigation test
-- state restoration test
-- predictive-back instrumentation/manual test
-- compact/wide screenshot smoke
-- deep-link infrastructure compile seam without public links yet
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- Navigation3/approved stable navigation API
-- window adaptive info
-- saveable state
-- predictive back
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not add a custom navigation framework
-- do not encode destination routes as ad-hoc strings throughout feature code
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 008 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Define the intended rule now:
 
 ```text
-Phase: 008
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+Top-level selection changes section.
+Nested navigation belongs within the selected section later.
+Reselecting current top-level destination may return to its root only if explicitly implemented by a later UX phase.
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+No fake nested destinations are required now.
 
----
+## 8. Files in scope
 
-## 20. Suggested commit shape
+### Modify
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+- `MainActivity.kt` edge-to-edge/system bar setup;
+- root navigation/scaffold;
+- top-level navigation presentation;
+- motion integration for navigation transitions;
+- Android UI tests/previews for compact/wide shell.
+
+### Create if needed
+
+- `WindowAdaptiveInfo`/navigation-layout helper owned by Android UI;
+- inset policy helper only if it avoids duplication;
+- predictive-back/navigation tests.
+
+### Explicitly do not modify/create
+
+- finance/domain/shared packages;
+- SQLDelight;
+- reusable form/list components owned by Phase 009/010;
+- account/transaction screens;
+- Windows desktop navigation;
+- settings persistence.
+
+## 9. Implementation sequence
+
+1. Verify the current stable window/adaptive/navigation APIs pinned in Phase 001.
+2. Enable/finalize edge-to-edge at `MainActivity`/root theme level.
+3. Centralize system/content inset handling in the root scaffold.
+4. Replace one-size top-level navigation with compact/wide adaptive presentation using the same destination model.
+5. Verify destination state survives navigation-mode change during resize where practical.
+6. Enable/verify predictive back through the stable navigation stack.
+7. Integrate semantic motion roles; do not invent new timings.
+8. Add compact/wide previews and UI tests.
+9. Test IME/insets with a temporary non-production text field or test harness if no real form exists yet; remove the harness afterward.
+10. Manually test phone emulator and resizable/wide emulator/window.
+
+## 10. Required tests
+
+Automated/UI:
+
+- compact width renders bottom navigation presentation;
+- wide width renders rail/equivalent presentation;
+- same four destination identities/labels are available in both;
+- selected destination remains selected across width change;
+- no content semantics are duplicated because both nav presentations render simultaneously;
+- root navigation uses stable back integration and does not install an unconditional back interceptor;
+- shared module remains untouched by Android window/navigation APIs.
+
+## 11. Manual QA matrix
+
+Test at least:
+
+```text
+compact portrait
+compact landscape
+wide/resizable window
+light theme
+dark theme
+normal motion
+reduced motion
+IME shown/hidden
+system back gesture
+```
+
+Verify:
+
+- no top/bottom content clipping;
+- nav controls remain reachable;
+- predictive-back preview/animation is coherent on supported emulator/device;
+- resizing does not reset the selected top-level section unexpectedly;
+- no haptic fires merely because the navigation mode changed;
+- rapid section switching remains responsive.
+
+## 12. Design constraints
+
+Do not equate "adaptive" with simply stretching cards to fill a tablet. This phase only establishes root navigation/layout behavior. Feature-specific list-detail/adaptive layouts are designed when those features exist.
+
+Do not add custom system-bar colors per screen. Root/theme owns default system integration; later exceptional full-bleed screens must justify deviations.
+
+## 13. Kotlin/Compose concepts Shan should understand
+
+- window size/adaptive info as state;
+- conditional composition using one destination model;
+- insets and edge-to-edge mental model;
+- navigation state vs visual navigation component;
+- predictive back as platform/navigation cooperation rather than a custom gesture detector.
+
+## 14. Non-goals
+
+Do not:
+
+- implement reusable transaction/account components;
+- implement list-detail finance screens;
+- implement Windows desktop shell;
+- persist selected destination/start screen;
+- add custom back-stack framework;
+- add finance features.
+
+## 15. Completion checklist
+
+- [ ] Android is edge-to-edge with centralized inset handling.
+- [ ] Compact and wide windows use appropriate top-level navigation presentations.
+- [ ] Destination identity/state is shared across navigation presentations.
+- [ ] Predictive back uses stable platform/navigation integration.
+- [ ] Reduced-motion behavior remains coherent.
+- [ ] Compact/wide previews/tests exist.
+- [ ] Manual QA matrix passes without clipping/reset/back anomalies.
+- [ ] No finance/persistence work was pulled forward.
+- [ ] `verifyFast` passes.
+
+## 16. Commit
+
+```text
+feat(android): make household shell adaptive
+```
+
+## 17. Handoff to Phase 009
+
+Phase 009 may assume:
+
+- the Android shell is visually coherent, edge-to-edge, adaptive and predictive-back compatible;
+- typography/spacing/financial-number presentation, motion and haptics are centralized;
+- the app still contains only honest placeholder product destinations;
+- reusable Material content components, loading/empty/error surfaces and form/selector standards have not yet been built.

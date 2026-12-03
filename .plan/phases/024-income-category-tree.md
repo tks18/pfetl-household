@@ -1,266 +1,106 @@
 # Phase 024 — Income Category Tree
 
-**Milestone:** M1 — Financial Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** development milestone release per `.plan/README.md`  
+**Expected effort:** 2–3 focused hours  
+**Previous:** Phase 023  
+**Next:** Phase 025  
+**Risk:** Low–Medium  
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Create the canonical income-category hierarchy and persistence model used by future income entry, analytics and Money Manager migration. This phase owns category identity, hierarchy, ordering and historical lifecycle for income categories only. It does not build the category picker UI.
 
-Create typed income category/subcategory hierarchy with lifecycle and ordering that can preserve historical references.
+## 2. Why this phase follows Phase 023
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+Phase 023 guarantees exact currency/money types, accounts, opening-balance ledger semantics and a balance engine. No general transaction model or category persistence exists yet.
 
----
+The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
 
-## 2. Starting-state contract
+## 3. Evidence and current anchors
 
-Phase 023 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+The later Money Manager backup contains category TYPE 0 rows referenced by observed income transactions. Historical source data also demonstrates that category rows and parent relationships can change over time, and some transaction category references no longer resolve against the current category table. The canonical model must therefore preserve historical references instead of treating category configuration as disposable UI state.
 
-Before editing, the agent must:
+Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+## 4. Target state
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+Category is a stable financial-classification entity, not a display string. Define `CategoryId`, `CategoryKind.INCOME`, optional `parentCategoryId`, display name, sort order, lifecycle and selector visibility. Restrict the hierarchy to two levels for B1: root and one child level, matching the workflow we need without inventing an arbitrary tree engine. A child must have the same kind as its parent. Root has no parent. Referenced categories are archived/hidden rather than hard-deleted.
 
----
+## 5. Files and symbols in scope
 
-## 3. Objective
+CREATE:
+- `shared/.../feature/categories/domain/Category.kt`
+- `shared/.../feature/categories/domain/CategoryKind.kt`
+- `shared/.../feature/categories/application/port/CategoryRepository.kt`
+- `shared/.../feature/categories/data/SqlDelightCategoryRepository.kt`
+- `shared/src/commonMain/sqldelight/household/Category.sq`
+- focused common/database tests
 
-Create typed income category/subcategory hierarchy with lifecycle and ordering that can preserve historical references.
+MODIFY:
+- Household SQLDelight schema/migration registration created in Phase 015
+- shared composition root only enough to expose the repository
 
-### Definition of the vertical slice
+DO NOT MODIFY:
+- Android transaction entry
+- expense categories
+- transaction table
+- tags
+- analytics
+- MMBAK migration code
 
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
+Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
 
----
+## 6. Detailed design and implementation contract
 
-## 4. Canonical file ownership
+Persist one `category` table capable of holding both kinds later, but Phase 024 creates and exercises INCOME rows only. Use stable text UUID key; kind as constrained text; parent ID nullable self-reference with `ON DELETE RESTRICT`; normalized non-empty name; explicit sort order; lifecycle state; selector visibility. Add indexes for `(kind, lifecycle, sort_order)` and parent lookup only if query plans justify them. Repository methods should include observe/list selectable income roots, list children, get by ID, create, rename/reorder, archive and restore. Do not expose raw SQLDelight rows.
 
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
+Validation cases: blank name rejected; child of expense kind impossible in this phase; self-parent rejected; parent must exist and be active enough for new selection; hard delete of a referenced/historical category is not an application operation. Renaming/reordering changes current presentation only and must not alter transaction history later.
 
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/categories/domain/Category.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/categories/application/port/CategoryRepository.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/categories/data/SqlDelightCategoryRepository.kt
-- shared/src/commonMain/sqldelight/household/Category.sq
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/feature/categories/IncomeCategoryTest.kt
+## 7. Implementation sequence
 
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
+1. Run the inherited fast verification gate and inspect the current schema/contracts.
+2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
+3. Implement the smallest domain/application change that makes the target contract explicit.
+4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
+5. Wire the existing composition root; do not introduce a new DI framework.
+6. Add Android presentation only when this phase explicitly owns UI.
+7. Run focused tests, then inherited verification gates.
+8. Perform the manual proof below and inspect persisted state when relevant.
+9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
 
----
+## 8. Failure paths and edge cases
 
-## 5. Required implementation
+The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
 
-- Create CategoryId/INCOME type/name/optional parent/order/lifecycle
-- enforce parent same type and max intended depth
-- support archive while preserving historical lookup
-- repository tree query and reorder
-- do not require source MMBAK IDs for native categories
+Phase-specific cases are included in the design and test contract above.
 
-### Implementation discipline
+## 9. Tests and manual proof
 
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
+Tests must prove: stable ID survives rename; root/child ordering; child cannot cross kind; self-parent rejected; archive removes from selectable query but `getById` still resolves; restoring works; FK prevents unsafe deletion; migration fresh/upgrade equivalence. Manual proof: create Salary -> Bonus hierarchy, archive Bonus, verify it disappears from selectable children but remains addressable by ID.
 
----
+All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
 
-## 6. Financial/domain contract
+## 10. Compatibility and non-goals
 
-- Income category type is explicit
-- source TYPE 0 maps here during migration
+- Preserve every invariant established through Phase 023.
+- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
+- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
+- Do not add speculative abstractions for hypothetical users/platforms.
 
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
+## 11. Completion checklist
 
----
+- [ ] The target state in Section 4 exists in the real repository.
+- [ ] Every phase-specific invariant/test described above passes.
+- [ ] No out-of-scope subsystem was modified.
+- [ ] `verifyFast` is green and any owned migration/visual gate is green.
+- [ ] Manual proof was performed with synthetic data.
+- [ ] Repository is buildable, reviewable and commit-ready.
+- [ ] No private Money Manager data leaked into source/tests/artifacts.
 
-## 7. Persistence and migration contract
+## 12. Commit
 
-If this phase changes persisted shape:
+Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
 
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
+## 13. Handoff to Phase 025
 
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No management UI yet
-- query should support fast hierarchical picker
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- root/subcategory create
-- parent type validation
-- archive/retrieve history
-- reorder
-- cycle prevention
-- schema migration test
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- hierarchical domain validation
-- self-referential FK
-- tree query
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not permit arbitrary recursive graph depth unless approved
-- do not cascade delete transaction history
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 024 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
-
-```text
-Phase: 024
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
-```
-
-Do not claim PASS while any acceptance item is unverified.
-
----
-
-## 20. Suggested commit shape
-
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Phase 025 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.

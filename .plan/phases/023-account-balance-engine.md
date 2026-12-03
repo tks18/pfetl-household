@@ -1,266 +1,120 @@
-# Phase 023 — Account Balance Engine
+# Phase 023 - Account Balance Engine
 
-**Milestone:** M1 — Financial Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.2.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 022  
+**Next:** Phase 024 - Income Category Tree  
+**Risk:** Critical  
+**Runtime behavior change:** Introduces authoritative derived account-balance reads from ledger deltas  
+**Schema/persistence change:** No new table expected; query/index changes allowed
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Create the first authoritative balance engine: account balance is **derived financial state**, never a mutable stored total.
 
-Make account balance a deterministic projection of opening balance plus persisted transaction deltas, never a mutable cached truth.
+At this phase only opening-balance transactions exist, but the query/service must be designed so later INCOME, EXPENSE, TRANSFER_IN and TRANSFER_OUT rows contribute through their persisted `account_delta_minor` without rewriting the engine.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Balance invariant
 
----
-
-## 2. Starting-state contract
-
-Phase 022 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
-
-Before editing, the agent must:
-
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
-
-A mismatch is evidence to investigate, not permission to invent architecture.
-
----
-
-## 3. Objective
-
-Make account balance a deterministic projection of opening balance plus persisted transaction deltas, never a mutable cached truth.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/application/AccountBalanceService.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/application/port/AccountBalanceQuery.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/data/SqlDelightAccountBalanceQuery.kt
-- shared/src/commonMain/sqldelight/household/AccountBalance.sq
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/feature/accounts/AccountBalanceServiceTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Create balance query summing accountDeltaMinor by currency/account
-- define as-of-date balance
-- reject mixed-currency aggregation without explicit conversion
-- return typed balance projection
-- support empty account as zero only when mathematically established
-- add query index evidence
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Balance is derived truth, not independently mutable state
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No user screen yet
-- projection is designed for Accounts and pickers
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- opening only
-- income/expense synthetic deltas
-- negative balance
-- as-of date
-- empty account zero
-- currency mismatch behavior
-- query performance fixture
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- aggregate SQL
-- projection types
-- as-of queries
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not add stored balance column or catch query errors and return zero
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 023 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+For an account at an optional as-of date:
 
 ```text
-Phase: 023
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+balance = SUM(transaction_record.account_delta_minor)
+          for that account
+          where financial_date <= asOf
+          and record is financially active
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+The engine does not branch on transaction kind to re-derive signs. Sign semantics are established when each transaction is created. This prevents duplicated accounting logic across reports.
 
----
+No `account.balance` column, cache table or trigger-maintained total in B1.
 
-## 20. Suggested commit shape
+## 3. Asset/liability semantics
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Raw account balance is ledger-native and does not flip sign merely because classification is LIABILITY. Classification affects higher-level assets/liabilities/net-worth presentation later.
+
+This phase returns:
+
+```text
+AccountBalance(accountId, MoneyAmount, asOfDate?)
+```
+
+with the account's own currency. It does not sum unlike currencies.
+
+## 4. Query design
+
+Add SQLDelight queries for:
+- current balance for one account;
+- balances for a set/all accounts grouped by account ID;
+- balance as of financial date;
+- optional opening-balance contribution diagnostics for tests.
+
+Add index on `(account_id, financial_date)` if query plan/expected usage justifies it. Do not add speculative indexes for categories/types not yet present.
+
+Use SQL `COALESCE(SUM(...),0)` carefully and map to exact Long minor units. Overflow behavior must be considered: SQLite SUM may exceed Kotlin Long assumptions; tests should establish supported bounds and fail visibly rather than silently wrap in Kotlin.
+
+## 5. Application service
+
+Create `AccountBalanceService` / read port that:
+- loads Account currency;
+- executes aggregate query;
+- returns exact MoneyAmount;
+- offers batch balances to avoid N+1 account-overview queries later;
+- has no UI formatting responsibility.
+
+Do not create an analytics framework.
+
+## 6. Interaction with account policies
+
+`includeInTotals` does **not** alter an individual account's balance. It only affects future aggregate overview totals.
+
+`visibleInSelectors` does not alter balance.
+
+Archived accounts retain historical/current derived balance and remain queryable.
+
+## 7. Implementation sequence
+
+1. Write pure expectations from opening-balance records.
+2. Add aggregate SQL queries and inspect generated types.
+3. Implement repository/read-model mapping.
+4. Implement single and batch balance service.
+5. Test active/hidden/excluded/archived account behavior.
+6. Add as-of-date tests.
+7. Inspect query plan/index need with representative synthetic rows.
+8. Run `verifyFast` and DB tests.
+
+## 8. Tests
+
+- account with no ledger rows => zero in account currency;
+- positive/negative opening balance => exact balance;
+- hidden account balance unchanged;
+- includeInTotals=false account balance unchanged;
+- archived account remains balance-queryable;
+- as-of date before opening => zero;
+- as-of date on/after opening => opening amount;
+- batch query returns all requested accounts without per-account SQL loop;
+- currencies remain per-account; no cross-currency sum;
+- no mutable balance column exists;
+- synthetic multiple ledger deltas sum exactly, preparing for later transaction kinds.
+
+## 9. Manual proof
+
+Using synthetic data only, create three accounts with different opening states, inspect `transaction_record`, run current and as-of balance queries, and prove the returned minor units equal direct ledger sums. Then toggle visibility/totals/archive flags and prove individual balance is unchanged.
+
+## 10. Non-goals
+
+No Accounts overview UI, cross-account total, net worth, currency conversion, income/expense rows, transaction list, caching or performance benchmark beyond query sanity.
+
+## 11. Completion checklist
+
+- [ ] Balance is derived solely from persisted account deltas.
+- [ ] No mutable balance field/cache exists.
+- [ ] Single + batch + as-of queries are deterministic.
+- [ ] Account presentation/lifecycle flags do not corrupt individual balance.
+- [ ] Exact currency/minor-unit semantics are preserved.
+- [ ] Query/index behavior is understood.
+- [ ] Tests and `verifyFast` pass.
+
+## 12. Handoff to Phase 024
+
+M1 financial foundations are complete. Phase 024 may assume exact money/rates, account groups/accounts, independent account policies, opening-balance ledger records and a generic delta-based balance engine exist. It can introduce the income category tree without redesigning any of these foundations.

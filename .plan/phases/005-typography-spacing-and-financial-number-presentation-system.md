@@ -1,265 +1,205 @@
-# Phase 005 — Typography, Spacing and Financial Number Presentation System
+# Phase 005 - Typography, Spacing and Financial Number Presentation System
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 004  
+**Next:** Phase 006 - Motion Scheme and Transition Language  
+**Risk:** Low  
+**Runtime behavior change:** Visual-system refinement only  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Establish one reusable visual rhythm for PFETL Household: typography roles, spacing tokens, density rules and a canonical Android presentation path for money/percent/rate values.
 
-Create the visual rhythm that will make dense finance screens readable and consistent before any real ledger screen exists.
+The phase prevents future screens from inventing font sizes, padding and amount formatting independently.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this phase follows Phase 004
 
----
+The Material shell now provides real surfaces on which typography and spacing can be evaluated. Motion should not be designed before static hierarchy is coherent.
 
-## 2. Starting-state contract
+The financial-number presenter is introduced before finance screens so later account/transaction UI consumes one presentation contract rather than formatting money ad hoc.
 
-Phase 004 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 004 guarantees:
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+- `HouseholdTheme` and root shell exist;
+- color/shape baseline exists;
+- four top-level placeholders render;
+- no detailed typography/spacing or financial-number presentation contract exists.
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+## 4. Target visual tokens
 
----
-
-## 3. Objective
-
-Create the visual rhythm that will make dense finance screens readable and consistent before any real ledger screen exists.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/theme/Typography.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/theme/Spacing.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/MoneyText.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/MetricText.kt
-- androidApp/src/screenshotTest/kotlin/io/github/tks18/pfetl/household/android/ui/FoundationTypographyScreenshotTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Define typography scale and numeric emphasis
-- define spacing grid and density policy
-- create reusable money/metric text composables that align signs/decimals accessibly
-- create positive/negative/neutral semantic presentation model independent of business meaning
-- cover long currency names and large values
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Formatting is display-only and never changes canonical minor units
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- Financial numbers should be scannable without shouting
-- tabular/numeric alignment and hierarchy must work in both themes
-- never communicate gain/loss by color alone
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- Formatting snapshots for positive/negative/zero
-- 200% font screenshot
-- large-number overflow/ellipsis behavior
-- RTL-safe alignment smoke if supported
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- Compose typography
-- remember vs pure formatting
-- semantics
-- layout constraints
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not introduce finance calculations in MoneyText
-- do not abbreviate values where exact display is required without explicit user choice
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 005 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Create under `androidApp/.../ui/theme/`:
 
 ```text
-Phase: 005
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+HouseholdTypography.kt
+HouseholdSpacing.kt
+HouseholdDimensions.kt      # only if non-spacing dimensions justify it
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+Prefer Material typography roles mapped deliberately rather than dozens of custom text styles.
 
----
+Define a small spacing scale, for example semantic steps such as `xs/sm/md/lg/xl`, backed by concrete dp values. The exact values should be tuned visually, but screens must consume named tokens instead of magic `7.dp`, `13.dp`, etc.
 
-## 20. Suggested commit shape
+Do not create a CSS-like mega design-token framework.
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+## 5. Typography hierarchy
+
+Define roles for at least:
+
+- top-level screen title;
+- section heading;
+- primary row/title text;
+- secondary/supporting text;
+- label/caption;
+- hero financial amount;
+- standard financial amount;
+- tabular/list amount.
+
+Use Material typography as the base. If a role needs tabular numerals or a specific font feature, centralize it.
+
+Large amounts must remain legible without becoming visually louder than the screen context warrants.
+
+## 6. Financial presentation contract
+
+Domain `MoneyAmount` remains unformatted. Android presentation gets a dedicated formatter/presenter, e.g.:
+
+```text
+MoneyTextFormatter
+PercentTextFormatter
+RateTextFormatter
+```
+
+Responsibilities:
+
+- locale-aware grouping/decimal presentation;
+- currency symbol/code policy;
+- exact decimal scale from currency metadata when available;
+- negative sign presentation;
+- compact formatting only when explicitly requested by a view, never globally;
+- accessibility-friendly full spoken/value description separate from visually compact text when needed.
+
+At this phase, because the full currency registry is not yet implemented, design the API around a presentation descriptor/scale input rather than hard-coding INR. Synthetic preview examples may use INR/USD but must not become defaults.
+
+Never derive accounting sign semantics in the formatter. It formats the value it receives.
+
+## 7. Semantic income/expense color boundary
+
+Create named presentation roles such as `income`, `expense`, `neutral`, `warning` in the Android color system, but do not let dynamic color make income/expense indistinguishable.
+
+The role must never be the only carrier of meaning; later screens must pair color with sign/icon/text semantics.
+
+User customization of these colors belongs to Phase 135.
+
+## 8. Files in scope
+
+### Create/modify
+
+- `HouseholdTypography.kt`;
+- `HouseholdSpacing.kt`;
+- financial text formatter/presenter under Android UI/presentation utility package;
+- preview/demo components that exercise amount hierarchy with synthetic values;
+- unit tests for formatter behavior;
+- screenshot/previews for typography/spacing shell states.
+
+### Modify
+
+- `HouseholdTheme.kt` to install typography;
+- root shell/placeholders to consume spacing/typography tokens instead of ad-hoc values.
+
+### Explicitly do not modify/create
+
+- domain money arithmetic;
+- currency persistence/rates;
+- real account/transaction screens;
+- charting;
+- motion/haptics;
+- settings persistence.
+
+## 9. Implementation sequence
+
+1. Audit Phase-004 shell for every hard-coded text style/padding value.
+2. Define minimal typography roles and spacing scale.
+3. Wire typography into `HouseholdTheme`.
+4. Implement financial-number formatter API with synthetic currency descriptors.
+5. Add exact formatter tests for positive/negative/zero/large values and locale grouping.
+6. Update shell/placeholders to use tokens.
+7. Add preview matrix: light/dark, normal/large amount, 200% font check.
+8. Manually inspect on emulator at default and enlarged font scales.
+
+## 10. Required tests
+
+Formatter tests must cover:
+
+```text
+0
+positive amount
+negative amount
+large grouped amount
+currency with 0 decimal places
+currency with 2 decimal places
+currency with 3 decimal places
+full vs compact presentation request
+locale grouping/decimal separator
+accessibility/full-value description remains unambiguous
+```
+
+Visual proof:
+
+- no clipped hero amount at representative compact width;
+- 200% font does not hide critical shell labels;
+- light/dark semantic colors retain contrast;
+- shell contains no arbitrary local font-size/padding constants except truly component-specific dimensions.
+
+## 11. Design decisions
+
+Do not globally abbreviate money (`1.2M`) in daily finance screens. Compact notation is appropriate only where the specific analytical surface explicitly requests it.
+
+Do not use monospace everywhere merely for numeric alignment. Prefer tabular-number features/roles where supported and visually appropriate.
+
+Do not format values in ViewModels if doing so would destroy structured semantics needed for accessibility/localization. Presentation formatter belongs close to UI but outside individual composables.
+
+## 12. Kotlin/Compose concepts Shan should understand
+
+- immutable token objects;
+- CompositionLocal/theme propagation only where Material/theme semantics justify it;
+- formatter as presentation service vs domain value;
+- resource/localization boundary;
+- why exact `MoneyAmount` survives all the way until presentation formatting.
+
+## 13. Non-goals
+
+Do not:
+
+- implement currency registry or exchange rates;
+- add custom fonts unless explicitly approved and necessary;
+- implement charts;
+- implement user theme preferences;
+- add animations.
+
+## 14. Completion checklist
+
+- [ ] Typography roles are centralized and installed in HouseholdTheme.
+- [ ] Spacing scale exists and shell uses it.
+- [ ] Financial values have one Android presentation API.
+- [ ] Formatter never performs financial classification/arithmetic.
+- [ ] Semantic finance colors are named roles and not sole meaning carriers.
+- [ ] Formatter tests cover scale/sign/locale edge cases.
+- [ ] 200% font and compact-width visual checks pass.
+- [ ] `verifyFast` passes.
+
+## 15. Commit
+
+```text
+feat(design): add household typography and money presentation
+```
+
+## 16. Handoff to Phase 006
+
+Phase 006 may assume:
+
+- static visual hierarchy, typography, spacing and amount presentation are centralized;
+- the shell has no bespoke animation timing/spring definitions;
+- no semantic motion vocabulary or reduced-motion implementation exists yet.

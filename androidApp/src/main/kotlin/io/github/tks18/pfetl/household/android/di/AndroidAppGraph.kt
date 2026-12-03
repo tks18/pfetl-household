@@ -1,18 +1,19 @@
 package io.github.tks18.pfetl.household.android.di
 
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
+import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.logging.AppLogger
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
-import io.github.tks18.pfetl.household.platform.contract.AppDispatchers
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import io.github.tks18.pfetl.household.platform.contract.currentPlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.platformAppDispatchers
 import io.github.tks18.pfetl.household.platform.contract.platformHouseholdClock
 import io.github.tks18.pfetl.household.platform.contract.platformIdGenerator
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
 /**
@@ -47,13 +48,14 @@ class AndroidAppGraph(
         fun create(
             versionName: String,
             minLogLevel: LogLevel = LogLevel.INFO,
+            mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
         ): AndroidAppGraph =
             AndroidAppGraph(
                 versionName = versionName,
                 platformInfo = currentPlatformInfo(),
                 clock = platformHouseholdClock(),
                 idGenerator = platformIdGenerator(),
-                dispatchers = platformAppDispatchers(mainDispatcher = Dispatchers.Main.immediate),
+                dispatchers = platformAppDispatchers(mainDispatcher = mainDispatcher),
                 logger = platformAppLogger(minLevel = minLogLevel),
             )
     }

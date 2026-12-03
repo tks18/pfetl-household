@@ -1,263 +1,227 @@
-# Phase 003 — Architecture, Ports and Composition Roots
+# Phase 003 - Architecture, Ports and Composition Roots
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 002  
+**Next:** Phase 004 - Android Material 3 Expressive App Shell  
+**Risk:** Medium  
+**Runtime behavior change:** Internal wiring only  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Establish the dependency direction and composition seams that every later Household feature must follow, without implementing a finance feature or introducing a DI framework.
 
-Lock the dependency direction in executable code before features begin so 150+ daily slices cannot slowly mutate into a service-locator maze.
+At phase end, Android and desktop construct their dependencies through explicit composition roots; shared application code depends on ports/contracts rather than platform implementations; and architecture tests make the most dangerous dependency inversions mechanically visible.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this phase follows Phase 002
 
----
+Phase 002 created platform-neutral foundation types. Before screens, databases or features proliferate, the repository needs one authoritative rule for where domain policy, application orchestration, data adapters and platform capabilities live.
 
-## 2. Starting-state contract
+Phase 004 will create the first real Android product shell. It must plug into a known composition/navigation boundary rather than invent architecture inside `MainActivity`.
 
-Phase 002 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 002 guarantees:
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+- four-module Gradle topology builds;
+- shared foundation contracts exist;
+- Android and desktop launch bootstrap surfaces;
+- no feature/application/data architecture exists yet.
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+## 4. Target architecture
 
----
-
-## 3. Objective
-
-Lock the dependency direction in executable code before features begin so 150+ daily slices cannot slowly mutate into a service-locator maze.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/platform/contract/AppDispatchers.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/logging/AppLogger.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/di/AndroidAppGraph.kt
-- desktopApp/src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/di/DesktopAppGraph.kt
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/architecture/ArchitectureRulesTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Create AppDispatchers/AppLogger contracts
-- create manual constructor-based AndroidAppGraph/DesktopAppGraph composition roots
-- add architecture test preventing shared from depending on Compose/Android UI and desktop from mutation packages once they exist
-- establish package naming and visibility conventions
-- provide fake/test composition seams
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Composition roots wire dependencies but contain no financial policy
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No visible product UI change beyond existing shell
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- Architecture rule test
-- composition root smoke test
-- shared source compiles without Android UI dependency
-- verifyFast includes architecture checks
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- dependency inversion
-- manual DI
-- internal visibility
-- source-set dependency boundaries
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not add Hilt/Koin/Dagger/service locator
-- do not create cross-feature singleton managers
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 003 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Shared feature packages will eventually follow:
 
 ```text
-Phase: 003
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+feature/<name>/
+├── domain/
+├── application/
+│   └── port/
+└── data/
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+But this phase must not create empty directories for all future features.
 
----
+Create only the architectural seams needed now:
 
-## 20. Suggested commit shape
+```text
+shared/.../platform/contract/
+shared/.../foundation/result/
+androidApp/.../di/AndroidAppGraph.kt
+desktopApp/.../di/DesktopAppGraph.kt
+```
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Optionally create a tiny neutral `BootstrapStatus` application slice solely to prove the direction if the existing bootstrap marker cannot exercise it cleanly. It must not become a fake feature framework.
+
+## 5. Dependency rules to encode
+
+Allowed:
+
+```text
+presentation -> application -> domain/foundation
+application -> application-owned ports
+adapter/data -> application ports + domain/foundation
+composition root -> concrete adapters + application services
+```
+
+Forbidden:
+
+- domain/application importing Android, Compose, SQLDelight, filesystem, Google Drive or concrete crypto providers;
+- shared code importing `androidx.compose.*`;
+- composables calling persistence directly;
+- data adapters deciding financial policy;
+- desktop constructing mutation services once mutation services exist;
+- feature A importing feature B's concrete data adapter;
+- platform adapters importing presentation code.
+
+## 6. Ports vs adapters rule
+
+A port exists only when application/shared code needs a capability it should not own.
+
+Examples that will be valid later:
+
+```text
+EvidenceInputStreamPort
+SecureSecretStore
+SnapshotFileStore
+DriveBackupPort
+```
+
+Do not pre-create them now.
+
+The consumer/application layer owns the interface. The platform/infrastructure layer implements it. Avoid a generic `PlatformService` or service-locator map.
+
+## 7. Composition roots
+
+### AndroidAppGraph
+
+Create an explicit constructor-based graph owned by `androidApp/di`.
+
+At this phase it wires only currently existing dependencies, e.g. clock/dispatchers/bootstrap application service if one exists. Its API should make later additions obvious without becoming a global mutable singleton bag.
+
+`HouseholdApplication` may own the long-lived graph instance. `MainActivity` obtains dependencies from the application and passes them toward presentation. Do not use Hilt/Koin/Dagger.
+
+### DesktopAppGraph
+
+Create an independent graph in `desktopApp/di`. It may share pure/application contracts but must not depend on Android graph classes.
+
+Document in code/tests that the desktop graph is the future read-only composition root. Do not invent write repositories yet merely to forbid them.
+
+## 8. Platform contracts
+
+Only create contracts needed to remove current direct platform access. Likely candidates in this early phase are `AppDispatchers` implementations and system clock adapters.
+
+Android and desktop implementations belong in their respective modules/source sets, not in common domain code.
+
+## 9. Architecture verification
+
+Add focused architecture tests or static import checks using the lightest mechanism already compatible with the build. The tests should catch high-value violations, not attempt to encode every package relationship through a fragile reflection framework.
+
+At minimum prove:
+
+- `shared/commonMain` does not import Android/Compose UI packages;
+- foundation does not depend on feature/data/platform implementation packages;
+- Android composition root may depend on shared contracts but shared cannot depend on Android graph;
+- desktop module does not depend on `androidApp`.
+
+If a dedicated architecture-test library would add more complexity than value, implement a small source/import boundary test instead.
+
+## 10. Files and symbols in scope
+
+### Create
+
+- `androidApp/.../di/AndroidAppGraph.kt`;
+- `desktopApp/.../di/DesktopAppGraph.kt`;
+- concrete platform implementations for Phase-002 clock/dispatcher contracts where required;
+- focused architecture-boundary tests;
+- at most one tiny application/bootstrap service if needed to prove the wiring.
+
+### Modify
+
+- `HouseholdApplication.kt`, `MainActivity.kt`, desktop `Main.kt` to obtain dependencies through their composition roots;
+- module build files only for test/runtime dependencies genuinely needed by this phase.
+
+### Explicitly do not modify/create
+
+- SQLDelight/database schemas;
+- accounts/transactions/categories/cards;
+- navigation destinations/product shell;
+- settings/security/backup/evidence;
+- Hilt/Koin/Dagger/service locator;
+- generic repository base classes.
+
+## 11. Implementation sequence
+
+1. Draw the actual current dependency graph from Phase 002 code.
+2. Introduce Android and desktop composition roots with only existing dependencies.
+3. Move any direct system clock/dispatcher construction out of shared/application code into platform composition.
+4. If needed, create one minimal application service to prove port/adapter direction.
+5. Update Android and desktop bootstrap entry points to consume the graph.
+6. Add architecture-boundary tests.
+7. Delete any now-redundant bootstrap global/singleton access.
+8. Run shared tests, Android compile, desktop compile and `verifyFast`.
+
+## 12. Tests
+
+Required:
+
+- Android graph can be constructed with production adapters;
+- desktop graph can be constructed independently;
+- a test graph can substitute fake clock/dispatchers without platform APIs;
+- architecture test fails on a deliberately simulated/fixture Android import from shared common code, or equivalent proof that the guard is meaningful;
+- no `androidApp` dependency exists in desktop/shared Gradle graphs;
+- bootstrap apps still launch after wiring changes.
+
+## 13. Design constraints
+
+Prefer explicit constructor parameters. A graph may group related dependencies for composition, but application/domain code must not accept the whole graph as a parameter.
+
+Do not create interfaces merely because "enterprise architecture" sounds better. Interfaces are justified at volatility/ownership boundaries.
+
+Do not introduce generic `BaseUseCase`, `BaseRepository`, `BaseViewModel` or reflection-driven registries.
+
+## 14. Kotlin concepts Shan should understand
+
+- constructor injection without a DI framework;
+- interface/implementation boundary;
+- dependency inversion in Kotlin packages;
+- `internal` visibility and module boundaries;
+- object lifetime: application-long graph vs screen/ViewModel lifetime;
+- why passing a service locator everywhere is different from explicit dependency injection.
+
+## 15. Non-goals
+
+Do not:
+
+- build navigation;
+- design UI state architecture beyond what Phase 004 needs to inherit;
+- create persistence repositories;
+- create future platform ports speculatively;
+- add a DI framework;
+- split `shared` into more Gradle modules.
+
+## 16. Completion checklist
+
+- [ ] Android and desktop have independent explicit composition roots.
+- [ ] Shared/application code has no direct platform construction that belongs in composition.
+- [ ] High-value dependency boundaries are mechanically guarded.
+- [ ] No DI/service-locator framework was added.
+- [ ] No future feature packages were created speculatively.
+- [ ] Android and desktop bootstrap surfaces still launch.
+- [ ] `verifyFast` passes.
+
+## 17. Commit
+
+```text
+refactor(architecture): establish household composition roots
+```
+
+## 18. Handoff to Phase 004
+
+Phase 004 may assume:
+
+- Android and desktop entry points are wired through explicit composition roots;
+- shared foundation/application code is platform-neutral and guarded;
+- no product navigation, real design system, finance feature or persistence layer exists;
+- Android can now build its first real product shell without embedding architecture decisions in `MainActivity`.

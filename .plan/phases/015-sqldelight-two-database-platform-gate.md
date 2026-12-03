@@ -1,270 +1,395 @@
-# Phase 015 — SQLDelight Two-Database Platform Gate
+# Phase 015 - SQLDelight Two-Database Platform Gate
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours; may exceed only to resolve a genuine platform/tooling gate safely  
+**Previous:** Phase 014  
+**Next:** Phase 016 - Currency Model and Exact Money Representation  
+**Risk:** High  
+**Runtime behavior change:** Android and Windows gain technology-proof database access behind platform contracts  
+**Schema/persistence change:** Yes - proof schemas only, establishing the two physical database surfaces and migration mechanism
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Prove, on the real Android and Windows/JVM targets, that PFETL Household's persistence architecture is viable before financial schema work begins.
 
-Prove the exact persistence stack on Android and JVM/Windows before financial implementation begins.
-
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
-
----
-
-## 2. Starting-state contract
-
-Phase 014 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
-
-Before editing, the agent must:
-
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
-
-A mismatch is evidence to investigate, not permission to invent architecture.
-
----
-
-## 3. Objective
-
-Prove the exact persistence stack on Android and JVM/Windows before financial implementation begins.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/infrastructure/database/HouseholdDatabaseFactory.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/infrastructure/database/EvidenceDatabaseFactory.kt
-- shared/src/commonMain/sqldelight/household/Schema.sq
-- shared/src/commonMain/sqldelight/evidence/Schema.sq
-- shared/src/androidMain/kotlin/io/github/tks18/pfetl/household/infrastructure/database/AndroidDatabaseDriverFactory.kt
-- shared/src/jvmMain/kotlin/io/github/tks18/pfetl/household/infrastructure/database/JvmDatabaseDriverFactory.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Configure SQLDelight 2.3.2-compatible drivers for Android/JVM
-- create separate HouseholdDatabase and EvidenceDatabase
-- enable foreign keys
-- prove schema creation and migration verification
-- prove Android read/write and JVM explicit read-only open/query_only path
-- prove BLOB write/read in evidence DB with synthetic bytes
-- wire database factories into app graphs without feature repositories
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Two physical databases are one future recovery unit but have independent SQL transactions
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No product screen beyond optional diagnostic status
-- do not expose raw database tooling to users
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- Fresh create both DBs
-- Android CRUD smoke
-- JVM read-only query succeeds and write fails
-- foreign_keys asserted
-- query_only asserted on desktop path
-- BLOB round trip
-- verifyMigrations passes
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- SQLDelight generated APIs
-- SQLite drivers
-- foreign_keys/query_only pragmas
-- KMP expect/actual/platform factories
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not continue to finance phases if Android/JVM SQLDelight drivers or migrations are not proven
-- do not swap to Room/Realm silently
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 015 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+The phase must establish and test:
 
 ```text
-Phase: 015
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+household.db
+household_evidence.db
+
+shared SQLDelight schema/query generation
+Android driver: read/write
+JVM/Windows driver: structurally read-only consumption proof
+migrations verified
+foreign keys enabled
+transactions work
+BLOB round-trip works
+large-ish BLOB streaming/memory behavior is understood
+both databases remain physically independent
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+This is a **go/no-go gate**. Phase 016 may not begin if the chosen SQLDelight/driver architecture cannot satisfy these requirements cleanly.
 
----
+## 2. Why this phase is last in M0
 
-## 20. Suggested commit shape
+Phases 001-014 established build architecture and product shells without coupling them to persistence. We can now test SQLDelight in the intended module/platform boundaries.
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Doing this before currency/accounts/transactions prevents weeks of domain code from being built on an unproven cross-platform database stack.
+
+SQLDelight 2.3.2 is the current stable line, supports SQLite on Android and JVM/Multiplatform, and its release notes include AGP 9 compatibility plus Windows-oriented Gradle improvements. citeturn169164search1turn169164search4turn169164search6
+
+## 3. Inherited state
+
+Phase 014 guarantees:
+
+- `shared`, `androidApp`, `desktopApp`, `benchmark` modules build;
+- dependency/composition boundaries exist;
+- Android and Windows shells launch;
+- no financial schema/domain exists;
+- no SQLDelight dependency/schema exists yet unless an approved bootstrap amendment was recorded.
+
+If Phase 001 had to add a compile-only SQLDelight plugin seam, inspect it and normalize it here rather than creating a second configuration.
+
+## 4. Database ownership contract
+
+Create two independent SQLDelight databases/configurations.
+
+### Household database
+
+Physical filename:
+
+```text
+household.db
+```
+
+Future ownership: financial/domain state only.
+
+### Evidence database
+
+Physical filename:
+
+```text
+household_evidence.db
+```
+
+Future ownership: retained evidence bytes, evidence metadata/provenance and links only.
+
+They are separate SQLite files from day one. Do not create one mega database with an `evidence_*` namespace and promise to split later.
+
+## 5. Proof schema design
+
+The proof schema must be deliberately disposable/minimal and must not pre-invent future financial tables.
+
+Use one small table in each database, clearly named as platform/probe state and either removed/replaced by the first real migration or retained only if it has a legitimate operational purpose.
+
+Example conceptual shape:
+
+```text
+household_platform_probe
+  probe_id TEXT PRIMARY KEY
+  text_value TEXT NOT NULL
+
+ evidence_platform_probe
+  probe_id TEXT PRIMARY KEY
+  payload BLOB NOT NULL
+```
+
+Do **not** name these `account`, `transaction`, `evidence_payload`, etc. Those real schemas belong to later phases.
+
+If SQLDelight migration verification is simpler when version 1 contains these probes, document exactly how Phase 016+ will retire them without rewriting migration history.
+
+## 6. SQLDelight project configuration
+
+Configure two generated database APIs in `shared` with distinct packages/names so accidental cross-use is obvious.
+
+Conceptually:
+
+```text
+HouseholdDatabase
+EvidenceDatabase
+```
+
+Source SQL directories remain clearly separated under the authoritative topology:
+
+```text
+shared/src/commonMain/sqldelight/household/
+shared/src/commonMain/sqldelight/evidence/
+```
+
+Enable migration verification. Schema versioning starts at 1 and later `.sqm` files advance monotonically.
+
+Generated SQLDelight row types must not become domain types. Even for probes, keep generated APIs behind infrastructure/data ownership.
+
+## 7. Driver factory contract
+
+Define shared platform contracts for creating/opening each database driver; platform implementations live in `androidMain` and `jvmMain`.
+
+Do not use a global singleton driver.
+
+Android:
+
+- app-private files;
+- read/write for both DBs;
+- enable foreign keys for every connection/open path;
+- driver lifecycle owned by Android composition root/application graph.
+
+JVM/Windows:
+
+- prove SQLite file can be opened in read-only mode for the companion use case;
+- assert `PRAGMA query_only=ON` after open as defense in depth where supported;
+- do not expose mutation repository APIs to `desktopApp` merely because the underlying generated database technically contains INSERT statements.
+
+This phase proves low-level read-only mechanics; Phase 165 later enforces the complete desktop architecture.
+
+## 8. Transaction proof
+
+For `household.db`, create a focused probe operation that inserts two rows or performs two statements in one SQLDelight transaction, deliberately throws/fails between them in a test, and proves rollback leaves no partial state.
+
+This is not the transfer implementation. It proves transaction semantics the transfer/card phases will rely on later.
+
+## 9. Foreign-key proof
+
+Even though the probe schema should remain small, include a minimal parent/child relationship or a test-only schema path sufficient to prove foreign-key enforcement is actually ON for the Android and JVM drivers.
+
+Do not assume SQLite foreign keys are enabled because the DDL contains `REFERENCES`.
+
+Required proof:
+
+```text
+valid child -> accepted
+missing parent -> rejected
+```
+
+If adding parent/child probe tables would pollute the long-term schema unnecessarily, use a dedicated test database/schema configuration for the FK proof while still proving the production driver setup enables the pragma. Document the chosen approach.
+
+## 10. BLOB proof
+
+Evidence storage later requires raw bytes in SQLite.
+
+Prove in `household_evidence.db`:
+
+- arbitrary binary bytes including zero bytes round-trip exactly;
+- SHA-256 before insert equals SHA-256 after read;
+- at least representative payload sizes such as 1KB, 1MB and 10MB can be stored/read on Android without pathological behavior;
+- the test does not convert binary data through Base64/text.
+
+Do **not** implement final chunked evidence storage yet. Phase 119 owns streaming/chunking. This phase only validates SQLite/driver BLOB viability and observes memory behavior.
+
+If a 10MB whole-BLOB read causes unacceptable memory behavior on the target Android device, record that evidence; it strengthens the later chunking requirement but is not itself a failure if SQLite storage is otherwise sound.
+
+## 11. Migration proof
+
+Create a controlled schema-v1 -> schema-v2 migration in test fixtures or the production probe schema, depending on the chosen cleanest strategy.
+
+Prove:
+
+```text
+fresh database at latest schema -> works
+v1 database + migration        -> same latest logical shape
+existing probe data            -> preserved
+migration verification task    -> PASS
+```
+
+Do not rewrite/drop migration history after this phase is accepted.
+
+## 12. Files and symbols in scope
+
+### Create/modify
+
+- `shared/build.gradle.kts` SQLDelight plugin/configuration;
+- version catalog SQLDelight plugin/runtime/Android/JVM drivers;
+- `shared/src/commonMain/sqldelight/household/...` probe schema/query;
+- `shared/src/commonMain/sqldelight/evidence/...` probe schema/query;
+- first migration verification fixtures/files;
+- shared driver-factory/opening contracts under `infrastructure/database` or `platform/contract` according to Phase 003 dependency direction;
+- Android driver implementations;
+- JVM driver implementations;
+- focused common/JVM/Android tests;
+- composition-root wiring only enough to run the proof.
+
+### Explicitly do not create/modify
+
+- currency/account/category/transaction real tables;
+- final evidence payload/chunk tables;
+- repository abstractions for future domain entities;
+- Android finance screens;
+- Windows finance screens;
+- snapshot/backup logic;
+- Room/Realm/Exposed or second ORM/database framework alongside SQLDelight.
+
+## 13. Platform proof application flow
+
+The proof should be callable without polluting normal product UI.
+
+Preferred options:
+
+- instrumentation/unit tests directly through platform driver factories;
+- debug-only diagnostics hook if needed for Android Database Inspector/manual inspection;
+- JVM test/application harness for read-only open.
+
+Do not add a permanent “Database Test” button to the product shell.
+
+## 14. Implementation sequence
+
+1. Pin SQLDelight 2.3.2 or the README-approved stable version in the version catalog after compatibility verification.
+2. Configure two SQLDelight database generators with separate SQL source roots/packages.
+3. Add minimal probe schemas/queries.
+4. Define shared driver factory/open contracts consistent with Phase 003 dependency direction.
+5. Implement Android read/write drivers in app-private storage and enable foreign keys.
+6. Implement JVM/Windows driver creation and prove read-only/query-only open.
+7. Add household transaction rollback proof.
+8. Add FK enforcement proof.
+9. Add binary BLOB round-trip/size/hash proof.
+10. Add migration v1->v2/fresh-equivalence proof and enable SQLDelight migration verification.
+11. Run on Android emulator/physical device and actual Windows JVM environment.
+12. Inspect database files with appropriate tooling to confirm there are exactly two physical DBs.
+13. Remove any debug-only UI hook not required after proof.
+
+## 15. Required automated test matrix
+
+### Household DB
+
+```text
+fresh create -> PASS
+insert/read probe -> exact
+transaction success -> both writes present
+transaction forced failure -> neither write present
+foreign key valid -> PASS
+foreign key invalid -> rejected
+migration v1->v2 -> data preserved
+fresh latest vs migrated latest -> equivalent expected schema
+```
+
+### Evidence DB
+
+```text
+fresh create -> PASS
+binary payload with 0x00 -> byte-exact round-trip
+1KB -> hash exact
+1MB -> hash exact
+10MB -> hash exact on Android target or documented resource observation
+migration proof -> PASS
+```
+
+### Windows/JVM
+
+```text
+open staged household DB read-only -> SELECT works
+attempt direct write through raw driver/connection -> rejected by read-only/query-only configuration
+open evidence DB read-only -> BLOB SELECT works
+Android-only driver dependency -> absent
+```
+
+### Architecture
+
+```text
+shared commonMain -> no Android classes
+desktop shell -> no write repository/use case introduced
+SQLDelight generated rows -> do not escape probe infrastructure boundary
+```
+
+## 16. Manual QA / inspection
+
+On Android:
+
+- run proof tests on emulator and, if available, physical device;
+- inspect app-private database names via Android Studio Database Inspector/debug tooling where feasible;
+- verify both DB files exist separately;
+- verify BLOB test does not freeze UI/main thread because tests/platform I/O use correct dispatcher/thread.
+
+On Windows:
+
+- materialize/copy a test DB to a normal local path;
+- launch JVM read-only proof;
+- query probe row;
+- attempt write and confirm rejection;
+- close/reopen to prove driver lifecycle releases file handles.
+
+Record observed 10MB BLOB timing/memory qualitatively; no final performance SLA yet.
+
+## 17. Go / no-go decision
+
+### PASS
+
+Proceed to Phase 016 only if:
+
+- SQLDelight code generation/migrations are stable in Android + JVM build;
+- two physical DBs work;
+- Android read/write works;
+- JVM read-only works;
+- FK enforcement is proven;
+- transactions rollback correctly;
+- BLOB storage is viable;
+- migration verification is reliable on Shan's Windows development environment.
+
+### STOP / architecture amendment required
+
+Stop if any of these is true:
+
+- SQLDelight cannot reliably support the pinned AGP/Kotlin setup;
+- Windows/JVM SQLite driver cannot meet the read-only/staging requirement without unsafe hacks;
+- migration verification is unreliable in the real Windows environment;
+- BLOB support is fundamentally unsuitable for the evidence architecture;
+- satisfying the gate requires introducing a second persistence framework.
+
+Do not silently replace SQLDelight with Room or redesign the databases inside this phase. Bring evidence back through the README amendment protocol.
+
+## 18. Kotlin/platform concepts Shan should understand
+
+- SQLDelight is SQL-first code generation, not an ORM that invents schema from classes;
+- `SqlDriver` is the platform bridge beneath generated typed queries;
+- `commonMain` can own SQL/query-facing abstractions while Android/JVM supply drivers;
+- SQLite transaction atomicity is what later protects paired transfer/card writes;
+- foreign keys require runtime enforcement, not only DDL syntax;
+- migration history is part of the product's durable data contract;
+- read-only Windows is enforced at multiple layers, not by hiding Edit buttons.
+
+## 19. Non-goals
+
+Do not:
+
+- design the final finance schema;
+- implement repositories for accounts/transactions;
+- implement evidence chunking/deduplication;
+- implement backup/snapshot;
+- implement Windows snapshot acquisition;
+- optimize database indexes without real queries;
+- benchmark final database performance.
+
+## 20. Completion checklist
+
+- [ ] Two separate SQLDelight database configurations and physical SQLite files are proven.
+- [ ] Android read/write works for both.
+- [ ] Windows/JVM read-only/query-only proof works.
+- [ ] Foreign-key enforcement is demonstrated, not assumed.
+- [ ] Multi-statement transaction rollback is demonstrated.
+- [ ] Binary BLOB round-trip/hash proof passes at representative sizes.
+- [ ] Fresh-create and migration-to-latest paths both pass.
+- [ ] SQLDelight migration verification is enabled/reliable.
+- [ ] Driver/platform dependencies respect Phase-003 boundaries.
+- [ ] No real finance/evidence schema was prematurely invented.
+- [ ] Phase handoff records the explicit GO decision and any observed platform caveats.
+
+## 21. Commit
+
+A likely semantic split is appropriate here:
+
+```text
+build(database): configure sqldelight platforms
+
+test(database): prove two-store persistence gate
+```
+
+Use one commit if the changes are too coupled to review separately; do not split per file.
+
+## 22. Handoff to Phase 016
+
+Phase 016 may assume **only if this gate passed**:
+
+- SQLDelight is the accepted persistence technology;
+- `household.db` and `household_evidence.db` exist as separate versioned SQLite surfaces;
+- Android can write both and Windows/JVM can open them read-only;
+- migrations, foreign keys, transactions and BLOBs are proven on the real targets;
+- the probe schema contains no canonical finance model;
+- Phase 016 can now introduce the first real durable financial contract: currency and exact money representation, without revisiting persistence technology.

@@ -1,8 +1,10 @@
 package io.github.tks18.pfetl.household.platform.contract
 
-import io.github.tks18.pfetl.household.foundation.id.TransactionId
-import io.github.tks18.pfetl.household.foundation.id.nextTransactionId
+import io.github.tks18.pfetl.household.foundation.id.HouseholdId
+import io.github.tks18.pfetl.household.foundation.id.nextId
+import io.github.tks18.pfetl.household.foundation.id.parseHouseholdId
 import io.github.tks18.pfetl.household.foundation.result.AppResult
+import kotlin.jvm.JvmInline
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -13,12 +15,16 @@ class JvmPlatformFoundationTest {
     fun jvmPlatformIdGeneratorProducesDistinctCanonicalUuids() {
         val generator = platformIdGenerator()
 
-        val first = generator.nextTransactionId()
-        val second = generator.nextTransactionId()
+        val first = generator.nextId(::JvmSampleId)
+        val second = generator.nextId(::JvmSampleId)
 
         assertNotEquals(first, second)
-        assertIs<AppResult.Success<TransactionId>>(TransactionId.parse(first.value))
-        assertIs<AppResult.Success<TransactionId>>(TransactionId.parse(second.value))
+        assertIs<AppResult.Success<JvmSampleId>>(
+            parseHouseholdId(field = "sampleId", raw = first.value, wrap = ::JvmSampleId),
+        )
+        assertIs<AppResult.Success<JvmSampleId>>(
+            parseHouseholdId(field = "sampleId", raw = second.value, wrap = ::JvmSampleId),
+        )
     }
 
     @Test
@@ -29,4 +35,9 @@ class JvmPlatformFoundationTest {
         assertTrue(clock.today().toIsoString().length == 10)
         assertTrue(clock.currentZoneId().value.isNotBlank())
     }
+
+    @JvmInline
+    private value class JvmSampleId(
+        override val value: String,
+    ) : HouseholdId
 }

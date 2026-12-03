@@ -1,268 +1,175 @@
-# Phase 033 — Paired Transfer Persistence
+# Phase 033 - Paired Transfer Persistence
 
-**Milestone:** M2 — Transaction Entry and Transfer Parity  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 032 - Expense Entry Experience  
+**Next:** Phase 034 - Transfer Creation Service and Validation  
+**Risk:** High - first multi-row financial aggregate  
+**Runtime behavior change:** shared persistence only; no transfer UI yet  
+**Schema/persistence change:** yes
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Introduce the canonical persisted transfer aggregate. One logical transfer is represented by one `TransferPair` plus exactly two `TransactionRecord` rows: one `TRANSFER_OUT` and one `TRANSFER_IN`. Creation of those three records is atomic inside `household.db`.
 
-Implement Money Manager-compatible two-row transfer mechanics using an explicit canonical transfer-pair aggregate.
+This phase establishes representation and repository behavior only. It does not expose a user-facing create command or Android transfer editor.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this phase follows Phase 032
 
----
+Phases 027-032 established one transaction vocabulary, sign policy, account deltas and proven income/expense persistence. Transfer persistence must reuse that vocabulary instead of inventing a parallel ledger.
 
-## 2. Starting-state contract
+The supplied Money Manager schema-19 evidence constrains the design: non-empty `txUidTrans` values form transfer groups; in the later backup every observed group contains exactly one `DO_TYPE=3` row and one `DO_TYPE=4` row. The group value is not either row UID. Household therefore preserves two physical ledger rows but gives the logical group its own typed `TransferPairId`.
 
-Phase 032 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 032 guarantees:
+- `TransactionRecord` and `TransactionKind` exist;
+- `TRANSFER_OUT` and `TRANSFER_IN` are reserved canonical kinds with sign semantics defined by Phase 027;
+- account identity/currency/lifecycle and balance queries exist;
+- income and expense persistence already use the canonical transaction table;
+- no transfer rows are created by production application code yet.
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+## 4. Target state
 
-A mismatch is evidence to investigate, not permission to invent architecture.
-
----
-
-## 3. Objective
-
-Implement Money Manager-compatible two-row transfer mechanics using an explicit canonical transfer-pair aggregate.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/transactions/domain/TransferPair.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/transactions/application/TransferService.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/transactions/application/port/TransferRepository.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/transactions/data/SqlDelightTransferRepository.kt
-- shared/src/commonMain/sqldelight/household/TransferPair.sq
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/feature/transactions/PairedTransferPersistenceTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Create transfer_pair row and exactly two transaction_record rows TRANSFER_OUT/TRANSFER_IN
-- generate independent transaction IDs plus TransferPairId
-- validate distinct source/destination
-- same-currency amounts reconcile exactly
-- persist pair + both legs in one household DB transaction
-- expose logical pair read model while preserving physical legs
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Source MMBAK txUidTrans is a group ID, not counterpart UID
-- canonical pair explicitly models this
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No transfer editor yet
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- exactly two legs
-- distinct UIDs
-- pair FK
-- source/destination reciprocal
-- same-currency absolute amounts equal
-- rollback leaves no leg/pair on failure
-- opening/income/expense queries exclude transfer activity appropriately
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- aggregate root
-- multi-row SQL transaction
-- invariants across records
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not collapse to one physical transaction row
-- do not use txUidTrans-like string on rows as sole integrity mechanism
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 033 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Conceptual aggregate:
 
 ```text
-Phase: 033
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+TransferPair
+  transferPairId
+  transferOutTransactionId
+  transferInTransactionId
+  createdAt
+  updatedAt
+
+TransactionRecord OUT
+  transactionId = independent ID
+  kind = TRANSFER_OUT
+  accountId = source
+  transferPairId = pair ID
+  enteredAmountMinor = positive magnitude
+  accountDeltaMinor = negative magnitude
+
+TransactionRecord IN
+  transactionId = independent ID
+  kind = TRANSFER_IN
+  accountId = destination
+  transferPairId = pair ID
+  enteredAmountMinor = positive magnitude
+  accountDeltaMinor = positive magnitude
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+`TransferPairId` is the canonical logical identity. Neither transaction ID is the pair identity.
 
----
+## 5. Files and symbols in scope
 
-## 20. Suggested commit shape
+### Create
+- `shared/.../feature/transactions/domain/TransferPair.kt`
+- `shared/.../feature/transactions/application/port/TransferRepository.kt`
+- `shared/.../feature/transactions/data/SqlDelightTransferRepository.kt`
+- `shared/src/commonMain/sqldelight/household/TransferPair.sq`
+- focused common/database tests such as `PairedTransferPersistenceTest.kt`
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+### Modify
+- canonical `TransactionRecord` mapping only as needed to persist/read `transferPairId`;
+- household schema and next monotonic migration;
+- `AndroidAppGraph` only to make the repository constructible for later phases, without exposing a UI action.
+
+### Explicitly do not modify
+- income/expense sign rules;
+- transaction entry screens;
+- card settlement;
+- automation;
+- transfer fees;
+- transfer-as-expense reporting;
+- MMBAK migration;
+- evidence database;
+- Windows UI.
+
+## 6. Persistence design
+
+Create a `transfer_pair` table whose business key is `transfer_pair_id`. Store the two leg transaction IDs as required references and enforce that they are distinct. Keep transaction rows in the existing `transaction_record` table.
+
+The repository write boundary must be one SQLite transaction:
+
+```text
+BEGIN
+  validate no IDs already exist
+  insert TRANSFER_OUT
+  insert TRANSFER_IN
+  insert transfer_pair referencing both
+COMMIT
+```
+
+If ordering constraints make pair-first insertion cleaner, use deferred/appropriate FK design, but never disable FK enforcement to make the insert work.
+
+Required constraints/invariants:
+- pair ID unique;
+- out/in transaction IDs unique and distinct;
+- both referenced rows exist;
+- both rows carry the same `transferPairId`;
+- source and destination account IDs differ;
+- same-currency pair uses equal absolute minor-unit amounts;
+- out delta is negative and in delta positive;
+- no category is required for either transfer leg.
+
+Do not persist Money Manager's `txUidTrans`; that belongs to migration provenance in the later migration milestone.
+
+## 7. Repository contract
+
+`TransferRepository` should expose aggregate-oriented operations, not generic SQL-shaped methods. At this phase it needs enough to persist and read a complete pair for tests and later services, e.g. conceptual operations:
+
+```text
+insertPair(pair, outLeg, inLeg)
+getPair(TransferPairId)
+```
+
+Do not expose `insertTransferOut()` and `insertTransferIn()` as independent public application operations. That would make partial transfers representable.
+
+The SQLDelight adapter maps generated rows into domain objects before returning them.
+
+## 8. Implementation sequence
+
+1. Extend the canonical transaction persistence shape with nullable `transfer_pair_id` if not already present.
+2. Add `TransferPair` domain type and validate distinct leg IDs.
+3. Add `transfer_pair` schema, FK/indexes and migration.
+4. Add SQL queries to insert/read pair and its legs.
+5. Implement `SqlDelightTransferRepository` with one database transaction for the aggregate write.
+6. Add failure injection/test seam proving rollback after the first/second write.
+7. Add balance/query regression tests proving transfer rows do not enter income/expense/opening-balance queries.
+8. Run migration/fresh-schema equivalence and inherited gates.
+
+## 9. Tests
+
+Required:
+- one pair persists exactly two transaction rows;
+- transaction IDs and pair ID are three distinct identities;
+- source == destination rejected;
+- same-currency absolute amounts reconcile exactly;
+- out/in signs and account deltas match Phase 027;
+- pair read reconstructs both legs deterministically;
+- injected failure after first leg leaves no leg/pair;
+- injected failure after second leg leaves no leg/pair;
+- deleting/inserting unrelated income/expense remains unaffected;
+- income, expense and opening-balance aggregate queries exclude transfer legs;
+- migration from Phase-032 schema succeeds and fresh schema is equivalent.
+
+## 10. Non-goals
+
+Do not implement transfer creation UX, cross-currency conversion, editing, deletion, fees, recurrence, card settlement or reporting classification.
+
+## 11. Completion checklist
+
+- [ ] `TransferPairId` is a first-class logical identity.
+- [ ] Exactly two physical transaction legs represent one transfer.
+- [ ] Aggregate persistence is atomic.
+- [ ] Same-account and malformed pairs cannot persist.
+- [ ] Transfer legs do not contaminate income/expense/opening-balance aggregates.
+- [ ] Migration and rollback tests pass.
+- [ ] No source-specific `txUidTrans` semantics leak into the canonical model.
+
+## 12. Commit
+
+`feat(transfers): add atomic paired transfer persistence`
+
+## 13. Handoff to Phase 034
+
+Phase 034 may assume the repository can atomically persist/read a valid `TransferPair` with two canonical transaction legs. It must add the application-level creation command and validation policy; it must not redesign persistence.

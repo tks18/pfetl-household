@@ -1,268 +1,292 @@
-# Phase 010 — Form, Selector, Bottom-Sheet and IME Standards
+# Phase 010 - Form, Selector, Bottom-Sheet and IME Standards
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 009  
+**Next:** Phase 011 - Accessibility Baseline and Reduced-Motion Contract  
+**Risk:** Medium  
+**Runtime behavior change:** Android gains canonical input/selection interaction primitives  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Define and prove the Android interaction grammar that all later transaction/account/category/settings forms will use: text entry, money entry shell, field errors, selector rows, modal bottom-sheet selection, keyboard actions, focus movement and save/cancel semantics.
 
-Create the interaction primitives used by transaction entry and settings so forms remain fast, keyboard-safe and visually consistent.
+The phase must produce reusable interaction primitives and a synthetic form harness. It must **not** create the real transaction editor or any financial persistence.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this phase exists now
 
----
+The live Money Manager corpus shows that daily usability depends heavily on fast hierarchical selection and dense but understandable forms. Category/account selection is not well served by generic dropdowns, and transaction entry will later require predictable IME progression, amount entry, validation and modal selection.
 
-## 2. Starting-state contract
+Phase 009 supplied page/state/list primitives. Phase 010 now fixes input behavior before dozens of feature forms can diverge.
 
-Phase 009 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 009 guarantees:
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+- stable root shell/navigation;
+- PFETL visual tokens, motion and haptics;
+- reusable page/section/list/state components;
+- no form/selector standard and no finance model.
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+## 4. Form-state principle
 
----
+Reusable UI controls own **interaction state**, not business truth.
 
-## 3. Objective
+A feature ViewModel will eventually own values such as amount/account/category/date. The reusable component receives value, validation state and callbacks.
 
-Create the interaction primitives used by transaction entry and settings so forms remain fast, keyboard-safe and visually consistent.
+Do not create a generic reflection-driven form framework.
 
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/HouseholdTextField.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/AmountField.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/SelectorField.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/HouseholdBottomSheet.kt
-- androidApp/src/androidTest/kotlin/io/github/tks18/pfetl/household/android/ui/FormImeBehaviorTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Define text/amount validation display
-- define read-only selector row opening modal bottom sheet
-- define focus progression and keyboard actions
-- define save bar behavior above IME
-- support decimal/sign entry rules without parsing to floating point
-- provide sheet close/back behavior compatible with predictive back
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Amount field emits validated text/value intent only
-- canonical money conversion belongs in application/domain
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- High-frequency forms must feel faster and clearer than Money Manager while preserving one-handed entry
-- avoid dense tiny rows
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- IME does not cover primary save action
-- invalid amount state
-- keyboard next/done focus
-- bottom-sheet back gesture
-- 200% font selector layout
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- focusRequester
-- imeAction
-- keyboardOptions
-- ModalBottomSheet
-- state hoisting
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not add financial feature fields yet
-- do not use a generic HTML-style form framework
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 010 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Preferred pattern:
 
 ```text
-Phase: 010
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+Feature UiState
+   -> explicit field props
+Composable
+   -> emits typed/user action
+ViewModel
+   -> validates / updates state
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+The component may keep ephemeral UI state such as whether a password is visible or a sheet is expanded, but not authoritative feature data.
 
----
+## 5. Canonical input primitives
 
-## 20. Suggested commit shape
+### `HouseholdTextField`
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Wrap stable Material 3 text-field behavior only where PFETL adds consistent semantics:
+
+- label/supporting/error placement;
+- design tokens;
+- enabled/read-only state;
+- IME action;
+- optional leading/trailing content;
+- accessibility error association.
+
+Do not hide the underlying `TextFieldState`/text-input behavior behind a home-grown string model if the pinned stable API provides the correct stateful pattern.
+
+### `HouseholdMoneyField`
+
+This is **not yet a `MoneyAmount` editor** because currency/domain integration belongs later.
+
+It establishes interaction rules:
+
+- numeric/decimal keyboard;
+- locale-aware decimal separator presentation strategy;
+- optional sign entry because rebates/opening balances later need signed amounts;
+- no binary floating-point parsing;
+- raw editable text remains separate from future canonical minor-unit conversion;
+- selection/cursor behavior remains natural during edits.
+
+Do not prematurely round or convert to `Double`.
+
+### `HouseholdSelectorField`
+
+Looks like a form field but is selection-driven rather than editable text.
+
+Contract:
+
+```text
+label
+selected primary text
+optional supporting text
+optional leading visual
+error/supporting state
+onOpen
+```
+
+It must be accessible as one actionable control and visually distinct from disabled text input.
+
+### `HouseholdSelectionSheet`
+
+Canonical modal selection container for future accounts/categories/tags where a bottom sheet is appropriate.
+
+Provides:
+
+- title;
+- optional search slot (no search implementation yet);
+- scrolling content slot;
+- optional confirmation action for multi-select;
+- dismiss/cancel behavior;
+- IME/inset handling;
+- predictive-back/dismiss behavior delegated to stable Material/platform APIs.
+
+It does not know about accounts/categories.
+
+## 6. Focus and IME contract
+
+Later transaction entry must be fast with one thumb and keyboard.
+
+Establish now:
+
+- every text field can declare `Next`, `Done`, or other relevant IME action;
+- `Next` requests the next logical focus target supplied by the feature, not DOM-like implicit guessing;
+- `Done` clears focus only when the feature action does not require keeping the keyboard;
+- selector fields do not accidentally trigger the software keyboard;
+- opening a selector sheet clears or preserves focus deliberately to prevent keyboard + sheet collisions;
+- system back dismisses IME before escaping a form when platform behavior naturally does so;
+- bottom sheets respect IME and navigation-bar insets.
+
+Do not add a global focus manager singleton.
+
+## 7. Validation presentation
+
+A field error is a state, not an exception.
+
+Rules:
+
+```text
+untouched/valid -> normal supporting text if any
+invalid         -> error styling + concise message
+saving          -> feature decides whether fields remain enabled
+read-only       -> visually readable, not styled as an error
+```
+
+Validation should not flash errors before the user has meaningfully interacted unless the feature requires immediate validation.
+
+Reusable fields must accept validation messages but never implement financial rules such as “amount must be > 0”.
+
+## 8. Files in scope
+
+### Create
+
+Under `androidApp/.../ui/component/form/` or the closest Phase-009 convention:
+
+- text field wrapper;
+- money-entry shell;
+- selector field;
+- selection-sheet container;
+- field validation/supporting model if a small typed model improves consistency;
+- synthetic form preview/test harness.
+
+### Modify
+
+- shared UI tokens only for a proven missing form spacing/shape token;
+- no product destination should become a real feature form.
+
+### Explicitly do not modify/create
+
+- `shared/feature/transactions`;
+- currency parsing/domain conversion;
+- SQLDelight;
+- account/category repositories;
+- real transaction editor;
+- date/time picker policy beyond what is required to prove form composition;
+- custom keyboard;
+- generic form schema/reflection framework.
+
+## 9. Material and API choices
+
+Use stable Material 3 APIs from the pinned baseline. Material 3 1.5.0 is stable and has continued migration toward stateful controls; prefer current stable stateful APIs over deprecated value/onValueChange overloads when applicable. citeturn169164search0
+
+Use Material modal bottom sheet behavior unless a demonstrated interaction problem requires otherwise. Do not build custom sheet physics.
+
+## 10. Synthetic form harness
+
+Create a debug/test-only composable demonstrating:
+
+```text
+Name text field
+Amount field
+Selector field
+Second text field
+Primary action
+```
+
+It exists solely to verify:
+
+- focus progression;
+- keyboard type/action;
+- validation presentation;
+- sheet opening/dismissal;
+- IME + sheet insets;
+- 200% font;
+- compact/wide layout.
+
+Do not add the harness to production navigation. It may live in previews/tests or a debug-only route if instrumentation requires it.
+
+## 11. Implementation sequence
+
+1. Inspect stable Material text-field and bottom-sheet APIs in the pinned dependencies.
+2. Define field/validation API shape without business types.
+3. Implement text field and selector field first.
+4. Implement money-entry shell preserving raw decimal text and sign without canonical conversion.
+5. Implement selection-sheet container using stable Material behavior.
+6. Build synthetic form harness.
+7. Wire explicit focus requester sequence and IME actions in the harness.
+8. Test keyboard/sheet interaction and predictive-back dismissal.
+9. Add previews for valid/error/disabled/read-only states.
+10. Remove any workaround that duplicates platform behavior once the stable API proves sufficient.
+
+## 12. Required tests
+
+At minimum:
+
+```text
+selector field click -> opens sheet callback, does not request text keyboard
+text field invalid   -> error semantics/message exposed
+money field          -> accepts signed decimal editing without Double conversion
+IME Next             -> moves to explicitly configured next target
+IME Done             -> clears focus in harness
+sheet back/dismiss   -> returns to form without losing committed feature state
+200% font            -> labels/error/action remain readable
+```
+
+Also verify no raw reusable component imports transaction/account/category domain types.
+
+## 13. Manual QA
+
+On emulator/device:
+
+1. enter text in first field;
+2. press Next and verify focus moves once;
+3. enter a signed/decimal amount and edit digits in the middle without cursor jumping unexpectedly;
+4. open selector while keyboard is visible;
+5. dismiss selector with gesture/back;
+6. trigger field error and confirm TalkBack announces the error meaningfully;
+7. rotate/resize if supported and confirm typed harness state is not unexpectedly lost;
+8. repeat at 200% font.
+
+## 14. Design constraints
+
+Forms should feel fast and quiet. Avoid expressive motion on every focus change. Selection-sheet entrance uses the stable Material motion; haptic is reserved for meaningful selection/confirmation if later feature UX calls for it.
+
+Do not turn every selector into a bottom sheet blindly. This phase provides the standard when a sheet is appropriate; later wide-screen/desktop features may use dialogs or side panes.
+
+## 15. Non-goals
+
+Do not:
+
+- implement transaction validation;
+- implement currency/minor-unit conversion;
+- implement category/account search;
+- implement multi-select tags;
+- implement date/time pickers;
+- persist input state;
+- create ViewModel base classes for forms.
+
+## 16. Completion checklist
+
+- [ ] Canonical text, money-shell and selector fields exist.
+- [ ] Canonical selection-sheet container exists.
+- [ ] Validation/error semantics are consistent and accessible.
+- [ ] Explicit IME/focus progression is proven in the synthetic harness.
+- [ ] Selector/sheet interaction behaves correctly with IME and predictive back.
+- [ ] No financial/domain behavior leaked into reusable UI.
+- [ ] 200% font and compact/wide harness states are usable.
+- [ ] `verifyFast` and relevant visual/UI checks pass.
+
+## 17. Commit
+
+```text
+feat(android): standardize household form interactions
+```
+
+## 18. Handoff to Phase 011
+
+Phase 011 may assume:
+
+- root navigation and reusable surfaces are stable;
+- forms, selector fields, bottom sheets and IME/focus behavior have one canonical implementation;
+- components have baseline semantics but the application has not yet undergone a systematic accessibility/reduced-motion audit;
+- no finance/persistence features exist.

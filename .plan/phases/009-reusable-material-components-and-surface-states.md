@@ -1,264 +1,312 @@
-# Phase 009 — Reusable Material Components and Surface States
+# Phase 009 - Reusable Material Components and Surface States
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 008  
+**Next:** Phase 010 - Form, Selector, Bottom-Sheet and IME Standards  
+**Risk:** Low  
+**Runtime behavior change:** Android placeholder surfaces adopt the first reusable PFETL Household component vocabulary  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Create the small, opinionated set of reusable Android UI primitives that later Household screens will compose instead of styling raw Material components independently.
 
-Establish reusable PFETL components for cards, metric rows, list sections, empty/loading/error states and destructive confirmations.
+At phase end, the app has canonical PFETL implementations for page framing, section headers, financial summary presentation, list rows and loading/empty/error/disabled states. The four placeholder destinations use these primitives sufficiently to prove consistency, but no finance feature is invented merely to showcase them.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+This phase is not a generic design-system library. Every component must correspond to a recurring Household interaction or state already evidenced by the Money Manager screen corpus or the planned Household product.
 
----
+## 2. Why this phase follows Phase 008
 
-## 2. Starting-state contract
+Phase 008 fixed root navigation, adaptive presentation, insets and predictive back. Reusable content components can now be designed inside a stable shell instead of encoding assumptions about bottom bars, rails or system-bar padding.
 
-Phase 008 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+Phase 010 will build input-heavy forms and selectors. It should inherit stable page/section/state primitives so form-specific components do not also become responsible for screen framing and error/empty presentation.
 
-Before editing, the agent must:
+## 3. Inherited state
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+Phase 008 guarantees:
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+- `androidApp` launches into the Material 3 Household shell;
+- theme, typography, spacing and financial-number presentation are centralized;
+- motion and haptic roles are centralized;
+- compact/wide top-level navigation and edge-to-edge behavior are established;
+- no financial domain or persistence feature exists yet.
 
----
+Do not redesign any of those systems here.
 
-## 3. Objective
+## 4. Component vocabulary to create
 
-Establish reusable PFETL components for cards, metric rows, list sections, empty/loading/error states and destructive confirmations.
+Create only the following initial vocabulary, using names consistent with the repository conventions established in Phases 004-008.
 
-### Definition of the vertical slice
+### `HouseholdScreen`
 
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
+Purpose: canonical page frame inside the root navigation shell.
 
----
+Responsibilities:
 
-## 4. Canonical file ownership
+- applies content width/padding rules from design tokens;
+- exposes title/subtitle/action slots without owning a second app bar;
+- accepts scrollable or fixed content without hard-coding one container type;
+- provides a consistent place for page-level loading/error/empty replacement when a feature chooses that pattern;
+- never reads navigation or window APIs directly.
 
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
+### `HouseholdSectionHeader`
 
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/HouseholdCard.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/MetricRow.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/SectionHeader.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/ContentState.kt
-- androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/ConfirmDestructiveDialog.kt
+Purpose: separate information groups without excessive cards.
 
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Create composables from stable Material3 primitives
-- define empty/loading/error/retry state grammar
-- create consistent dividers/section rhythm
-- create destructive confirmation pattern requiring explicit action
-- expose semantics/test tags sparingly where tests need them
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- No domain impact
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- Components should look modern without becoming an internal UI framework
-- prefer Material3 primitives before custom drawing
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- Component screenshot matrix light/dark
-- loading/error/empty semantic tests
-- large-font screenshots
-- destructive confirm action test
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- slot APIs
-- state hoisting
-- Material3 component composition
-- Compose semantics
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not build generic DSLs/component factories
-- do not create custom versions of standard Material components without a proven gap
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 009 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Contract:
 
 ```text
-Phase: 009
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+required title
+optional supporting text
+optional trailing action
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+Use typography/spacing hierarchy rather than decorative borders. A section header must not become a mini toolbar.
 
----
+### `HouseholdSummaryMetric`
 
-## 20. Suggested commit shape
+Purpose: display one financial/operational metric with label, primary value and optional supporting delta/context.
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Important: it accepts already-semantic display data. It must not calculate income, expense, balance or percentages.
+
+It must support:
+
+- neutral value;
+- semantic income/positive treatment;
+- semantic expense/negative treatment;
+- warning/attention state;
+- non-money values such as counts or percentages.
+
+Do not encode `green == positive` and `red == negative` as the only meaning. Semantic labels/icons and accessibility descriptions remain available.
+
+### `HouseholdListRow`
+
+Purpose: the baseline for transaction/account/category/settings-style rows.
+
+Slots:
+
+```text
+leading
+headline
+supporting
+trailing primary
+trailing secondary
+optional interaction affordance
+```
+
+The row must support non-clickable informational use as well as clickable use. Do not attach click semantics when no action exists.
+
+### Surface-state family
+
+Create explicit components/models for:
+
+```text
+Loading
+Empty
+Error
+Disabled / unavailable
+```
+
+Do not use one giant `StateScreen(type=...)` with dozens of nullable fields. Shared visual structure may be private/internal, but call sites should be semantically obvious.
+
+## 5. Files and symbols in scope
+
+### Create
+
+Under `androidApp/.../ui/component/`, create the smallest coherent files for:
+
+- screen/page framing;
+- section heading;
+- summary metric;
+- list row;
+- loading state;
+- empty state;
+- error state.
+
+A reasonable split is one file per substantial public component, but tiny state components may share a clearly named file.
+
+Create preview files beside the components or in the established preview convention. Add focused screenshot coverage only for components whose visual contract is meaningful at this stage.
+
+### Modify
+
+- the four placeholder destination screens, only enough to demonstrate the shared primitives;
+- design tokens only if implementation exposes a genuine missing token, and record why.
+
+### Explicitly do not modify/create
+
+- `shared/` domain/application packages;
+- SQLDelight or database drivers;
+- account/transaction/category models;
+- form fields, amount entry, pickers or bottom sheets owned by Phase 010;
+- charting;
+- real dashboard metrics;
+- Windows desktop components;
+- feature-specific card/list abstractions.
+
+## 6. State semantics
+
+The four surface states have different meanings and must not be visually conflated.
+
+### Loading
+
+Use when the app is actively obtaining state and the user cannot yet act on meaningful content.
+
+Rules:
+
+- avoid indefinite full-screen spinners for tiny operations;
+- support optional concise label when waiting would otherwise be ambiguous;
+- animation respects reduced motion;
+- do not show fake skeleton financial data in this foundation phase.
+
+### Empty
+
+Use when loading succeeded and the result legitimately contains no items/content.
+
+Rules:
+
+- title explains the empty condition;
+- supporting text tells the user what it means;
+- optional primary action is allowed only when there is a real next action;
+- empty is not an error.
+
+### Error
+
+Use when an operation failed and the surface cannot show its intended state.
+
+Rules:
+
+- user-facing message is actionable and non-technical;
+- optional retry callback is explicit;
+- internal exception/stack trace is never rendered;
+- component does not decide how retry works.
+
+### Disabled / unavailable
+
+Use when a known capability cannot currently be used, for example a future feature awaiting prerequisite configuration.
+
+Do not misuse disabled styling for permission denial, validation error or loading.
+
+## 7. Material 3 design rules
+
+Use stable Material 3 components as the underlying primitives. Material 3 1.5.0 is the current stable authority baseline and includes the stabilized expressive direction; do not reach for 1.6 alpha APIs merely because they are newer. The permanent README remains the dependency authority. citeturn169164search0turn169164search3
+
+Component wrappers must add PFETL semantics or consistency. Do not wrap `Text`, `Icon` or `Button` simply to rename them.
+
+Prefer:
+
+```text
+Material component
++ Household tokens
++ Household semantics
+```
+
+over a custom-drawn replacement.
+
+## 8. Accessibility contract
+
+Every component created here must expose a sensible default semantic tree before Phase 011 performs the broader accessibility audit.
+
+Required now:
+
+- interactive list rows meet the 48dp minimum target;
+- headings remain actual meaningful text nodes;
+- loading exposes progress semantics when applicable;
+- error retry has a clear role/label;
+- semantic financial color never becomes the sole indicator;
+- decorative icons are not redundantly announced.
+
+Compose/Material APIs already provide useful accessibility semantics, but custom composition still requires verification. citeturn169164search11
+
+## 9. Motion and haptics
+
+Reuse Phase 006/007 roles.
+
+- Loading may use the standard progress motion supplied by Material when appropriate.
+- Empty/error state appearance should use quiet content transition, not celebratory motion.
+- List-row tap uses normal Material indication; no haptic by default.
+- Retry/primary action may use confirmation/rejection feedback only when the actual operation result warrants it, not on button press itself.
+
+No component owns arbitrary animation durations.
+
+## 10. Implementation sequence
+
+1. Inventory raw Material components currently repeated across the four placeholder screens.
+2. Define the public API for `HouseholdScreen`, `HouseholdSectionHeader`, `HouseholdSummaryMetric` and `HouseholdListRow` before styling details.
+3. Implement each using existing Phase 005 tokens and stable Material 3 primitives.
+4. Implement loading/empty/error states with semantically distinct APIs.
+5. Add previews covering light/dark and at least one wide state for the screen/list primitives.
+6. Refactor placeholders to consume the new components without inventing fake financial content.
+7. Inspect the semantics tree for interactive/list/state components.
+8. Run visual verification and manually compare spacing/hierarchy across all four destinations.
+
+## 11. Required tests and previews
+
+At minimum prove:
+
+```text
+HouseholdListRow without onClick -> no click action semantics
+HouseholdListRow with onClick    -> one accessible click target >= 48dp
+Error with retry                 -> retry action exposed exactly once
+Error without retry              -> no phantom action
+Loading                          -> progress semantics present when indeterminate
+Empty                            -> empty title/supporting text readable at 200% font
+SummaryMetric semantic state     -> not conveyed by color alone
+```
+
+Previews:
+
+- list row: plain, supporting text, leading icon, two-line trailing value;
+- summary metric: neutral/income/expense/attention;
+- empty/error/loading;
+- compact and wide `HouseholdScreen` composition;
+- light and dark.
+
+## 12. Manual QA
+
+Open each placeholder destination and verify:
+
+- page padding/title hierarchy is identical unless intentionally different;
+- no nested-card visual clutter was introduced;
+- switching compact/wide navigation does not alter content component spacing unexpectedly;
+- 200% font does not clip the list-row trailing value or state messages;
+- TalkBack reads one coherent row, not every decorative element;
+- reduced motion does not leave loading/error transitions visually broken.
+
+## 13. Non-goals
+
+Do not:
+
+- create a generic design-system package intended for external reuse;
+- build form controls;
+- implement pull-to-refresh;
+- implement swipe actions;
+- implement transaction/account rows with business semantics;
+- create skeleton loaders for future finance content;
+- add finance models merely to make previews realistic.
+
+## 14. Completion checklist
+
+- [ ] Initial Household component vocabulary exists and is intentionally small.
+- [ ] Placeholder destinations use shared page/section/state primitives.
+- [ ] Loading, empty and error are semantically distinct.
+- [ ] Summary metrics support semantic finance presentation without calculating finance.
+- [ ] Interactive components meet baseline target/semantics requirements.
+- [ ] Representative previews and visual checks pass in light/dark and compact/wide states.
+- [ ] No form, finance or persistence work was pulled forward.
+- [ ] `verifyFast` and applicable visual checks pass.
+
+## 15. Commit
+
+```text
+feat(android): add household surface components
+```
+
+## 16. Handoff to Phase 010
+
+Phase 010 may assume:
+
+- root navigation/layout is stable and adaptive;
+- page, section, metric, list-row and surface-state primitives exist;
+- Material/theming/motion/haptic vocabulary is centralized;
+- no reusable form field, amount input, selector sheet or IME-flow contract exists yet.

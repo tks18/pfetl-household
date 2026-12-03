@@ -1,263 +1,99 @@
 # Phase 026 — Tags and Transaction Tagging Foundation
 
-**Milestone:** M1 — Financial Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** development milestone release per `.plan/README.md`  
+**Expected effort:** 2–3 focused hours  
+**Previous:** Phase 025  
+**Next:** Phase 027  
+**Risk:** Low–Medium  
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Introduce stable user-defined tags and the many-to-many transaction-tag relation as an orthogonal labeling system. This phase creates the data model only; tag selection UX remains Phase 042.
 
-Add flexible many-to-many tags without depending on the empty source TX_TAG table’s undocumented internals.
+## 2. Why this phase follows Phase 025
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+Phases 024-025 provide category classification. No canonical transaction table exists until Phase 027, so this phase may create the tag entity now but must coordinate the join table so it becomes active only once TransactionId persistence exists.
 
----
+The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
 
-## 2. Starting-state contract
+## 3. Evidence and current anchors
 
-Phase 025 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+The supplied Money Manager backups have TAG rows but transaction-tag usage is effectively empty for the user's current data. Therefore we preserve the useful capability without reverse-engineering unsupported source enum behavior.
 
-Before editing, the agent must:
+Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+## 4. Target state
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+Tag is not a category and carries no income/expense kind. Define `TagId`, display name, sort order, lifecycle/selector visibility. Tags may be attached to any future transaction kind that the application allows. Use a single `transaction_tag` join table once the transaction FK exists; do not store comma-separated IDs or JSON arrays on transactions.
 
----
+## 5. Files and symbols in scope
 
-## 3. Objective
+CREATE:
+- `feature/categories/domain/Tag.kt` or dedicated `feature/tags/` package consistent with repository convention
+- TagRepository + SQLDelight adapter
+- `Tag.sq`
+- tag tests
 
-Add flexible many-to-many tags without depending on the empty source TX_TAG table’s undocumented internals.
+PREPARE but do not prematurely activate:
+- transaction-tag schema migration can be deferred to Phase 027 if FK ordering requires it
 
-### Definition of the vertical slice
+DO NOT MODIFY:
+- income/expense entry screens
+- category hierarchy
+- analytics filters
+- MMBAK tag migration
 
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
+Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
 
----
+## 6. Detailed design and implementation contract
 
-## 4. Canonical file ownership
+Tag names are normalized/non-empty; IDs stable across rename; archive removes from selection but preserves historical links. Duplicate-name policy should be case-insensitive within active tags to avoid visually indistinguishable chips. The repository exposes list selectable, get by ID, create, rename/reorder, archive/restore. Phase 027 will own the final join FK because it owns `transaction_record`.
 
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
+## 7. Implementation sequence
 
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/categories/domain/Tag.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/categories/application/port/TagRepository.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/categories/data/SqlDelightTagRepository.kt
-- shared/src/commonMain/sqldelight/household/Tag.sq
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/feature/categories/TagRepositoryTest.kt
+1. Run the inherited fast verification gate and inspect the current schema/contracts.
+2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
+3. Implement the smallest domain/application change that makes the target contract explicit.
+4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
+5. Wire the existing composition root; do not introduce a new DI framework.
+6. Add Android presentation only when this phase explicitly owns UI.
+7. Run focused tests, then inherited verification gates.
+8. Perform the manual proof below and inspect persisted state when relevant.
+9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
 
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
+## 8. Failure paths and edge cases
 
----
+The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
 
-## 5. Required implementation
+Phase-specific cases are included in the design and test contract above.
 
-- Create tag table and transaction_tag join
-- add create/rename/archive/order/list
-- attach/detach tags through transaction-aware application method
-- prevent duplicate pair
-- historical tag names remain resolvable
-- prepare search index/query
+## 9. Tests and manual proof
 
-### Implementation discipline
+Tests: rename preserves ID; archive preserves retrieval; duplicate normalized active name rejected; no category dependency; ordering stable. Handoff must state whether `transaction_tag` was deferred to 027 and why.
 
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
+All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
 
----
+## 10. Compatibility and non-goals
 
-## 6. Financial/domain contract
+- Preserve every invariant established through Phase 025.
+- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
+- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
+- Do not add speculative abstractions for hypothetical users/platforms.
 
-- Tags classify but never alter financial type/amount
+## 11. Completion checklist
 
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
+- [ ] The target state in Section 4 exists in the real repository.
+- [ ] Every phase-specific invariant/test described above passes.
+- [ ] No out-of-scope subsystem was modified.
+- [ ] `verifyFast` is green and any owned migration/visual gate is green.
+- [ ] Manual proof was performed with synthetic data.
+- [ ] Repository is buildable, reviewable and commit-ready.
+- [ ] No private Money Manager data leaked into source/tests/artifacts.
 
----
+## 12. Commit
 
-## 7. Persistence and migration contract
+Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
 
-If this phase changes persisted shape:
+## 13. Handoff to Phase 027
 
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No tag picker yet
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- CRUD/order/archive
-- attach/detach
-- duplicate rejected/idempotent
-- historical tx retains archived tag link
-- schema migration test
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- many-to-many join
-- unique constraints
-- repository transaction
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not infer Money Manager TX_TAG lifecycle codes from empty source table
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 026 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
-
-```text
-Phase: 026
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
-```
-
-Do not claim PASS while any acceptance item is unverified.
-
----
-
-## 20. Suggested commit shape
-
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Phase 027 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.

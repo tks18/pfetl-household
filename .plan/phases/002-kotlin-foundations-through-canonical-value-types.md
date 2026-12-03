@@ -1,265 +1,261 @@
-# Phase 002 — Kotlin Foundations Through Canonical Value Types
+# Phase 002 - Kotlin Foundations Through Canonical Value Types
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 001  
+**Next:** Phase 003 - Architecture, Ports and Composition Roots  
+**Risk:** Low  
+**Runtime behavior change:** None beyond optional bootstrap diagnostics  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Introduce the small set of canonical foundation types that every future Household feature will use: stable typed IDs, exact money/currency primitives, injected identity/time/dispatcher contracts, and a narrow result/failure vocabulary.
 
-Introduce the small set of Kotlin language/value-object patterns that every later financial feature will reuse, using production PFETL types rather than tutorial animals.
+This phase teaches Kotlin through real production contracts while deliberately avoiding accounts, transactions, cards or database models.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this phase follows Phase 001
 
----
+The shared module and common tests now exist. Before feature packages are created, the project needs one authoritative way to represent identity, exact money, time and execution dependencies. If features invent these independently, later consolidation will be expensive and financially risky.
 
-## 2. Starting-state contract
+Phase 003 will build application ports/composition around these primitives, so they must be stable first.
 
-Phase 001 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 001 guarantees:
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+- `shared` is a UI-free KMP module with Android/JVM targets;
+- Android and desktop consume `shared`;
+- common tests run;
+- no financial domain types exist.
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+Do not introduce feature packages merely to host examples.
 
----
+## 4. Target foundation vocabulary
 
-## 3. Objective
-
-Introduce the small set of Kotlin language/value-object patterns that every later financial feature will reuse, using production PFETL types rather than tutorial animals.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/id/HouseholdId.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/time/HouseholdClock.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/result/AppResult.kt
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/foundation/FoundationTypesTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Create UUID-backed strongly typed ID pattern without reflection
-- create injectable HouseholdClock contract
-- create explicit validation/result error vocabulary for expected failures
-- demonstrate sealed interfaces/data classes/value classes in real reusable code
-- keep platform generation/clock implementations out of common domain
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- IDs are business identities and never SQLite row IDs
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No user-facing screen
-- keep foundation code readable for a Python-experienced Kotlin learner
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- ID equality and serialization-safe string round trip
-- clock test double deterministic behavior
-- result/error exhaustiveness compile tests
-- no platform dependency leaks into commonMain
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- @JvmInline value classes
-- data classes
-- sealed interfaces
-- nullability
-- when exhaustiveness
-- interface-driven nondeterminism
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not build a generic functional-programming framework
-- do not introduce Arrow unless a later real need is approved
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 002 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Create under `shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/`:
 
 ```text
-Phase: 002
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+id/
+  HouseholdId.kt
+  IdGenerator.kt
+money/
+  CurrencyCode.kt
+  MoneyAmount.kt
+  ExactRate.kt
+time/
+  HouseholdClock.kt
+  FinancialDate.kt      # only if a wrapper adds real value; otherwise use LocalDate directly
+result/
+  HouseholdFailure.kt
+  HouseholdResult.kt    # typealias/sealed result only if justified
+concurrency/
+  AppDispatchers.kt
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+Names may be adjusted to fit Kotlin conventions, but do not create multiple competing abstractions.
 
----
+## 5. Identity design
 
-## 20. Suggested commit shape
+### Typed IDs
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Use UUID-backed inline/value classes for business identities. The foundation should make it cheap for later phases to define types such as `AccountId`, `TransactionId` and `TransferPairId` without passing raw strings everywhere.
+
+Requirements:
+
+- stable textual serialization;
+- equality/hash based only on canonical UUID value;
+- parsing validates malformed values;
+- IDs are generated through injected `IdGenerator`, never directly from `UUID.randomUUID()` inside domain/application code;
+- database row numbers must never become business identity.
+
+Do not create all future ID classes in this phase. Create the reusable pattern plus one neutral test ID type in tests if necessary.
+
+## 6. Currency and money design
+
+### `CurrencyCode`
+
+Represent ISO-style currency code as a validated uppercase value object. Do not hard-code the project's main currency in the type.
+
+Validation:
+
+- trim input;
+- canonical uppercase representation;
+- reject blank/non-letter/invalid-length values according to the chosen bounded contract;
+- serialization is stable.
+
+### `MoneyAmount`
+
+Conceptual contract:
+
+```text
+minorUnits: Long
+currency: CurrencyCode
+```
+
+Rules:
+
+- no `Double` or `Float` in canonical money APIs;
+- addition/subtraction require same currency;
+- negate/absolute operations use checked arithmetic where overflow is possible;
+- comparison across different currencies is rejected unless an explicit conversion fact is supplied by later code;
+- zero retains currency;
+- formatting does not belong in the domain value object.
+
+### `ExactRate`
+
+Introduce an exact scaled representation suitable for future exchange-rate facts, e.g.:
+
+```text
+unscaled: Long
+scale: Int
+```
+
+The type must validate scale bounds and support deterministic decimal conversion/multiplication without binary floating-point. Do not yet design currency conversion policy; Phase 017 owns exchange-rate facts.
+
+## 7. Time contracts
+
+Create `HouseholdClock` as an application/domain-friendly clock contract rather than calling system time directly throughout the codebase.
+
+It should expose only what future code genuinely needs, for example current instant and current local date through an explicit zone context. Avoid a giant time utility.
+
+Tests use a fake/fixed clock.
+
+Do not yet decide transaction time-zone persistence; Phase 045 owns those semantics.
+
+## 8. Dispatcher contract
+
+Create `AppDispatchers` or equivalent small contract exposing the execution contexts the application will need for CPU/default and I/O work.
+
+Purpose:
+
+- shared services do not hard-code Android dispatchers;
+- tests can substitute deterministic dispatchers;
+- later evidence hashing/file/database work can prove it does not execute on main.
+
+Do not introduce coroutine scopes into domain objects.
+
+## 9. Failure/result vocabulary
+
+Keep this deliberately narrow.
+
+Create a root failure abstraction capable of carrying stable machine meaning without embedding private financial text. Candidate categories may include validation, not-found/conflict, persistence, platform and unexpected failures, but do not pre-create dozens of error classes for future features.
+
+Use Kotlin's normal exceptions/results where appropriate; do not invent a monadic framework. The goal is one predictable boundary between application services and presentation, not functional-programming ceremony.
+
+## 10. Files and symbols in scope
+
+### Create
+
+- foundation files described above;
+- focused common tests for each foundation contract.
+
+### Modify
+
+- shared build dependencies only if `kotlinx-datetime`, coroutines or serialization support is required by the chosen contracts;
+- version catalog for those stable libraries.
+
+### Explicitly do not modify
+
+- Android/desktop product UI except an optional bootstrap-only diagnostic proving a shared type can be consumed;
+- navigation;
+- SQLDelight;
+- account/transaction/category/card packages;
+- settings/security/backup/evidence.
+
+## 11. Implementation sequence
+
+1. Add typed ID pattern and deterministic/fake `IdGenerator` test implementation.
+2. Add `CurrencyCode` validation/serialization tests.
+3. Add `MoneyAmount` exact arithmetic with same-currency guards and overflow tests.
+4. Add `ExactRate` scaled representation and deterministic arithmetic tests limited to foundation behavior.
+5. Add `HouseholdClock` and fixed test clock.
+6. Add `AppDispatchers` contract/fake test implementation.
+7. Add the smallest useful failure/result vocabulary.
+8. Run common tests on JVM and Android compilation targets.
+9. Confirm foundation packages import no Android, Compose, SQLDelight or feature code.
+
+## 12. Required tests
+
+At minimum prove:
+
+```text
+valid UUID-backed ID round-trips
+malformed ID rejected
+IdGenerator can be deterministic in tests
+
+CurrencyCode("inr") -> canonical INR
+blank/invalid currency rejected
+
+MoneyAmount(100, INR) + MoneyAmount(25, INR) = 125 INR
+INR + USD rejected
+negative money preserved exactly
+Long overflow is detected, not wrapped silently
+zero keeps its currency
+
+ExactRate round-trip is deterministic
+invalid scale rejected
+no binary floating-point enters canonical rate arithmetic
+
+fixed clock returns deterministic values
+fake dispatchers can be injected
+```
+
+Add an architecture/import test if the repository has a lightweight mechanism to prove `foundation` has no Android/Compose/SQLDelight dependency.
+
+## 13. Compatibility and runtime behavior
+
+No financial behavior exists yet. Android/desktop bootstrap surfaces may continue unchanged.
+
+Do not expose these types to users as UI models. They are foundational contracts.
+
+## 14. Kotlin concepts Shan should understand
+
+This phase should make the following concrete using the actual code:
+
+- `@JvmInline value class` and why it gives stronger IDs without allocation-heavy wrapper objects in many cases;
+- `data class` for immutable values;
+- sealed class/interface only where a closed failure vocabulary is useful;
+- nullability instead of sentinel values;
+- extension functions only when they improve discoverability without hiding important finance logic;
+- interfaces as injectable contracts;
+- checked arithmetic and why Kotlin/JVM integer overflow otherwise wraps.
+
+## 15. Non-goals
+
+Do not:
+
+- define Account/Transaction/Category IDs yet unless required by a concrete phase;
+- build a generic unit-of-measure framework;
+- implement exchange conversion policy;
+- implement financial date/time-zone semantics;
+- add formatting/localization;
+- add database adapters;
+- add dependency injection framework.
+
+## 16. Completion checklist
+
+- [ ] One canonical typed-ID pattern exists with injected generation.
+- [ ] CurrencyCode is validated and serialization-stable.
+- [ ] MoneyAmount uses exact minor units and rejects cross-currency arithmetic.
+- [ ] ExactRate is exact/scaled and uses no binary floating-point.
+- [ ] Clock and dispatcher contracts are injectable/testable.
+- [ ] Failure/result vocabulary is intentionally small.
+- [ ] Foundation tests cover invalid/overflow paths, not only happy paths.
+- [ ] Foundation imports no Android, Compose, SQLDelight or feature code.
+- [ ] `verifyFast` passes.
+
+## 17. Commit
+
+```text
+feat(foundation): add household value contracts
+```
+
+## 18. Handoff to Phase 003
+
+Phase 003 may assume:
+
+- stable typed identity, exact money/currency/rate, clock and dispatcher contracts exist in `shared`;
+- those contracts are platform-neutral and tested;
+- no feature/domain package, persistence adapter, ViewModel or composition graph exists yet;
+- Android and desktop still contain only bootstrap presentation.

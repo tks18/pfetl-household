@@ -1,271 +1,275 @@
-# Phase 001 — Development Environment and Three-Module Repository Bootstrap
+# Phase 001 - Development Environment and Three-Module Repository Bootstrap
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** none - greenfield repository  
+**Next:** Phase 002 - Kotlin Foundations Through Canonical Value Types  
+**Risk:** Medium  
+**Runtime behavior change:** First executable Android and Windows shells  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Create the real `pfetl-household` build, with one UI-free KMP shared library, one authoritative Android application, one read-only-oriented Windows desktop application, and one Android benchmark module. Prove the repository builds from the command line and that both product entry points launch.
 
-Create the real greenfield repository and prove Android, shared KMP logic and Windows desktop entry points build on Shan’s Windows workstation.
+This phase establishes build topology only. It must not invent financial domain objects, persistence schemas, navigation architecture, settings, evidence, security, or feature packages.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this is Phase 001
 
----
+Every later phase assumes stable Gradle/module/source-set boundaries. Those boundaries must exist before Kotlin contracts, Compose design foundations, SQLDelight, or platform adapters are introduced.
 
-## 2. Starting-state contract
+The bootstrap is intentionally small so a Kotlin/Android newcomer can understand what Gradle, a module, a source set, an Android application and a JVM desktop entry point are before feature code appears.
 
-The repository is an empty/new Git working tree prepared for PFETL Household.
+## 3. Starting state
 
-Before editing, the agent must:
-
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
-
-A mismatch is evidence to investigate, not permission to invent architecture.
-
----
-
-## 3. Objective
-
-Create the real greenfield repository and prove Android, shared KMP logic and Windows desktop entry points build on Shan’s Windows workstation.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- settings.gradle.kts
-- build.gradle.kts
-- gradle/libs.versions.toml
-- gradle.properties
-- shared/build.gradle.kts
-- androidApp/build.gradle.kts
-- desktopApp/build.gradle.kts
-- benchmark/build.gradle.kts
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Pin mutually compatible stable Kotlin/AGP/Gradle/JDK/Compose/SQLDelight versions after checking official notes
-- create shared Android-KMP+JVM library module, Android application module, desktop JVM application module and benchmark module
-- create Gradle wrapper and verifyFast/verifyFull/verifyVisual/verifyPerformance task aliases
-- launch a minimal Android activity on emulator and a minimal Windows desktop window
-- document local SDK/JDK requirements in repository README
-- configure ktlint/detekt or equivalent lightweight static checks without broad suppressions
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- No finance model exists yet
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- Only a minimal branded launch surface is allowed
-- do not spend this phase designing product screens
-- ensure edge-to-edge can be enabled from the initial Android activity
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- Gradle sync succeeds
-- shared common tests execute
-- android debug APK builds and launches
-- desktop run task opens
-- verifyFast passes on clean checkout
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- Gradle wrapper/version catalog
-- KMP source sets
-- AGP 9 Android-KMP separation
-- Android application vs shared library
-- JVM desktop entry point
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not add feature packages beyond minimal compile seams
-- do not choose experimental runtime libraries when stable equivalents exist
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 001 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Expected repository state:
 
 ```text
-Phase: 001
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+pfetl-household/
+└── .plan/
+    ├── README.md
+    └── phases/
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+The repository may also contain Git metadata and a minimal root `.gitignore`. There must be no pre-existing application scaffold whose architecture conflicts with `.plan/README.md`.
 
----
+Before editing:
 
-## 20. Suggested commit shape
+1. confirm Android Studio stable, Android SDK, emulator and JDK 17+ are available;
+2. inspect `java -version`, `git status` and Android SDK configuration;
+3. confirm the repository has no unrelated generated project files;
+4. read the current stable version guidance in `.plan/README.md` and pin mutually compatible patch versions rather than copying stale examples.
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+## 4. Target repository state
+
+```text
+pfetl-household/
+├── .plan/
+├── README.md
+├── settings.gradle.kts
+├── build.gradle.kts
+├── gradle.properties
+├── gradlew
+├── gradlew.bat
+├── gradle/
+│   ├── libs.versions.toml
+│   └── wrapper/
+├── shared/
+│   ├── build.gradle.kts
+│   └── src/
+│       ├── commonMain/kotlin/
+│       ├── commonTest/kotlin/
+│       ├── androidMain/kotlin/
+│       └── jvmMain/kotlin/
+├── androidApp/
+│   ├── build.gradle.kts
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       └── kotlin/io/github/tks18/pfetl/household/android/
+│           ├── HouseholdApplication.kt
+│           └── MainActivity.kt
+├── desktopApp/
+│   ├── build.gradle.kts
+│   └── src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/Main.kt
+└── benchmark/
+    ├── build.gradle.kts
+    └── src/main/
+```
+
+The package namespace is `io.github.tks18.pfetl.household`; Android-specific code adds `.android`, desktop adds `.desktop`.
+
+## 5. Files and symbols in scope
+
+### Create
+
+- root Gradle wrapper/build/settings/property files;
+- `gradle/libs.versions.toml`;
+- module build files for `shared`, `androidApp`, `desktopApp`, `benchmark`;
+- minimal Android `HouseholdApplication` and `MainActivity`;
+- minimal desktop `Main.kt`;
+- root product `README.md` containing only build/run prerequisites and commands;
+- minimal static-analysis configuration if the chosen tool requires a config file.
+
+### Modify
+
+- `.gitignore` for Gradle, Android Studio, build outputs and local SDK files.
+
+### Explicitly do not create or modify
+
+- SQLDelight configuration or `.sq` files;
+- domain feature packages such as accounts/transactions/cards;
+- navigation graph/routes beyond a single bootstrap screen;
+- Material design system beyond the minimum theme needed to launch;
+- DataStore/settings;
+- security, Drive, backup or evidence code;
+- dependency-injection framework;
+- CI/CD workflow unless required to prove local build.
+
+## 6. Gradle/module design
+
+### `shared`
+
+A Kotlin Multiplatform library with Android and JVM targets. It is the future home of domain/application/data contracts and must not depend on Compose UI.
+
+At Phase 001 it may contain only a tiny `BuildMarker`/version-neutral smoke symbol and a common test proving common tests execute. Do not create fake finance types.
+
+### `androidApp`
+
+Android application module depending on `shared`. Use current stable AndroidX Compose/Material dependencies only to render a minimal launch surface. Do not introduce product navigation yet.
+
+### `desktopApp`
+
+JVM/Compose Desktop application depending on `shared`. It proves Windows/JVM consumption of the shared module. No financial repositories or read-only database behavior yet.
+
+### `benchmark`
+
+Create the module seam and dependency/version configuration expected for future Macrobenchmark/Baseline Profile work. Do not implement benchmarks until Phase 013.
+
+## 7. Version catalog and toolchain rules
+
+Pin the exact versions verified during implementation in `libs.versions.toml`. Do not scatter version literals across module build files.
+
+At minimum centralize:
+
+- Kotlin;
+- AGP;
+- Compose Android artifacts;
+- Compose Multiplatform desktop plugin/artifacts;
+- AndroidX activity/lifecycle test dependencies required by the shell;
+- static-analysis tools;
+- test libraries.
+
+SQLDelight may be recorded in the catalog if the README freeze already requires it, but do not apply/configure its plugin until the persistence gate owns it.
+
+Use the Gradle wrapper. A globally installed Gradle must not be required.
+
+## 8. Verification task contract
+
+Create stable root task names now because every later phase refers to them:
+
+```text
+verifyFast
+verifyFull
+verifyVisual
+verifyPerformance
+```
+
+At Phase 001:
+
+- `verifyFast` must compile all currently meaningful modules, run common/unit tests and static checks;
+- `verifyFull` may delegate to `verifyFast` plus available Android/desktop checks;
+- `verifyVisual` must exist but may clearly report that screenshot infrastructure is not installed until Phase 012;
+- `verifyPerformance` must exist but may clearly report that benchmark enforcement begins in Phase 013.
+
+A placeholder task must not silently claim success for work that should already exist.
+
+## 9. Minimal launch surfaces
+
+### Android
+
+`MainActivity` renders a single branded bootstrap surface containing the product name and a small non-financial status such as "Bootstrap ready". Use edge-to-edge-compatible setup so Phase 004 does not have to undo a legacy decor-fitting decision.
+
+Do not add tabs, fake balances, fake transactions, account cards or settings.
+
+### Windows
+
+`Main.kt` opens one Compose Desktop window with the same product name and a bootstrap-ready message. No Android UI code may be imported into desktop.
+
+## 10. Implementation sequence
+
+1. Verify JDK/Android SDK/emulator prerequisites.
+2. Create Gradle wrapper and root settings/build/version catalog.
+3. Register the four modules and establish dependency direction: `androidApp -> shared`, `desktopApp -> shared`; benchmark targets Android app only.
+4. Configure KMP Android/JVM targets in `shared`.
+5. Add minimal shared smoke symbol/test.
+6. Add Android application manifest/application/activity and minimal Compose launch surface.
+7. Add desktop JVM/Compose entry point and native run configuration.
+8. Add static checks and stable verification tasks.
+9. Run command-line build before relying on IDE run configurations.
+10. Launch Android emulator build and Windows desktop app manually.
+11. Write root product README with exact commands proven on the machine.
+
+## 11. Required tests and proofs
+
+Automated/command-line proof:
+
+- Gradle wrapper reports the pinned Gradle/JDK environment;
+- `:shared:allTests` or the actual equivalent common/JVM test task succeeds;
+- Android debug APK assembles;
+- desktop application compiles and run task resolves;
+- static analysis runs without broad suppressions;
+- `verifyFast` succeeds from repository root.
+
+Manual proof:
+
+- install/launch Android app on emulator and confirm no crash;
+- launch desktop app on Windows/JVM and confirm no crash;
+- make one harmless change in `shared` bootstrap marker and prove both apps still compile against shared;
+- restart Android Studio/Gradle sync once to prove the scaffold is not dependent on transient IDE state.
+
+## 12. Failure handling
+
+Stop rather than improvising if:
+
+- current stable Kotlin/AGP/Compose versions cannot be made mutually compatible within the README architecture;
+- Android application and KMP library cannot remain separate without violating the selected AGP model;
+- desktop Compose cannot consume the shared JVM target;
+- the environment requires a different JDK than the pinned toolchain and Gradle toolchains cannot resolve it cleanly.
+
+Document the exact tool output before proposing an amendment.
+
+## 13. Kotlin/Android concepts Shan should understand before checking the phase
+
+- Gradle wrapper vs globally installed Gradle;
+- root build vs module build;
+- version catalog aliases;
+- KMP source sets (`commonMain`, `androidMain`, `jvmMain`);
+- Android application module vs KMP library module;
+- package namespace vs Android application ID;
+- Compose function as UI declaration, without yet teaching state architecture.
+
+The phase is complete only when Shan can identify where shared Kotlin, Android-only code and Windows-only code belong.
+
+## 14. Non-goals
+
+Do not:
+
+- design the final app shell;
+- add navigation;
+- add finance models;
+- add databases;
+- add dependency injection frameworks;
+- add settings/security/backup;
+- create abstractions solely for future platforms.
+
+## 15. Completion checklist
+
+- [ ] Gradle wrapper and version catalog are committed.
+- [ ] `shared`, `androidApp`, `desktopApp`, `benchmark` exist with the intended dependency direction.
+- [ ] Shared module has Android + JVM targets and no Compose UI dependency.
+- [ ] Android debug app builds and launches on emulator.
+- [ ] Windows desktop app builds and launches.
+- [ ] `verifyFast`, `verifyFull`, `verifyVisual`, `verifyPerformance` task names exist with honest current behavior.
+- [ ] Static checks execute.
+- [ ] Root README contains only proven environment/build/run instructions.
+- [ ] No future feature/database architecture was pulled forward.
+- [ ] Repository is green and commit-ready.
+
+## 16. Commit
+
+Suggested semantic commits:
+
+```text
+build: bootstrap household multiplatform workspace
+chore: add household verification tasks
+```
+
+## 17. Handoff to Phase 002
+
+Phase 002 may assume:
+
+- the four-module Gradle topology exists and builds;
+- `shared` common code is consumed by Android and desktop;
+- Android and desktop launch minimal non-financial surfaces;
+- stable verification task names exist;
+- no financial domain model, persistence schema, product navigation or design system exists yet.

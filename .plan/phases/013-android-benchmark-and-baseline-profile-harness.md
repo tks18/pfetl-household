@@ -1,263 +1,191 @@
-# Phase 013 — Android Benchmark and Baseline-Profile Harness
+# Phase 013 - Android Benchmark and Baseline-Profile Harness
 
-**Milestone:** M0 — Toolchain, Architecture and Premium UX Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.1.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 012  
+**Next:** Phase 014 - Windows Desktop Design and Interaction Baseline  
+**Risk:** Medium  
+**Runtime behavior change:** Release builds may consume a generated baseline profile; no product feature behavior changes  
+**Schema/persistence change:** None
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Turn the existing `benchmark` module from a compile seam into a real Android Macrobenchmark/Baseline Profile harness that can measure startup and later critical journeys without contaminating production code.
 
-Establish performance instrumentation early so later critical journeys can be measured without retrofitting the build.
+At phase end, the project can generate/consume a baseline profile, execute at least one stable startup benchmark on a supported emulator/device, and run `verifyPerformance` as an honest gate for the currently available benchmark scope.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this phase exists before finance features
 
----
+Performance must be measurable before the app becomes complex. This phase establishes instrumentation and workflow only; it does **not** claim that the placeholder shell represents final transaction-entry performance.
 
-## 2. Starting-state contract
+Later phases can add critical journeys to the same harness instead of inventing benchmark infrastructure after regressions appear.
 
-Phase 012 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 012 guarantees:
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+- Android app builds and launches;
+- root navigation/design system is stable enough for deterministic interaction;
+- `benchmark` module exists from Phase 001 but is intentionally minimal;
+- `verifyVisual` is enforcing;
+- no finance/persistence feature exists.
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+## 4. Benchmark architecture
 
----
+Use AndroidX Macrobenchmark/Baseline Profile tooling compatible with the pinned stable Android toolchain.
 
-## 3. Objective
+The benchmark module may depend on the Android application under test but production modules must not depend on benchmark code.
 
-Establish performance instrumentation early so later critical journeys can be measured without retrofitting the build.
-
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- benchmark/build.gradle.kts
-- benchmark/src/main/kotlin/io/github/tks18/pfetl/household/benchmark/StartupBenchmark.kt
-- benchmark/src/main/kotlin/io/github/tks18/pfetl/household/benchmark/BaselineProfileGenerator.kt
-- androidApp/build.gradle.kts
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Configure Macrobenchmark/baseline profile module against androidApp
-- create startup benchmark and placeholder profile generator that only exercises launch
-- wire verifyPerformance
-- document physical/emulator requirements
-- keep benchmarks out of normal app process dependencies
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- No finance impact
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- No user-visible change
-- performance work must not distort product architecture
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- Benchmark module builds
-- startup benchmark can run on supported target
-- profile generator produces valid artifact
-- verifyFast remains fast and does not run macrobenchmarks
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- Macrobenchmark
-- baseline profiles
-- benchmark variants
-- startup modes
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not claim performance gains from unavailable measurements
-- do not add microbenchmark code to production modules
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 013 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Initial benchmark vocabulary:
 
 ```text
-Phase: 013
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+cold startup
+warm startup (if stable/useful)
+root top-level navigation smoke journey
+baseline profile generation journey
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+Do not fabricate transaction/account journeys yet.
 
----
+## 5. Baseline Profile contract
 
-## 20. Suggested commit shape
+Create a generated baseline profile that covers startup and the small amount of real navigation currently present.
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+Rules:
+
+- profile generation is reproducible through a documented Gradle task;
+- `androidApp` consumes the generated profile through supported Android tooling;
+- generated profile is treated as build artifact/source according to official plugin conventions, not hand-edited line-by-line;
+- later critical journeys extend the profile intentionally;
+- no private data is needed.
+
+## 6. Startup benchmark design
+
+Measure a stable app-ready milestone, not merely process creation.
+
+For the current shell, app-ready means the root Household destination is visibly/semantically available after launch.
+
+Use Macrobenchmark metrics appropriate to the stable tooling. Record numbers as baseline observations, **not hard SLA thresholds yet**.
+
+Why no hard threshold now:
+
+- development hardware/emulator variability is high;
+- the app contains almost no real work;
+- meaningful budgets should be set after representative persistence and ledger journeys exist.
+
+The harness must still fail on benchmark execution errors.
+
+## 7. `verifyPerformance` contract
+
+Phase 001 created the task name. This phase makes it execute the available benchmark/profile verification path when the required Android environment is present.
+
+On environments that cannot run instrumentation (for example a headless machine with no configured device), the task must fail clearly or be separated into a compile/static verification task according to the repository's CI strategy. It must not print a misleading green “skipped” without an explicit reason.
+
+Document the required device/emulator setup.
+
+## 8. Files in scope
+
+### Modify/create
+
+- `benchmark/build.gradle.kts`;
+- Macrobenchmark test class(es);
+- baseline-profile generator class;
+- `androidApp` baseline-profile consumption configuration;
+- version-catalog entries for stable benchmark/profile tooling;
+- root Gradle `verifyPerformance` wiring/documented task aliases.
+
+### Explicitly do not modify
+
+- product UI solely to make a benchmark easier unless a stable test tag/semantic marker is genuinely needed;
+- finance/shared domain;
+- SQLDelight;
+- screenshot tooling;
+- release signing/distribution.
+
+## 9. Stable selectors for benchmarks
+
+Prefer semantic/test tags only where they represent durable product landmarks such as the root shell or top-level destination.
+
+Do not litter every component with benchmark-only IDs.
+
+A benchmark journey should interact like a user where practical:
+
+```text
+launch
+wait for Household root
+select Accounts placeholder
+select Stats placeholder
+return Home
+```
+
+This is only a harness proof.
+
+## 10. Implementation sequence
+
+1. Verify current stable AndroidX benchmark/baseline-profile versions compatible with pinned AGP.
+2. Configure benchmark module as the supported macrobenchmark target.
+3. Add cold-start benchmark and prove it executes on the chosen emulator/device.
+4. Add small top-level navigation journey if it is stable enough to measure.
+5. Add baseline-profile generation journey.
+6. Configure `androidApp` to consume the profile using supported plugin conventions.
+7. Generate profile and rebuild release-like variant.
+8. Wire/document `verifyPerformance` behavior.
+9. Run benchmark more than once to confirm the harness itself is not flaky; do not optimize based on noise.
+
+## 11. Required proof
+
+Prove:
+
+- benchmark APK/app target install and communicate correctly;
+- cold startup measurement completes;
+- root-ready landmark is deterministic;
+- baseline profile generation produces a non-empty profile;
+- application build consumes it;
+- benchmark code is absent from production runtime dependency graph;
+- no benchmark requires private data.
+
+Record the observed startup result in the phase handoff as an informational baseline, including device/emulator configuration. Do not put the number into a permanent pass/fail SLA yet.
+
+## 12. Failure handling
+
+If benchmark tooling is incompatible with the current AGP/SDK despite using supported stable versions, STOP and document the exact incompatibility. Do not pin an old Android toolchain solely to satisfy the benchmark module without reviewing the broader impact.
+
+If physical/emulator execution is too noisy, keep the harness and profile generation working; defer hard performance budgets to Phase 195 where representative journeys exist.
+
+## 13. Kotlin/Android concepts Shan should understand
+
+- instrumentation APK vs app-under-test;
+- Macrobenchmark running outside the target process;
+- cold/warm startup measurement;
+- Baseline Profiles as ahead-of-time guidance for hot code paths, not a cache of app data;
+- why performance measurement requires controlled device conditions.
+
+## 14. Non-goals
+
+Do not:
+
+- optimize placeholder code to chase benchmark numbers;
+- set final startup/scroll SLAs;
+- create fake finance datasets;
+- benchmark Windows;
+- introduce custom tracing infrastructure.
+
+## 15. Completion checklist
+
+- [ ] Macrobenchmark harness executes against `androidApp`.
+- [ ] Cold startup benchmark is stable enough to record.
+- [ ] Baseline profile is generated and consumed by the app build.
+- [ ] `verifyPerformance` has honest documented behavior.
+- [ ] Production code has no benchmark dependency leakage.
+- [ ] Device/emulator configuration and baseline observation are recorded.
+- [ ] No premature optimization or fake finance journey was added.
+
+## 16. Commit
+
+```text
+build(android): establish performance harness
+```
+
+## 17. Handoff to Phase 014
+
+Phase 014 may assume Android now has enforceable visual and measurable performance infrastructure. It must establish an equivalent **product-quality baseline** for Windows presentation without trying to port Android's UI components or introduce Household persistence early.

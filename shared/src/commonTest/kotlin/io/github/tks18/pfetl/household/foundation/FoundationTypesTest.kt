@@ -1,23 +1,15 @@
 package io.github.tks18.pfetl.household.foundation
 
-import io.github.tks18.pfetl.household.foundation.id.AccountId
-import io.github.tks18.pfetl.household.foundation.id.AutomationRuleId
-import io.github.tks18.pfetl.household.foundation.id.BudgetId
-import io.github.tks18.pfetl.household.foundation.id.CategoryId
-import io.github.tks18.pfetl.household.foundation.id.EvidenceItemId
-import io.github.tks18.pfetl.household.foundation.id.EvidencePayloadId
 import io.github.tks18.pfetl.household.foundation.id.HouseholdId
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
-import io.github.tks18.pfetl.household.foundation.id.TransactionId
-import io.github.tks18.pfetl.household.foundation.id.TransferPairId
-import io.github.tks18.pfetl.household.foundation.id.nextAccountId
-import io.github.tks18.pfetl.household.foundation.id.nextAutomationRuleId
-import io.github.tks18.pfetl.household.foundation.id.nextBudgetId
-import io.github.tks18.pfetl.household.foundation.id.nextCategoryId
-import io.github.tks18.pfetl.household.foundation.id.nextEvidenceItemId
-import io.github.tks18.pfetl.household.foundation.id.nextEvidencePayloadId
-import io.github.tks18.pfetl.household.foundation.id.nextTransactionId
-import io.github.tks18.pfetl.household.foundation.id.nextTransferPairId
+import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
+import io.github.tks18.pfetl.household.foundation.id.nextId
+import io.github.tks18.pfetl.household.foundation.id.parseHouseholdId
+import io.github.tks18.pfetl.household.foundation.id.trustedHouseholdId
+import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
+import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.result.ValidationReason
@@ -30,9 +22,11 @@ import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.LocalWallTime
 import io.github.tks18.pfetl.household.foundation.time.TimeZoneId
+import kotlin.jvm.JvmInline
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -44,76 +38,176 @@ class FoundationTypesTest {
         val mixedCaseUuid = " 550E8400-E29B-41D4-A716-446655440000 "
         val expectedCanonical = "550e8400-e29b-41d4-a716-446655440000"
 
-        val parsedAccount = AccountId.parse(mixedCaseUuid)
-        val accountId = assertIs<AppResult.Success<AccountId>>(parsedAccount).value
-        assertEquals(expectedCanonical, accountId.value)
+        val parsed = SampleEntityId.parse(mixedCaseUuid)
+        val entityId = assertIs<AppResult.Success<SampleEntityId>>(parsed).value
+        assertEquals(expectedCanonical, entityId.value)
 
-        val reparsed = AccountId.parse(accountId.value)
-        assertEquals(accountId, assertIs<AppResult.Success<AccountId>>(reparsed).value)
-        assertEquals(accountId, AccountId.fromTrusted(accountId.value))
+        val reparsed = SampleEntityId.parse(entityId.value)
+        assertEquals(entityId, assertIs<AppResult.Success<SampleEntityId>>(reparsed).value)
+        assertEquals(entityId, SampleEntityId.fromTrusted(entityId.value))
     }
 
     @Test
     fun distinctTypedIdsWithSameUuidAreNotEqualAcrossEntityKinds() {
         val rawUuid = "550e8400-e29b-41d4-a716-446655440001"
 
-        val accountId: HouseholdId = AccountId.fromTrusted(rawUuid)
-        val categoryId: HouseholdId = CategoryId.fromTrusted(rawUuid)
-        val transactionId: HouseholdId = TransactionId.fromTrusted(rawUuid)
-        val transferPairId: HouseholdId = TransferPairId.fromTrusted(rawUuid)
-        val evidenceItemId: HouseholdId = EvidenceItemId.fromTrusted(rawUuid)
-        val evidencePayloadId: HouseholdId = EvidencePayloadId.fromTrusted(rawUuid)
-        val budgetId: HouseholdId = BudgetId.fromTrusted(rawUuid)
-        val ruleId: HouseholdId = AutomationRuleId.fromTrusted(rawUuid)
+        val first: HouseholdId = SampleEntityId.fromTrusted(rawUuid)
+        val second: HouseholdId = AlternateEntityId.fromTrusted(rawUuid)
 
-        assertNotEquals(accountId, categoryId)
-        assertNotEquals(transactionId, transferPairId)
-        assertNotEquals(evidenceItemId, evidencePayloadId)
-        assertNotEquals(budgetId, ruleId)
-        assertEquals(
-            8,
-            setOf(
-                accountId,
-                categoryId,
-                transactionId,
-                transferPairId,
-                evidenceItemId,
-                evidencePayloadId,
-                budgetId,
-                ruleId,
-            ).size,
-        )
+        assertNotEquals(first, second)
+        assertEquals(2, setOf(first, second).size)
     }
 
     @Test
     fun invalidOrBlankUuidProducesStructuredValidationFailure() {
-        val blank = TransactionId.parse("   ")
+        val blank = SampleEntityId.parse("   ")
         val blankError = assertIs<AppError.Validation>(assertIs<AppResult.Failure>(blank).error)
-        assertEquals("transactionId", blankError.field)
+        assertEquals("sampleEntityId", blankError.field)
         assertEquals(ValidationReason.REQUIRED, blankError.reason)
 
-        val malformed = CategoryId.parse("not-a-uuid")
+        val malformed = SampleEntityId.parse("not-a-uuid")
         val malformedError = assertIs<AppError.Validation>(assertIs<AppResult.Failure>(malformed).error)
-        assertEquals("categoryId", malformedError.field)
+        assertEquals("sampleEntityId", malformedError.field)
         assertEquals(ValidationReason.INVALID_FORMAT, malformedError.reason)
 
         assertFailsWith<IllegalArgumentException> {
-            AccountId.fromTrusted("550E8400-E29B-41D4-A716-446655440000")
+            SampleEntityId.fromTrusted("550E8400-E29B-41D4-A716-446655440000")
         }
     }
 
     @Test
-    fun deterministicIdGeneratorProducesSequentialTypedIds() {
+    fun deterministicIdGeneratorProducesSequentialCanonicalAndTypedIds() {
         val generator = SequentialFakeIdGenerator()
 
-        assertEquals("00000000-0000-0000-0000-000000000001", generator.nextAccountId().value)
-        assertEquals("00000000-0000-0000-0000-000000000002", generator.nextCategoryId().value)
-        assertEquals("00000000-0000-0000-0000-000000000003", generator.nextTransactionId().value)
-        assertEquals("00000000-0000-0000-0000-000000000004", generator.nextTransferPairId().value)
-        assertEquals("00000000-0000-0000-0000-000000000005", generator.nextEvidenceItemId().value)
-        assertEquals("00000000-0000-0000-0000-000000000006", generator.nextEvidencePayloadId().value)
-        assertEquals("00000000-0000-0000-0000-000000000007", generator.nextBudgetId().value)
-        assertEquals("00000000-0000-0000-0000-000000000008", generator.nextAutomationRuleId().value)
+        assertEquals("00000000-0000-0000-0000-000000000001", generator.nextCanonicalUuid())
+        assertEquals("00000000-0000-0000-0000-000000000002", generator.nextId(::SampleEntityId).value)
+        assertEquals("00000000-0000-0000-0000-000000000003", generator.nextId(::AlternateEntityId).value)
+    }
+
+    @Test
+    fun currencyCodeNormalizesUppercaseTrimsAndRejectsInvalidCodes() {
+        val inr = assertIs<AppResult.Success<CurrencyCode>>(CurrencyCode.parse(" inr ")).value
+        assertEquals("INR", inr.value)
+        assertEquals("INR", inr.toString())
+        assertEquals(CurrencyCode.fromTrusted("INR"), inr)
+
+        val usd = CurrencyCode.fromTrusted("USD")
+        assertTrue(inr < usd)
+
+        val blankError =
+            assertIs<AppError.Validation>(assertIs<AppResult.Failure>(CurrencyCode.parse("  ")).error)
+        assertEquals("currencyCode", blankError.field)
+        assertEquals(ValidationReason.REQUIRED, blankError.reason)
+
+        listOf("IN", "USDX", "12A", "U$1", "€SD").forEach { invalid ->
+            val failure = assertIs<AppResult.Failure>(CurrencyCode.parse(invalid))
+            val error = assertIs<AppError.Validation>(failure.error)
+            assertEquals("currencyCode", error.field)
+            assertEquals(ValidationReason.INVALID_FORMAT, error.reason)
+        }
+
+        assertFailsWith<IllegalArgumentException> {
+            CurrencyCode.fromTrusted("inr")
+        }
+    }
+
+    @Test
+    fun moneyAmountSupportsExactSameCurrencyArithmeticAndRejectsMismatchOrOverflow() {
+        val inr = CurrencyCode.fromTrusted("INR")
+        val usd = CurrencyCode.fromTrusted("USD")
+
+        val zero = MoneyAmount.zero(inr)
+        assertTrue(zero.isZero)
+        assertFalse(zero.isPositive)
+        assertFalse(zero.isNegative)
+
+        val opening = MoneyAmount(minorUnits = 125_50L, currency = inr)
+        val expense = MoneyAmount(minorUnits = -25_50L, currency = inr)
+        val combined = opening + expense
+        assertEquals(MoneyAmount(minorUnits = 100_00L, currency = inr), combined)
+        assertEquals(MoneyAmount(minorUnits = 151_00L, currency = inr), opening - expense)
+        assertEquals(MoneyAmount(minorUnits = 25_50L, currency = inr), expense.absExact())
+        assertEquals(MoneyAmount(minorUnits = -125_50L, currency = inr), -opening)
+        assertEquals(MoneyAmount(minorUnits = 376_50L, currency = inr), opening * 3L)
+        assertTrue(opening > combined)
+
+        val usdAmount = MoneyAmount(minorUnits = 100_00L, currency = usd)
+        assertFailsWith<IllegalArgumentException> { opening + usdAmount }
+        assertFailsWith<IllegalArgumentException> { opening - usdAmount }
+        assertFailsWith<IllegalArgumentException> { opening.compareTo(usdAmount) }
+
+        assertFailsWith<ArithmeticException> {
+            MoneyAmount(Long.MAX_VALUE, inr) + MoneyAmount(1L, inr)
+        }
+        assertFailsWith<ArithmeticException> {
+            MoneyAmount(Long.MIN_VALUE, inr) - MoneyAmount(1L, inr)
+        }
+        assertFailsWith<ArithmeticException> {
+            -MoneyAmount(Long.MIN_VALUE, inr)
+        }
+        assertFailsWith<ArithmeticException> {
+            MoneyAmount(Long.MAX_VALUE, inr) * 2L
+        }
+    }
+
+    @Test
+    fun exactRateParsesRoundTripsAndMultipliesDeterministically() {
+        val rate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse(" 83.2500 ")).value
+        assertEquals(832_500L, rate.unscaled)
+        assertEquals(4, rate.scale)
+        assertEquals("83.2500", rate.toDecimalString())
+
+        val integerRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("100")).value
+        assertEquals(100L, integerRate.unscaled)
+        assertEquals(0, integerRate.scale)
+        assertEquals("100", integerRate.toDecimalString())
+
+        val tinyRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("0.0001")).value
+        assertEquals(1L, tinyRate.unscaled)
+        assertEquals(4, tinyRate.scale)
+        assertEquals("0.0001", tinyRate.toDecimalString())
+
+        assertEquals(
+            ValidationReason.REQUIRED,
+            assertIs<AppError.Validation>(assertIs<AppResult.Failure>(ExactRate.parse(" ")).error).reason,
+        )
+        listOf("-1.5", "+1.5", "1..5", ".5", "5.", "1.2a").forEach { bad ->
+            assertEquals(
+                ValidationReason.INVALID_FORMAT,
+                assertIs<AppError.Validation>(assertIs<AppResult.Failure>(ExactRate.parse(bad)).error).reason,
+            )
+        }
+        listOf("0", "0.00", "1.1234567890123", "99999999999999999999").forEach { outOfRange ->
+            assertEquals(
+                ValidationReason.OUT_OF_RANGE,
+                assertIs<AppError.Validation>(assertIs<AppResult.Failure>(ExactRate.parse(outOfRange)).error).reason,
+            )
+        }
+
+        // Classic binary float drift case: 100.00 * 1.005 = 100.50 exactly.
+        val exactRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("1.005")).value
+        assertEquals(100_50L, exactRate.multiplyExact(100_00L, ExactRoundingMode.UNNECESSARY))
+
+        // Rounding modes on exact tie (remainder == divisor / 2)
+        val halfRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("0.5")).value
+        assertEquals(53L, halfRate.multiplyExact(105L, ExactRoundingMode.HALF_UP))
+        assertEquals(52L, halfRate.multiplyExact(105L, ExactRoundingMode.HALF_EVEN))
+        assertEquals(54L, halfRate.multiplyExact(107L, ExactRoundingMode.HALF_EVEN))
+        assertEquals(52L, halfRate.multiplyExact(105L, ExactRoundingMode.DOWN))
+        assertEquals(-53L, halfRate.multiplyExact(-105L, ExactRoundingMode.HALF_UP))
+        assertEquals(-52L, halfRate.multiplyExact(-105L, ExactRoundingMode.DOWN))
+        assertFailsWith<ArithmeticException> {
+            halfRate.multiplyExact(105L, ExactRoundingMode.UNNECESSARY)
+        }
+
+        // High-precision 128-bit intermediate multiplication without overflow
+        val twelveScaleRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("1.234567890123")).value
+        assertEquals(1_234_567_890_123_000L, twelveScaleRate.multiplyExact(1_000_000_000_000_000L))
+
+        val doubleRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("2")).value
+        assertFailsWith<ArithmeticException> {
+            doubleRate.multiplyExact(Long.MAX_VALUE)
+        }
     }
 
     @Test
@@ -203,6 +297,8 @@ class FoundationTypesTest {
                 AppError.ReadOnlyViolation(),
                 AppError.StorageFailure("insert_entry", "SQLite write failed."),
                 AppError.SecurityFailure("keystore_locked", "Biometric unlock required."),
+                AppError.PlatformFailure("saf_picker", "Document provider unavailable."),
+                AppError.Unexpected("Unexpected invariant failure."),
             )
 
         assertEquals(
@@ -214,6 +310,8 @@ class FoundationTypesTest {
                 "read_only",
                 "storage:insert_entry",
                 "security:keystore_locked",
+                "platform:saf_picker",
+                "unexpected",
             ),
             allErrors.map(::classifyError),
         )
@@ -228,7 +326,32 @@ class FoundationTypesTest {
             is AppError.ReadOnlyViolation -> "read_only"
             is AppError.StorageFailure -> "storage:${error.operation}"
             is AppError.SecurityFailure -> "security:${error.reason}"
+            is AppError.PlatformFailure -> "platform:${error.capability}"
+            is AppError.Unexpected -> "unexpected"
         }
+
+    @JvmInline
+    private value class SampleEntityId(
+        override val value: String,
+    ) : HouseholdId {
+        companion object {
+            fun parse(raw: String): AppResult<SampleEntityId> =
+                parseHouseholdId(field = "sampleEntityId", raw = raw, wrap = ::SampleEntityId)
+
+            fun fromTrusted(value: String): SampleEntityId =
+                trustedHouseholdId(field = "sampleEntityId", value = value, wrap = ::SampleEntityId)
+        }
+    }
+
+    @JvmInline
+    private value class AlternateEntityId(
+        override val value: String,
+    ) : HouseholdId {
+        companion object {
+            fun fromTrusted(value: String): AlternateEntityId =
+                trustedHouseholdId(field = "alternateEntityId", value = value, wrap = ::AlternateEntityId)
+        }
+    }
 
     private class SequentialFakeIdGenerator : IdGenerator {
         private var counter: Int = 0

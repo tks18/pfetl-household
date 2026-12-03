@@ -92,4 +92,13 @@ sealed interface AppError {
         val reason: String,
         override val message: String,
     ) : AppError
+
+    data class PlatformFailure(
+        val capability: String,
+        override val message: String,
+    ) : AppError
+
+    data class Unexpected(
+        override val message: String,
+    ) : AppError
 }

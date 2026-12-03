@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.4](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.3...v0.1.0-dev.4) (2026-12-03)
+
+
+### Features 🔥
+
+* **foundation:** add CurrencyCode, MoneyAmount, and ExactRate contracts ([23dcf4c](https://github.com/tks18/pfetl-household/commit/23dcf4c4d7b847c828518f5627dde495218310dc))
+
+
+### Code Refactoring 🖌
+
+* **architecture:** enforce explicit DI and metadata seams ([6e1f014](https://github.com/tks18/pfetl-household/commit/6e1f014dc76639389a0730ad9814907bba252b74))
+* **foundation:** generalize ID, dispatcher, and error contracts ([7ecf384](https://github.com/tks18/pfetl-household/commit/7ecf38438eec811b686aeb14a5ba727662de9ef2))
+
+
+### Tests 🧪
+
+* **foundation:** cover money, rate, ID, and boundary guard fixtures ([92321b0](https://github.com/tks18/pfetl-household/commit/92321b06bfb740fe4d125192b20edd4f6ac72e1e))
+
+
+### Docs 📃
+
+* add batch 7 plan files ([d932765](https://github.com/tks18/pfetl-household/commit/d932765ec33a6b913c13c001c8893a546a74b447))
+* add proper plan now ([6392770](https://github.com/tks18/pfetl-household/commit/6392770be44bade165d5b6e0ca50f2233987dd7e))
+* add proper plan now ([767bc5a](https://github.com/tks18/pfetl-household/commit/767bc5a16b7b14426a949b854fdacc886cc11ae1))
+* **plan:** mark Phases 001 to 003 complete in roadmap tracker ([7f4cfdd](https://github.com/tks18/pfetl-household/commit/7f4cfdd6fda93980cec114ce9cc24cd80dd93c27))
+* remove stale plan ([5833c53](https://github.com/tks18/pfetl-household/commit/5833c53969fab0bab2cbeac9d8ef54ac73c54bb4))
+
 ## [0.1.0-dev.3](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.2...v0.1.0-dev.3) (2026-12-02)
 
 

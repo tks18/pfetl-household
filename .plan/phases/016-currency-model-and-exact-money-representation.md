@@ -1,265 +1,158 @@
-# Phase 016 — Currency Model and Exact Money Representation
+# Phase 016 - Currency Model and Exact Money Representation
 
-**Milestone:** M1 — Financial Foundations  
-**Target:** one complete 2–3 hour implementation/verification slice  
-**Authority:** `README.md` + this file + current repository state
+**Target release:** v0.2.0  
+**Expected effort:** 2-3 hours  
+**Previous:** Phase 015  
+**Next:** Phase 017 - Exact Exchange-Rate Facts  
+**Risk:** High  
+**Runtime behavior change:** Introduces canonical currency and money semantics; no user-facing finance workflow yet  
+**Schema/persistence change:** Yes - first real household.db domain table
 
----
+## 1. Outcome
 
-## 1. Why this phase exists
+Replace the platform-probe-only household database with the first real financial contract: canonical currencies and exact monetary values. At phase end, every future financial feature has one unambiguous answer to “what is an amount?” and “how many decimal places does this currency use?”.
 
-Implement canonical currency, exact minor-unit money and formatting contracts used by every financial feature.
+This phase owns **currency identity, decimal scale, exact minor-unit money and formatting semantics**. It does not own exchange rates, accounts, transactions or currency settings UI.
 
-This phase is intentionally bounded. It must finish with a buildable, tested, manually verified repository state. If current repository archaeology shows the work cannot reasonably fit the daily phase envelope without compromising correctness or UX, STOP and propose a split before broad coding.
+## 2. Why this follows Phase 015
 
----
+Phase 015 proved SQLDelight, migrations, Android read/write, JVM read-only and BLOB viability. Financial schema can now begin without betting the domain on an unproven persistence stack.
 
-## 2. Starting-state contract
+Money must precede accounts because every account is denominated in one currency. Exchange rates follow in Phase 017 because a rate is meaningless until both currencies and their scales are stable.
 
-Phase 015 is complete, its acceptance gate passed, and the current repository is the implementation truth. Earlier phase documents are not required.
+## 3. Inherited state
 
-Before editing, the agent must:
+Phase 015 guarantees two independent databases, migration verification, foreign-key enforcement, transactional rollback and working Android/JVM drivers. Probe tables may exist only as documented technology scaffolding.
 
-1. read the authoritative README completely;
-2. inspect Gradle modules, source sets, package tree, SQLDelight schemas/migrations and tests relevant to this phase;
-3. run `verifyFast` (or its Windows wrapper) and record the result;
-4. inspect `git status` and avoid overwriting unrelated local work;
-5. confirm that no already-implemented repository behavior contradicts the phase contract;
-6. identify the concrete existing classes/files to extend rather than creating a duplicate seam.
+The shared foundation already contains `CurrencyCode` and `MoneyAmount` from Phase 002. This phase is allowed to refine them if persistence reveals a real mismatch, but must not create a second money type.
 
-A mismatch is evidence to investigate, not permission to invent architecture.
+## 4. Forensic/source anchors
 
----
+The supplied Money Manager schema has a `CURRENCY` table with `uid`, `ISO`, `SYMBOL`, `DECIMAL_POINT`, `RATE`, `IS_MAIN_CURRENCY` and visibility/lifecycle metadata. The later backup contains two currencies and both use two decimal points.
 
-## 3. Objective
+Important: Money Manager stores `RATE` as SQLite `REAL`. PFETL Household must **not** copy binary floating-point rate storage. Source rate representation is migration provenance only.
 
-Implement canonical currency, exact minor-unit money and formatting contracts used by every financial feature.
+## 5. Target domain contract
 
-### Definition of the vertical slice
-
-The phase is complete only when the owned behavior is represented through the correct domain/application/data/presentation layers that it actually needs, has automated proof, and can be exercised through the intended platform surface when user-facing.
-
----
-
-## 4. Canonical file ownership
-
-The following are the canonical seams this phase creates or extends. If a file was already created by an earlier phase, extend it in place. Do not create a parallel `<Thing>Manager`, `<Thing>Service2`, second database adapter, duplicate screen, or alternate package simply because it is convenient.
-
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/currency/domain/Currency.kt
-- shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/money/MoneyAmount.kt
-- shared/src/commonMain/sqldelight/household/Currency.sq
-- shared/src/commonTest/kotlin/io/github/tks18/pfetl/household/foundation/money/MoneyAmountTest.kt
-
-Repository archaeology may reveal that a harmless filename was renamed by an approved earlier implementation. Follow the actual equivalent seam and record that mapping in the phase handoff. Package/layer ownership may not drift without the README amendment protocol.
-
----
-
-## 5. Required implementation
-
-- Create CurrencyCode/Currency with decimal scale/symbol placement metadata
-- create checked MoneyAmount arithmetic requiring same currency unless explicit conversion
-- persist currency table and seed/import-neutral creation path
-- add exact parse/format helpers at presentation boundary
-- support zero-decimal and 3-decimal currencies even though current MMBAK uses 2
-
-### Implementation discipline
-
-- keep domain policy pure when it can be pure;
-- expose persistence/platform capabilities through application-owned ports;
-- translate SQLDelight/platform records at data boundaries;
-- keep composables declarative and free from financial/storage logic;
-- use injected IDs, clock and dispatchers where nondeterminism exists;
-- prefer explicit code over reflection/generic frameworks;
-- never change an established financial invariant to simplify UI code.
-
----
-
-## 6. Financial/domain contract
-
-- Canonical money is Long minor units
-- never Double/Float
-
-Any displayed total must be traceable to a tested application/domain query or policy. UI code may format values but must not become an alternate accounting engine.
-
----
-
-## 7. Persistence and migration contract
-
-If this phase changes persisted shape:
-
-- update canonical `.sq` definitions and add the next monotonic `.sqm` migration;
-- preserve already-shipped rows without lossy defaults;
-- enable/reassert foreign keys;
-- update fresh-schema and previous-schema migration tests;
-- add indexes only for a demonstrated query path;
-- never use `Double` for canonical money/rates;
-- never hard-delete historical entities referenced by finance records.
-
-If no schema change is needed, do not create one merely to make the phase feel substantial.
-
----
-
-## 8. Android / product-experience contract
-
-- Currency formatting must be locale-aware but stable and scannable
-- no raw database REAL values enter UI
-
-Every new/changed Android surface must also satisfy the permanent experience gate:
-
-- Material 3 / PFETL design tokens, not ad-hoc colors/shapes/spacing;
-- correct light and dark appearance, plus dynamic color if enabled without corrupting finance semantic colors;
-- edge-to-edge/insets and predictive back behavior;
-- semantic standard vs expressive motion from `HouseholdMotionScheme`;
-- semantic haptics only when meaningful;
-- TalkBack semantics, 48dp targets, no color-only meaning and usable 200% font;
-- stable loading/empty/error/disabled states;
-- responsive behavior for compact and wider Android windows;
-- no main-thread database/file/hash/crypto work;
-- previews/screenshot tests for significant visual states.
-
-A screen that merely “works” but visibly violates the design system does not pass.
-
----
-
-## 9. Windows impact
-
-Until the Windows milestone, shared code must remain JVM-consumable and free of Android UI dependencies. After Windows composition exists, any shared read-model change must be checked against the read-only desktop consumer. Never add mutation dependencies to `desktopApp`.
-
----
-
-## 10. Security and privacy
-
-- do not log account names, private transaction text, evidence bytes, PINs, tokens or backup secrets by default;
-- keep temporary private files scoped and cleaned;
-- make validation errors actionable without dumping private payloads;
-- use platform-backed security adapters instead of home-grown crypto/security shortcuts;
-- test denial/cancellation paths for pickers/authentication where this phase touches them.
-
----
-
-## 11. Automated tests required
-
-- checked add/subtract
-- overflow fails
-- currency mismatch fails
-- minor-unit parse/format round trip
-- SQL CRUD/migration test
-
-Tests must assert business outcomes/invariants, not merely implementation calls. Use synthetic fixtures. Never copy private MMBAK values into fixtures.
-
-When UI changes are significant, add/update screenshot coverage deliberately and review the diff. When persistence changes, migration tests are mandatory in the same phase.
-
----
-
-## 12. Performance and responsiveness
-
-For this phase, inspect obvious performance risks: database query count, list key stability, allocation/recomposition, file streaming, dispatcher usage and repeated calculations. Do not prematurely optimize invisible paths, but do not knowingly introduce O(n²) behavior or main-thread I/O into daily-use surfaces.
-
-If the phase touches a critical journey already covered by Macrobenchmark, run the targeted benchmark or at minimum ensure the benchmark still compiles.
-
----
-
-## 13. Kotlin / platform concepts used
-
-- value objects
-- checked Long arithmetic
-- locale formatting boundary
-- SQLDelight adapters
-
-The handoff must explain any newly introduced concept in terms useful to a strong Python engineer learning Kotlin, using the actual code created in this phase rather than generic tutorial examples.
-
----
-
-## 14. Recommended implementation sequence
-
-1. Verify inherited gates and inspect the exact seams above.
-2. Write/adjust domain contract and tests first for correctness-sensitive behavior.
-3. Add/modify SQLDelight schema/query + migration tests if persistence changes.
-4. Implement application use case/service/port behavior.
-5. Implement data/platform adapters.
-6. Implement Android presentation and interaction states if user-facing.
-7. Add screenshot/accessibility checks for changed visual surfaces.
-8. Run targeted tests and fix failures.
-9. Run `verifyFast`.
-10. Run phase-relevant `verifyFull`, `verifyVisual` and/or `verifyPerformance` gates.
-11. Perform manual QA on emulator/device as specified below.
-12. Review diff for scope leakage, privacy and architecture drift.
-
----
-
-## 15. Manual QA
-
-For user-facing work, manually exercise the happy path plus one validation/error path on the current stable emulator or physical Android device. Check both light and dark theme unless the surface is platform-invisible. Verify back gesture, keyboard/IME, scrolling, focus and accessibility labels where applicable.
-
-For non-UI work, manually inspect the persisted/query/recovery result with synthetic data and prove the key invariant rather than relying only on test green lights.
-
----
-
-## 16. Explicit exclusions
-
-- Do not implement exchange conversion yet
-- do not assume every currency has 2 decimals
-
-Do not “helpfully” pull future phases forward unless the minimum compile seam is unavoidable. If such a seam is unavoidable, keep it inert and document it.
-
----
-
-## 17. STOP conditions
-
-STOP and report evidence before continuing if any of these occurs:
-
-- inherited tests are red before the phase and the failure is unrelated;
-- the canonical file/package ownership cannot be followed without architecture duplication;
-- required financial behavior is ambiguous or conflicts with the forensic authority;
-- a planned persisted change would lose existing information;
-- the only apparent solution needs unstable runtime dependencies or custom cryptography not authorized by README;
-- Android/Windows platform behavior cannot be verified in the available environment;
-- the phase expands materially beyond the 2–3 hour scope;
-- a UX shortcut would knowingly violate accessibility, motion, navigation or the design system.
-
----
-
-## 18. Acceptance gate
-
-Phase 016 passes only when all of the following are true:
-
-- the objective and every Required implementation bullet are complete;
-- the canonical architecture remains intact;
-- phase-specific tests pass;
-- `verifyFast` passes;
-- applicable migration/full/visual/performance gates pass;
-- manual QA is recorded;
-- no real private financial values entered fixtures/logs/docs;
-- no correctness TODO or disabled failing test remains;
-- the app/repository is buildable and commit-ready;
-- the next phase can start using only README + its phase file + repository.
-
----
-
-## 19. Required handoff
-
-Record concisely:
+Canonical concepts:
 
 ```text
-Phase: 016
-Status: PASS / BLOCKED
-Files created/changed:
-Schema/migrations changed:
-Key contracts implemented:
-Tests added/changed:
-Commands run + result:
-Manual QA performed:
-Visual/accessibility checks:
-Architecture deviations/amendments: none OR approved reference
-Known non-blocking limitations:
-Repository state for next phase:
-Kotlin/platform concepts explained:
+CurrencyCode      ISO-like uppercase code used by MoneyAmount
+CurrencyId        stable UUID identity of configured currency record
+Currency          id + code + display metadata + decimalScale + lifecycle
+MoneyAmount       minorUnits: Long + currency: CurrencyCode
 ```
 
-Do not claim PASS while any acceptance item is unverified.
+Rules:
+- `CurrencyCode` is normalized uppercase ASCII and non-blank;
+- decimal scale is explicit and constrained to a sane supported range, initially 0..6;
+- `MoneyAmount` never stores decimal text or floating point internally;
+- arithmetic requires equal currency unless an explicit exchange operation is invoked later;
+- addition/subtraction/negation use checked `Long` arithmetic and fail on overflow;
+- zero retains its currency;
+- formatting derives decimal placement from Currency, never from device locale guesses alone.
 
----
+## 6. Persistence design
 
-## 20. Suggested commit shape
+Create the real `currency` table in `household.db`:
 
-Prefer one or two semantic commits: one for the core/domain/persistence slice and one for substantial presentation/test polish when that separation makes review clearer. Keep conventional commit subjects concise. The phase number belongs in the body/notes if useful, not as a substitute for describing behavior.
+```text
+currency_id       TEXT PRIMARY KEY
+code              TEXT NOT NULL UNIQUE
+name              TEXT NOT NULL
+symbol            TEXT NULL
+decimal_scale     INTEGER NOT NULL
+symbol_position   TEXT NOT NULL
+is_active         INTEGER NOT NULL
+sort_order        INTEGER NOT NULL
+created_at        TEXT NOT NULL
+updated_at        TEXT NOT NULL
+```
+
+Use CHECK constraints for `decimal_scale`, boolean fields and symbol position. Do not add main/sub currency flags here; Phase 134 owns household currency preferences. Do not add exchange rate columns; Phase 017 owns rate facts.
+
+Retire the household platform probe only through a monotonic migration if it was placed in the production schema. Never rewrite Phase 015 migration history.
+
+## 7. Files and symbols in scope
+
+### Create
+- `shared/.../feature/currency/domain/Currency.kt`
+- `shared/.../feature/currency/application/port/CurrencyRepository.kt`
+- `shared/.../feature/currency/data/SqlDelightCurrencyRepository.kt`
+- `shared/src/commonMain/sqldelight/household/Currency.sq`
+- next monotonic household `.sqm` migration
+- focused currency/money tests
+
+### Modify
+- Phase-002 `CurrencyCode` / `MoneyAmount` only if required to enforce this contract;
+- `AndroidAppGraph` and `DesktopAppGraph` only enough to expose the currency read repository where needed for tests.
+
+### Do not modify
+- account schema;
+- transaction schema;
+- exchange-rate model;
+- settings/preferences;
+- Android navigation/screens;
+- evidence database.
+
+## 8. Repository API design
+
+Repository operations should remain small:
+
+```text
+get(CurrencyId)
+getByCode(CurrencyCode)
+listActive()
+insert(Currency)
+updateMetadata(...)
+```
+
+Do not add generic CRUD or `Map<String, Any?>`. The repository maps SQLDelight rows into domain `Currency` and never leaks generated row types.
+
+## 9. Implementation sequence
+
+1. Re-open Phase-002 money types and remove any ambiguity discovered by persistence.
+2. Add Currency domain object and validation tests first.
+3. Add `Currency.sq` with constraints and deterministic ordering query.
+4. Add monotonic migration from Phase 015 schema.
+5. Implement SQLDelight mapper/repository.
+6. Add exact arithmetic tests including overflow and currency mismatch.
+7. Add persistence round-trip and migration tests.
+8. Run `verifyFast` and migration verification.
+
+## 10. Tests
+
+Required cases:
+- `INR`/`USD`-style codes normalize and round-trip;
+- blank/invalid code rejected;
+- decimal scale outside supported range rejected;
+- duplicate code rejected by DB;
+- `MoneyAmount(12345, INR)` represents 123.45 when scale=2;
+- negative and zero amounts retain currency;
+- same-currency add/subtract exact;
+- cross-currency arithmetic rejected;
+- overflow raises explicit failure;
+- fresh latest schema equals migrated schema logically;
+- active currency ordering deterministic.
+
+## 11. Compatibility and migration posture
+
+No Money Manager data is imported in this phase. The schema is designed so Phase 175 can map source currency UID/code/scale while preserving source UID separately in migration provenance.
+
+## 12. Non-goals
+
+Do not implement exchange rates, main/sub currency selection, locale preference, account balances, transaction formatting UI, or Money Manager migration.
+
+## 13. Completion checklist
+
+- [ ] One canonical `MoneyAmount` representation exists and uses integer minor units.
+- [ ] Currency persistence is the first real `household.db` domain schema.
+- [ ] No `Double`/`Float` is used for canonical money.
+- [ ] DB constraints enforce code uniqueness and scale bounds.
+- [ ] Probe retirement, if needed, is migration-safe.
+- [ ] Focused domain/DB/migration tests pass.
+- [ ] `verifyFast` passes.
+
+## 14. Handoff to Phase 017
+
+Phase 017 may assume canonical currencies have stable IDs/codes/scales and exact `MoneyAmount` arithmetic exists. It must add explicit exchange-rate facts without changing currency identity or introducing floating-point money.
