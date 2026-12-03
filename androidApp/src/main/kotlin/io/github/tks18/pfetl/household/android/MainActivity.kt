@@ -10,6 +10,7 @@ import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
 
         val appGraph = (application as HouseholdApplication).appGraph
