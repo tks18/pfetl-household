@@ -1,12 +1,12 @@
 package io.github.tks18.pfetl.household.desktop.di
 
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
+import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.logging.AppLogger
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
-import io.github.tks18.pfetl.household.platform.contract.AppDispatchers
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import io.github.tks18.pfetl.household.platform.contract.currentPlatformInfo

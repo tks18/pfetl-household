@@ -1,7 +1,6 @@
 package io.github.tks18.pfetl.household.foundation
 
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
-import io.github.tks18.pfetl.household.platform.contract.currentPlatformInfo
 
 data class BootstrapMetadata(
     val productName: String,
@@ -18,7 +17,7 @@ data class BootstrapMetadata(
 
         fun create(
             versionName: String,
-            platform: PlatformInfo = currentPlatformInfo(),
+            platform: PlatformInfo,
         ): BootstrapMetadata =
             BootstrapMetadata(
                 productName = PRODUCT_NAME,
