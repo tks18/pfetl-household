@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -19,6 +20,9 @@ import androidx.compose.ui.platform.LocalContext
 fun interface ReducedMotionPolicy {
     fun isReducedMotionEnabled(): Boolean
 }
+
+internal val LocalHouseholdReducedMotionPolicy =
+    staticCompositionLocalOf<ReducedMotionPolicy?> { null }
 
 internal class AndroidSystemReducedMotionPolicy(
     private val context: Context,
@@ -38,6 +42,22 @@ internal fun readAnimatorDurationScale(context: Context): Float =
     } catch (_: SecurityException) {
         DEFAULT_ANIMATOR_DURATION_SCALE
     }
+
+@Composable
+internal fun rememberHouseholdReducedMotion(
+    context: Context = LocalContext.current,
+    policyOverride: ReducedMotionPolicy? = null,
+    reducedMotionOverride: Boolean? = null,
+): Boolean {
+    if (reducedMotionOverride != null) {
+        return reducedMotionOverride
+    }
+    val injectedPolicy = policyOverride ?: LocalHouseholdReducedMotionPolicy.current
+    if (injectedPolicy != null) {
+        return injectedPolicy.isReducedMotionEnabled()
+    }
+    return rememberSystemReducedMotion(context)
+}
 
 @Composable
 internal fun rememberSystemReducedMotion(context: Context = LocalContext.current): Boolean {

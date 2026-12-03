@@ -92,6 +92,33 @@ class HouseholdMotionSchemeTest {
     }
 
     @Test
+    fun householdThemeRespectsInjectedReducedMotionPolicyPrecedence() {
+        var policyEnabled by mutableStateOf(true)
+        var explicitOverride by mutableStateOf<Boolean?>(null)
+        var observedReduced = false
+
+        composeRule.setContent {
+            HouseholdTheme(
+                dynamicColor = false,
+                reducedMotion = explicitOverride,
+                reducedMotionPolicy = ReducedMotionPolicy { policyEnabled },
+            ) {
+                observedReduced = HouseholdTheme.motion.isReducedMotion
+            }
+        }
+
+        assertTrue(observedReduced)
+
+        policyEnabled = false
+        composeRule.waitForIdle()
+        assertFalse(observedReduced)
+
+        explicitOverride = true
+        composeRule.waitForIdle()
+        assertTrue(observedReduced)
+    }
+
+    @Test
     fun householdThemeProvidesMotionSchemeAndSpecimenPreservesStateInReducedMode() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var specimenState by mutableStateOf(MotionSpecimenState.IDLE)

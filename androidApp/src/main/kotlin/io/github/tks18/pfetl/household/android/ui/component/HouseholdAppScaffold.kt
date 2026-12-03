@@ -45,6 +45,7 @@ import io.github.tks18.pfetl.household.android.navigation.HouseholdNavDisplay
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavigationState
 import io.github.tks18.pfetl.household.android.navigation.TopLevelDestination
 import io.github.tks18.pfetl.household.android.navigation.rememberHouseholdNavigationState
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
@@ -112,7 +113,10 @@ internal fun HouseholdAppScaffold(
                                     style = typographyRoles.screenTitle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("shell_top_bar_title"),
+                                    modifier =
+                                        Modifier
+                                            .testTag("shell_top_bar_title")
+                                            .householdHeading(),
                                 )
                                 Text(
                                     text = metadata.productName,
@@ -201,8 +205,6 @@ private fun HouseholdNavigationBar(
                     Text(
                         text = label,
                         style = typographyRoles.caption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 alwaysShowLabel = true,
@@ -253,8 +255,6 @@ private fun HouseholdNavigationRail(
                         Text(
                             text = label,
                             style = typographyRoles.caption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     alwaysShowLabel = true,

@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.12](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.11...v0.1.0-dev.12) (2026-12-03)
+
+
+### Features 🔥
+
+* **android:** add accessibility helpers and reduced-motion contract ([30419a8](https://github.com/tks18/pfetl-household/commit/30419a86d0d4d0cc5c1e650c8a63112a0c3c0ab3))
+
+
+### Bug Fixes 🛠
+
+* **android:** audit shell, surfaces, and forms for accessibility ([68131b4](https://github.com/tks18/pfetl-household/commit/68131b432f7e9739b6bf09786b1780faccbb9628))
+
+
+### Tests 🧪
+
+* **android:** add accessibility, 48dp target, and 200% font tests ([a675c91](https://github.com/tks18/pfetl-household/commit/a675c917efdc4b41dd034f7aea736462a273ec80))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 011 complete in roadmap tracker ([f860e5c](https://github.com/tks18/pfetl-household/commit/f860e5c30170ac4c71ff2e761f4c7eb2c857c794))
+
 ## [0.1.0-dev.11](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.10...v0.1.0-dev.11) (2026-12-03)
 
 

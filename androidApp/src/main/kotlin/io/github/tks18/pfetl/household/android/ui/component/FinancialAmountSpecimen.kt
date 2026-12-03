@@ -32,11 +32,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.buildAccessibilitySummary
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.presentation.CurrencyDisplayStyle
 import io.github.tks18.pfetl.household.android.ui.presentation.CurrencyPresentationDescriptor
 import io.github.tks18.pfetl.household.android.ui.presentation.FormattedFinancialText
@@ -178,7 +178,7 @@ internal fun FinancialAmountSpecimenCard(
                         text = stringResource(R.string.specimen_card_title),
                         style = typographyRoles.screenTitle,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.semantics { heading() },
+                        modifier = Modifier.householdHeading(),
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
@@ -191,8 +191,6 @@ internal fun FinancialAmountSpecimenCard(
                             text = specimen.heroAmount.displayText,
                             style = typographyRoles.heroAmount,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                             modifier =
                                 Modifier
                                     .testTag("specimen_hero_amount")
@@ -227,6 +225,7 @@ internal fun FinancialAmountSpecimenCard(
                         text = stringResource(R.string.specimen_tabular_header),
                         style = typographyRoles.sectionHeading,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.householdHeading(),
                     )
 
                     SpecimenTabularRow(
@@ -290,7 +289,8 @@ private fun SemanticFinanceBadge(
         }
 
     val roleDescription = roleContentDescription(role)
-    val combinedDescription = "$label, $roleDescription, ${formattedText.accessibilityText}"
+    val combinedDescription =
+        buildAccessibilitySummary(label, roleDescription, formattedText.accessibilityText)
 
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -345,7 +345,8 @@ private fun SpecimenTabularRow(
             Modifier
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) {
-                    contentDescription = "$title, $roleDescription, ${formattedText.accessibilityText}"
+                    contentDescription =
+                        buildAccessibilitySummary(title, roleDescription, formattedText.accessibilityText)
                 },
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         verticalAlignment = Alignment.CenterVertically,

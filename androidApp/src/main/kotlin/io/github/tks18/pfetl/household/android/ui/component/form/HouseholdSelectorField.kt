@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -25,8 +24,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.buildAccessibilitySummary
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
 /**
@@ -93,17 +95,13 @@ internal fun HouseholdSelectorField(
         }
 
     val openHint = stringResource(R.string.form_cd_open_selector)
+    val readOnlyLabel = stringResource(R.string.form_cd_selector_read_only)
     val accessibilityDescription =
-        buildList {
-            add(label)
-            add(displayedValue)
-            if (isInteractive) {
-                add(openHint)
-            }
-            if (!supportingMessage.isNullOrBlank()) {
-                add(supportingMessage)
-            }
-        }.joinToString(separator = ", ")
+        buildAccessibilitySummary(
+            label,
+            displayedValue,
+            if (isInteractive) openHint else null,
+        )
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -163,7 +161,7 @@ internal fun HouseholdSelectorField(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = dimensions.minTouchTarget)
+                        .householdMinimumTouchTarget(dimensions.minTouchTarget)
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
                             contentDescription = accessibilityDescription
@@ -181,9 +179,12 @@ internal fun HouseholdSelectorField(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = dimensions.minTouchTarget)
+                        .householdMinimumTouchTarget(dimensions.minTouchTarget)
                         .semantics(mergeDescendants = true) {
                             contentDescription = accessibilityDescription
+                            if (readOnly) {
+                                stateDescription = readOnlyLabel
+                            }
                             if (effectiveIsError && effectiveErrorMessage != null) {
                                 error(effectiveErrorMessage)
                             }

@@ -77,7 +77,10 @@
     <string name="haptics_preview_status_threshold">Threshold action activated</string>
 
     <string name="form_cd_toggle_sign">Toggle positive or negative sign</string>
+    <string name="form_cd_sign_negative">Negative</string>
+    <string name="form_cd_sign_positive">Positive</string>
     <string name="form_cd_open_selector">Choose option</string>
+    <string name="form_cd_selector_read_only">Read-only</string>
     <string name="form_cd_close_sheet">Close selection sheet</string>
     <string name="form_harness_title">Form interaction harness</string>
     <string name="form_harness_subtitle">Synthetic playground for input focus, validation, signed amount entry, and modal selection.</string>

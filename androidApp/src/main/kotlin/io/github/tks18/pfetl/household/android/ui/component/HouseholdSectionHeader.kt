@@ -3,7 +3,6 @@ package io.github.tks18.pfetl.household.android.ui.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,8 +10,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
 /**
@@ -37,7 +36,7 @@ internal fun HouseholdSectionHeader(
                 .fillMaxWidth()
                 .then(
                     if (hasAction) {
-                        Modifier.defaultMinSize(minHeight = dimensions.minTouchTarget)
+                        Modifier.householdMinimumTouchTarget(dimensions.minTouchTarget)
                     } else {
                         Modifier
                     },
@@ -53,7 +52,7 @@ internal fun HouseholdSectionHeader(
                 text = title,
                 style = typographyRoles.sectionHeading,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.householdHeading(),
             )
             if (!supportingText.isNullOrBlank()) {
                 Text(
@@ -67,7 +66,7 @@ internal fun HouseholdSectionHeader(
         if (hasAction) {
             TextButton(
                 onClick = onActionClick,
-                modifier = Modifier.defaultMinSize(minHeight = dimensions.minTouchTarget),
+                modifier = Modifier.householdMinimumTouchTarget(dimensions.minTouchTarget),
             ) {
                 Text(
                     text = actionLabel,

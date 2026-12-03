@@ -1,6 +1,5 @@
 package io.github.tks18.pfetl.household.android.ui.component.form
 
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
@@ -17,10 +16,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -202,13 +204,20 @@ internal fun HouseholdMoneyField(
     val trailingToggle: (@Composable () -> Unit)? =
         if (showSignToggle && config.allowSign && enabled && !readOnly) {
             {
+                val signStateDescription =
+                    stringResource(
+                        if (state.text.startsWith("-")) {
+                            R.string.form_cd_sign_negative
+                        } else {
+                            R.string.form_cd_sign_positive
+                        },
+                    )
                 IconButton(
                     onClick = { toggleMoneySign(state) },
                     modifier =
-                        Modifier.sizeIn(
-                            minWidth = dimensions.minTouchTarget,
-                            minHeight = dimensions.minTouchTarget,
-                        ),
+                        Modifier
+                            .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                            .semantics { stateDescription = signStateDescription },
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Exposure,

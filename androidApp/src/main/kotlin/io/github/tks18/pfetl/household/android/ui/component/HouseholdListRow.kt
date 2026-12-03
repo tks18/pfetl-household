@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,9 +20,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import io.github.tks18.pfetl.household.android.ui.accessibility.buildAccessibilitySummary
+import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 
 /**
@@ -42,6 +44,7 @@ internal fun HouseholdListRow(
     trailingTone: HouseholdMetricTone = HouseholdMetricTone.NEUTRAL,
     showTrailingChevron: Boolean = false,
     enabled: Boolean = true,
+    onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val spacing = HouseholdTheme.spacing
@@ -67,21 +70,13 @@ internal fun HouseholdListRow(
         trailingPrimaryAccessibilityText != null || toneRoleDescription != null
     val mergedDescription =
         if (needsExplicitDescription) {
-            buildList {
-                add(headline)
-                if (!supportingText.isNullOrBlank()) {
-                    add(supportingText)
-                }
-                if (toneRoleDescription != null) {
-                    add(toneRoleDescription)
-                }
-                if (!spokenTrailingPrimary.isNullOrBlank()) {
-                    add(spokenTrailingPrimary)
-                }
-                if (!trailingSecondary.isNullOrBlank()) {
-                    add(trailingSecondary)
-                }
-            }.joinToString(separator = ", ")
+            buildAccessibilitySummary(
+                headline,
+                supportingText,
+                toneRoleDescription,
+                spokenTrailingPrimary,
+                trailingSecondary,
+            )
         } else {
             null
         }
@@ -111,9 +106,12 @@ internal fun HouseholdListRow(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = dimensions.minTouchTarget)
+                    .householdMinimumTouchTarget(dimensions.minTouchTarget)
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
+                        if (!onClickLabel.isNullOrBlank()) {
+                            onClick(label = onClickLabel, action = null)
+                        }
                         if (mergedDescription != null) {
                             contentDescription = mergedDescription
                         }

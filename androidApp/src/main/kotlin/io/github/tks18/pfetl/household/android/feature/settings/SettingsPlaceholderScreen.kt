@@ -89,10 +89,11 @@ internal fun SettingsPlaceholderScreen(
                         leadingContent = {
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = copyLabel,
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         },
+                        onClickLabel = copyLabel,
                         onClick = {
                             context
                                 .getSystemService(ClipboardManager::class.java)
