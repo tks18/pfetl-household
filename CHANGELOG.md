@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.11](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.10...v0.1.0-dev.11) (2026-12-03)
+
+
+### Features 🔥
+
+* **android:** add form validation, text, money, and selector fields ([1541804](https://github.com/tks18/pfetl-household/commit/154180410919ed217d38c43e10e6e051931a9ce0))
+* **android:** add HouseholdSelectionSheet modal bottom-sheet wrapper ([9600a7c](https://github.com/tks18/pfetl-household/commit/9600a7c1df2e6eb340f5cd27d659f5e97ec15c86))
+
+
+### Tests 🧪
+
+* **android:** add form harness, previews, and IME/validation tests ([9d3658b](https://github.com/tks18/pfetl-household/commit/9d3658b9ee08d73d63ddc8a821234b9bb96c0747))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 010 complete in roadmap tracker ([11c2988](https://github.com/tks18/pfetl-household/commit/11c298833ecd0ad9df2a0c15c5a8066052cc0de1))
+
 ## [0.1.0-dev.10](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.9...v0.1.0-dev.10) (2026-12-03)
 
 

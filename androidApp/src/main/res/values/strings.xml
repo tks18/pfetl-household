@@ -75,4 +75,31 @@
     <string name="haptics_preview_status_confirmed">Confirmed action</string>
     <string name="haptics_preview_status_rejected">Action rejected — check input</string>
     <string name="haptics_preview_status_threshold">Threshold action activated</string>
+
+    <string name="form_cd_toggle_sign">Toggle positive or negative sign</string>
+    <string name="form_cd_open_selector">Choose option</string>
+    <string name="form_cd_close_sheet">Close selection sheet</string>
+    <string name="form_harness_title">Form interaction harness</string>
+    <string name="form_harness_subtitle">Synthetic playground for input focus, validation, signed amount entry, and modal selection.</string>
+    <string name="form_harness_name_label">Label</string>
+    <string name="form_harness_name_placeholder">Enter item label</string>
+    <string name="form_harness_name_supporting">Required synthetic text field</string>
+    <string name="form_harness_name_error">Enter a label to continue.</string>
+    <string name="form_harness_amount_label">Signed decimal amount</string>
+    <string name="form_harness_amount_placeholder">0.00</string>
+    <string name="form_harness_amount_supporting">Supports optional negative sign and two decimal places</string>
+    <string name="form_harness_amount_error">Enter an amount value.</string>
+    <string name="form_harness_selector_label">Classification</string>
+    <string name="form_harness_selector_placeholder">Select an option</string>
+    <string name="form_harness_selector_supporting">Opens modal sheet without raising the keyboard</string>
+    <string name="form_harness_selector_error">Select an option from the sheet.</string>
+    <string name="form_harness_sheet_title">Choose classification</string>
+    <string name="form_harness_sheet_subtitle">Synthetic modal selection options</string>
+    <string name="form_harness_notes_label">Reference note</string>
+    <string name="form_harness_notes_placeholder">Optional short note</string>
+    <string name="form_harness_notes_supporting">Press Done to clear focus and hide the keyboard</string>
+    <string name="form_harness_primary_action">Validate form</string>
+    <string name="form_harness_status_valid">All fields passed synthetic validation.</string>
+    <string name="form_harness_status_invalid">Review the highlighted fields above.</string>
+    <string name="form_harness_option_selected">Currently selected</string>
 </resources>
