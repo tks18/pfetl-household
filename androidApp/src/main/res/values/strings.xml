@@ -31,4 +31,19 @@
     <string name="settings_placeholder_title">Settings and operations</string>
     <string name="settings_placeholder_body">Currency rules, periods, backup status, and device preferences will be organized here in upcoming milestones.</string>
     <string name="settings_runtime_summary">Version %1$s • %2$s</string>
+
+    <string name="specimen_card_title">Financial presentation hierarchy</string>
+    <string name="specimen_hero_label">Sample net balance</string>
+    <string name="specimen_standard_inflow_label">Sample inflow</string>
+    <string name="specimen_standard_outflow_label">Sample outflow</string>
+    <string name="specimen_tabular_header">Tabular rows and reference rate</string>
+    <string name="specimen_rate_label">Reference exchange rate</string>
+    <string name="specimen_variance_label">Sample variance</string>
+    <string name="specimen_warning_label">Sample threshold warning</string>
+    <string name="specimen_neutral_label">Sample neutral balance</string>
+
+    <string name="cd_finance_role_income">Income semantic indicator</string>
+    <string name="cd_finance_role_expense">Expense semantic indicator</string>
+    <string name="cd_finance_role_neutral">Neutral semantic indicator</string>
+    <string name="cd_finance_role_warning">Warning semantic indicator</string>
 </resources>

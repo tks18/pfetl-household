@@ -1,105 +1,285 @@
 # Phase 029 — Income Entry Experience
 
-**Target release:** development milestone release per `.plan/README.md`  
-**Expected effort:** 2–3 focused hours  
-**Previous:** Phase 028  
-**Next:** Phase 030  
-**Risk:** Low–Medium  
+**Target release:** `v0.3.0`  
+**Expected effort:** 4 focused hours  
+**Previous:** Phase 028 — Income Transaction Persistence  
+**Next:** Phase 030 — Expense Transaction Persistence  
+**Risk:** Medium — first production financial-entry UX  
+**Runtime behavior change:** Adds Android Add Income flow  
+**Schema/persistence change:** None
 
 ## 1. Outcome
 
-Build the first production-quality Android financial-entry screen for INCOME, using the M0 design/form/navigation system and the Phase-028 income use case. The goal is a fast daily workflow, not a demo form.
+Build the first production-quality Android transaction-entry experience around `CreateIncome`, proving the M0 design/form/navigation foundations under a real financial workflow.
 
-## 2. Why this phase follows Phase 028
+The goal is fast daily capture with clear validation and safe duplicate prevention, not a generic CRUD screen.
 
-Income persistence is proven. Category/account selectors exist as data contracts but the dedicated hierarchical picker phases 040/041 have not yet happened, so this phase may use bounded reusable selection sheets based on the Phase-010 selector contract without implementing the later richer picker features.
+## 2. Screenshot/workflow evidence
 
-The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
+The supplied live app corpus shows a compact transaction editor with:
 
-## 3. Evidence and current anchors
+- Income / Expense / Transfer mode;
+- amount as the visual priority;
+- category;
+- account;
+- date/time;
+- optional note/tag/description areas;
+- Save / Continue style action.
 
-The live Money Manager workflow demonstrates rapid amount/date/category/account entry and minimal ceremony. Household should preserve that speed while using Material 3 Expressive hierarchy, better state handling and accessibility.
+Household preserves the fast interaction shape while using the previously defined Material 3 Expressive system. Richer fields/pickers arrive in later dedicated phases and must not be prematurely recreated here.
 
-Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
+## 3. Route/state/action architecture
 
-## 4. Target state
+Create an Android feature slice, conceptually:
 
-CREATE:
-- `android/feature/transactions/income/IncomeEntryRoute.kt`
-- `IncomeEntryScreen.kt`
-- `IncomeEntryViewModel.kt`
-- `IncomeEntryUiState.kt`
-- `IncomeEntryAction.kt`
-- previews and focused UI tests/goldens
+```text
+IncomeEntryRoute
+IncomeEntryScreen
+IncomeEntryViewModel
+IncomeEntryUiState
+IncomeEntryAction
+IncomeEntryEffect (only if one-shot effects are required)
+```
 
-MODIFY:
-- navigation graph only to expose Add Income from the shell
-- AndroidAppGraph to inject use case/read dependencies
+Suggested state:
 
-DO NOT MODIFY:
-- expense UI
-- transfer editor
-- tag picker/chips (Phase 042)
-- evidence/repeat/installment controls
-- rich memo/payee autocomplete (043-044)
+```kotlin
+data class IncomeEntryUiState(
+    val amountText: String,
+    val selectedAccountId: AccountId?,
+    val selectedCategoryId: CategoryId?,
+    val financialDate: LocalDate,
+    val occurredTime: LocalTime?,
+    val isSaving: Boolean,
+    val validation: IncomeEntryValidation,
+)
+```
 
-## 5. Files and symbols in scope
+UI state stores stable IDs, not whole mutable Account/Category entities.
 
-UiState owns amount text + parsed validity, financial date, selected account summary, selected income category summary, optional minimal text field if already canonical, saving flag and validation errors. Actions are field changes, open account/category selector, select item, save, save-and-continue, dismiss error/back. One-shot effects handle navigation/snackbar only. Never pass SQLDelight rows to UI.
+## 4. Required fields in this phase
 
-Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
+```text
+Amount
+Income Category
+Destination Account
+Financial Date
+optional time if the shared date/time primitive already supports it
+Save
+Save & Continue / Continue if present in the approved M0 interaction contract
+```
 
-## 6. Detailed design and implementation contract
+Do not add the full later fields yet:
 
-Layout: clear Income semantic accent, large money field as primary focus, date, category and account selector rows, then optional minimal text. Use bottom sheets for current selectors. Keyboard should progress amount -> next meaningful field; Save unavailable while invalid; saving disables duplicate submission. `Save & continue` resets amount/category/text according to input preference while retaining date/account only if the phase explicitly chooses and tests that behavior. Back with unsaved edits asks for discard only when data would be lost.
+```text
+Tag picker
+rich memo/payee
+transaction templates
+repeat schedule
+attachments/evidence
+installments
+```
 
-Motion/haptics: quiet field interactions; confirmation haptic only after successful persistence; no haptic on each selector tap. Accessibility: amount has meaningful label/error, selected account/category announced, error focus/announcement, 200% font and IME do not obscure Save. Screenshots: empty/default, valid filled, validation error, saving, dark theme; compact at minimum.
+## 5. Selector behavior
 
-## 7. Implementation sequence
+Dedicated rich Category/Account picker phases are later. This phase may use the bounded selector/bottom-sheet primitives from Phase 010.
 
-1. Run the inherited fast verification gate and inspect the current schema/contracts.
-2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
-3. Implement the smallest domain/application change that makes the target contract explicit.
-4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
-5. Wire the existing composition root; do not introduce a new DI framework.
-6. Add Android presentation only when this phase explicitly owns UI.
-7. Run focused tests, then inherited verification gates.
-8. Perform the manual proof below and inspect persisted state when relevant.
-9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
+Income Category selector:
 
-## 8. Failure paths and edge cases
+```text
+CategoryKind.INCOME only
+ACTIVE only
+visibleInSelectors=true
+```
 
-The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
+Account selector:
 
-Phase-specific cases are included in the design and test contract above.
+```text
+ACTIVE
+visibleInSelectors=true
+```
 
-## 9. Tests and manual proof
+Rows use IDs internally and resolve current labels for display.
 
-Tests: ViewModel validation, no duplicate save on rapid taps, service failure retains entered state and surfaces actionable error, successful save emits navigation/reset effect, selector cancellation preserves state, back dirty/clean behavior. Manual proof on emulator/physical device: enter synthetic income entirely by touch and keyboard, verify DB/balance, repeat via Save & continue, verify predictive back and dark mode.
+## 6. Amount input
 
-All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
+The user enters a non-zero signed income amount in Account currency. Positive values are normal income; negative values are explicitly presented as an **Income correction / deduction** state while the persisted kind remains INCOME.
 
-## 10. Compatibility and non-goals
+Compose does not convert to signed ledger delta.
 
-- Preserve every invariant established through Phase 028.
-- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
-- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
-- Do not add speculative abstractions for hypothetical users/platforms.
+Flow:
 
-## 11. Completion checklist
+```text
+text input
+-> exact Money parser
+-> CreateIncomeCommand
+-> application service
+-> TransactionPolicy
+```
 
-- [ ] The target state in Section 4 exists in the real repository.
-- [ ] Every phase-specific invariant/test described above passes.
-- [ ] No out-of-scope subsystem was modified.
-- [ ] `verifyFast` is green and any owned migration/visual gate is green.
-- [ ] Manual proof was performed with synthetic data.
-- [ ] Repository is buildable, reviewable and commit-ready.
-- [ ] No private Money Manager data leaked into source/tests/artifacts.
+No Double/Float parsing.
 
-## 12. Commit
+Invalid/overflow input must remain a validation state, never silently clamp.
 
-Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
+## 7. Save behavior and duplicate protection
 
-## 13. Handoff to Phase 030
+On Save:
 
-Phase 030 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.
+1. synchronously reject obvious incomplete UI state;
+2. set `isSaving=true`;
+3. disable primary save action against rapid double tap;
+4. invoke CreateIncome once;
+5. success haptic only after commit result;
+6. navigate/clear according to action;
+7. failure keeps the draft intact and re-enables Save.
+
+A recomposition may never re-fire the save call.
+
+## 8. Save vs Save & Continue
+
+Both actions call the same financial application service.
+
+Only post-success behavior differs.
+
+In this phase, keep carry-forward conservative:
+
+```text
+amount -> clear
+category -> may clear unless M0 form contract already specifies otherwise
+account -> may retain only if explicitly chosen in the approved interaction design
+date -> current selected date retained
+```
+
+Phase 049 later owns the complete continuous-entry policy. Do not preempt it with hidden preferences.
+
+## 9. Back/navigation safety
+
+At minimum:
+
+```text
+empty/clean draft -> back exits
+changed draft -> confirm discard or continue editing
+saving -> back does not cause duplicate/half-state
+```
+
+Predictive back must use the same decision path as toolbar back.
+
+Phase 051 later deepens draft preservation/process recreation.
+
+## 10. Accessibility and IME
+
+Required:
+
+- amount field meaningful TalkBack label;
+- validation error announced;
+- selectors expose role/state;
+- Save has clear enabled/disabled semantics;
+- 200% font does not hide primary action;
+- IME action/order follows visual flow;
+- no color-only validation;
+- touch targets meet M0 baseline.
+
+## 11. Files in scope
+
+### Create
+
+```text
+androidApp/.../transactions/income/IncomeEntryRoute.kt
+IncomeEntryScreen.kt
+IncomeEntryViewModel.kt
+IncomeEntryUiState.kt
+IncomeEntryAction.kt
+previews
+UI/state tests
+screenshot/golden cases
+```
+
+### Modify
+
+- navigation graph/destination registration;
+- Android composition root;
+- Add transaction launcher only enough to expose Income.
+
+### Do not modify
+
+- expense editor;
+- transfer editor;
+- canonical transaction policy;
+- SQLDelight transaction schema;
+- rich picker infrastructure reserved for 040/041;
+- tags/notes/templates/repeat.
+
+## 12. Required UI/state tests
+
+```text
+amount_required
+account_required
+income_category_required
+negative_income_enters_correction_state
+save_disabled_while_saving
+double_tap_invokes_use_case_once
+application_validation_error_preserves_draft
+success_clears_or_navigates_exactly_once
+back_on_dirty_draft_prompts
+back_on_clean_draft_exits
+income_selector_never_shows_expense_category
+hidden_archived_account_not_selectable
+```
+
+## 13. Screenshot/golden matrix
+
+At minimum:
+
+```text
+empty
+partially filled
+valid
+validation errors
+saving
+application failure
+light
+dark
+200% font
+long account/category labels
+keyboard visible
+```
+
+Dynamic color may be included if already part of the M0 test harness.
+
+## 14. Physical-device acceptance
+
+1. open Add Income from the intended launcher;
+2. enter amount;
+3. choose income category;
+4. choose account;
+5. change date;
+6. save;
+7. verify balance change through a debug/read surface or integration hook;
+8. repeat with invalid amount and confirm no transaction is created;
+9. rapidly tap Save and prove one row only;
+10. test predictive back with dirty draft.
+
+## 15. Non-goals
+
+- unified transaction editor;
+- category/account management from inside picker;
+- autocomplete;
+- tag chips;
+- evidence;
+- recurrence;
+- analytics.
+
+## 16. Completion checklist
+
+- [ ] Income flow is production-shaped, not a demo form.
+- [ ] ViewModel delegates financial creation to CreateIncome only.
+- [ ] No UI delta arithmetic exists.
+- [ ] Selector eligibility matches application rules.
+- [ ] Duplicate save is structurally prevented.
+- [ ] Failure preserves user input.
+- [ ] Accessibility/golden matrix passes.
+- [ ] Physical-device happy/error/back paths pass.
+
+## 17. Handoff to Phase 030
+
+Phase 030 extends the same canonical persistence architecture with EXPENSE. It must not fork a second transaction repository or copy income orchestration wholesale when a shared seam is genuinely identical.

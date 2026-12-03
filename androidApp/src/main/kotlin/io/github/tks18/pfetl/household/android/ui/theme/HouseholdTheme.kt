@@ -12,11 +12,25 @@ object HouseholdTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalHouseholdFinanceColors.current
+
+    val spacing: HouseholdSpacing
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalHouseholdSpacing.current
+
+    val dimensions: HouseholdDimensions
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalHouseholdDimensions.current
+
+    val typographyRoles: HouseholdTypographyRoles
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalHouseholdTypographyRoles.current
 }
 
 /**
  * Single normal styling entry point for PFETL Household on Android.
- * Typography scale and spacing tokens are layered on top in Phase 005.
  */
 @Composable
 fun HouseholdTheme(
@@ -40,9 +54,13 @@ fun HouseholdTheme(
 
     CompositionLocalProvider(
         LocalHouseholdFinanceColors provides financeColors,
+        LocalHouseholdSpacing provides HouseholdDefaultSpacing,
+        LocalHouseholdDimensions provides HouseholdDefaultDimensions,
+        LocalHouseholdTypographyRoles provides HouseholdDefaultTypographyRoles,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = HouseholdTypography,
             shapes = HouseholdShapes,
             content = content,
         )

@@ -1,91 +1,274 @@
 # Phase 019 - Account Domain and Persistence
 
-**Target release:** v0.2.0  
-**Expected effort:** 2-3 hours  
-**Previous:** Phase 018  
+**Target release:** `v0.2.0`  
+**Expected effort:** 4-5 focused hours  
+**Previous:** Phase 018 - Account Group Domain and Persistence  
 **Next:** Phase 020 - Asset/Liability Classification and Account Behavior  
 **Risk:** High  
-**Runtime behavior change:** Adds canonical accounts and active account reads; no balances yet  
-**Schema/persistence change:** Yes - account table
+**Runtime behavior change:** Adds stable Accounts and denomination/group relationships; no financial classification or balance yet  
+**Schema/persistence change:** Yes - adds base `account`
 
 ## 1. Outcome
 
-Introduce the base Account aggregate as stable financial identity: name, group, currency and lifecycle, without repeating Money Manager's kitchen-sink `ASSETS` table.
+Introduce Account as stable financial identity without copying Money Manager's kitchen-sink `ASSETS` row.
 
-## 2. Forensic anchor
-
-Source `ASSETS` combines generic account identity with card closing/payment days, transfer-as-expense, auto-pay, SMS fields, linked card/bank asset and group/currency IDs. Household deliberately separates those concerns: base Account now; behavior/classification in Phase 020; visibility/totals/lifecycle policy in Phase 021; credit/debit profiles much later.
-
-## 3. Target contract
+This phase owns:
 
 ```text
-Account
-  accountId
-  name
-  groupId
-  currencyId
-  lifecycle
-  sortOrder
-  createdAt / updatedAt
+AccountId
+name
+group relationship
+currency relationship
+sort order
+audit timestamps
 ```
 
-No balance column. Balance is derived from ledger activity in Phase 023.
+It deliberately does **not** yet own classification, card/debit behavior, visibility/totals policy, opening balance or derived balance.
 
-No opening-balance column. Opening balance is a first-class ledger record in Phase 022.
+## 2. Evidence anchor and decomposition decision
 
-No credit-card/debit-card columns. Specialized profiles arrive later.
+Money Manager `ASSETS` combines generic identity with fields including:
 
-## 4. Persistence
+```text
+NIC_NAME
+currencyUid
+groupUid
+CARD_DAY_FIN
+CARD_DAY_PAY
+IS_TRANS_EXPENSE
+IS_CARD_AUTO_PAY
+cardAssetUid
+SMS/app-recognition fields
+```
 
-Create `account` with FKs to `account_group` and `currency`, stable UUID PK, lifecycle and ordering. Use `ON DELETE RESTRICT`; groups/currencies referenced by accounts cannot be destructively deleted.
+PFETL Household splits those concerns:
 
-Queries: get by ID, active ordered list, list by group, insert, rename/reorder/archive primitives needed by later application services.
+```text
+Phase 019  base Account identity
+Phase 020  classification + bounded behavior
+Phase 021  selector/totals/lifecycle policy
+Phase 053+ credit-card profile
+Phase 062+ debit-card profile
+```
 
-## 5. Application boundary
+Do not copy unused source columns “for future compatibility”.
 
-Create explicit account repository/application service sufficient for create/rename/archive validation. Do not build generic CRUD framework.
+## 3. Canonical contract
 
-Creation validates referenced active group and currency through application-level orchestration; DB FKs remain final integrity defense.
+```kotlin
+@JvmInline
+value class AccountId(val value: String)
 
-## 6. Files in scope
+data class Account(
+    val id: AccountId,
+    val name: String,
+    val groupId: AccountGroupId,
+    val currencyId: CurrencyId,
+    val sortOrder: Int,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+```
 
-Create Account domain/repository/data files and `Account.sq`; migration; tests. Modify composition roots to wire repository. Do not add Android Accounts screen yet, balances, opening balances, account type behavior, card profiles or settings.
+At this phase all Accounts are implicitly active/selectable/included because Phase 021 has not added those policies yet.
 
-## 7. Implementation sequence
+Do not add nullable placeholders for future card/profile fields.
 
-1. Define Account immutable domain object.
-2. Add SQL table with FKs/restrict behavior.
-3. Implement repository mapping and deterministic active listing.
-4. Add `CreateAccount` application service with group/currency existence validation.
-5. Add rename/archive operations without physical deletion.
-6. Test FK/lifecycle behavior and migration.
+## 4. Identity rules
 
-## 8. Tests
+- `AccountId` is UUID-backed/string persisted stable identity;
+- rename preserves ID;
+- moving group preserves ID;
+- reordering preserves ID;
+- changing currency after persistence is **not** supported by ordinary update because historical transactions will later rely on denomination stability;
+- before any transaction exists, a dedicated future migration/correction operation could theoretically change currency, but B1 should keep currency immutable after account creation.
 
-- create with valid active group/currency succeeds;
-- unknown group/currency rejected;
-- DB FK rejects invalid IDs even if service bypassed in test;
-- rename preserves AccountId;
-- archive preserves row and relationships;
-- active list excludes archived;
-- archived account remains fetchable;
-- no balance/opening-balance/card fields exist;
-- deterministic ordering;
-- migration/fresh schema parity.
+Name uniqueness policy should be explicit. Prefer allowing duplicate display names across groups if IDs disambiguate; selectors can show group/currency context later. Do not force business identity through name uniqueness.
 
-## 9. Non-goals
+## 5. Persistence schema
 
-No UI, balance engine, classification, include-in-total flag, hidden flag, card/debit profiles, transfers or migration.
+```sql
+CREATE TABLE account (
+    account_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    account_group_id TEXT NOT NULL REFERENCES account_group(account_group_id) ON DELETE RESTRICT,
+    currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL
+);
+```
 
-## 10. Completion checklist
+Phase 020/021 will add columns through monotonic migrations. Do not rewrite this migration later.
 
-- [ ] Account identity is stable and minimal.
-- [ ] Account references Group and Currency by FK.
-- [ ] No mutable balance column exists.
-- [ ] No specialized card fields contaminate base Account.
-- [ ] Lifecycle is non-destructive.
-- [ ] Tests + `verifyFast` pass.
+Indexes:
 
-## 11. Handoff to Phase 020
+```text
+(account_group_id, sort_order, normalized_name, account_id)
+(currency_id)
+```
 
-Phase 020 may assume minimal Accounts exist. It must add canonical asset/liability classification and behavior profile semantics without changing Account identity or introducing balances.
+Only add indexes justified by planned queries.
+
+## 6. FK policy
+
+- deleting referenced Currency is restricted;
+- deleting referenced AccountGroup is restricted;
+- Account hard delete is not implemented because historical references will arrive in Phase 022+;
+- archive behavior comes in Phase 021.
+
+The DB is allowed to be strict before UI is built.
+
+## 7. Repository/query contract
+
+```text
+selectAccountById(id)
+selectAccountsByGroup(groupId)
+selectAllAccountsOrdered()
+insertAccount(...)
+renameAccount(...)
+moveAccountToGroup(...)
+reorderAccount(...)
+```
+
+No generic `updateAccount(allFields)` that could accidentally mutate currency.
+
+Ordering:
+
+```text
+sort_order ASC, normalized_name ASC, account_id ASC
+```
+
+## 8. Application use cases
+
+Create explicit use cases/services consistent with project conventions:
+
+```text
+CreateAccount
+RenameAccount
+MoveAccountToGroup
+ReorderAccounts
+```
+
+`CreateAccount` validates:
+
+- group exists and is active;
+- currency exists and is active;
+- name valid;
+- supplied ID generated by injected `IdGenerator`;
+- timestamps from injected Clock.
+
+Do not call `UUID.randomUUID()` or system clock inside domain/data code.
+
+## 9. Currency immutability
+
+B1 decision:
+
+> **Account denomination currency is immutable after Account creation.**
+
+Reason: all later `MoneyAmount` and `account_delta_minor` rows are interpreted in Account currency. A casual currency update would reinterpret history.
+
+If migration later needs to correct a wrongly mapped account currency, that is a migration/correction operation with explicit proof, not routine Account edit.
+
+## 10. Group semantics
+
+Group changes are organizational only.
+
+Moving Account from “Cards” to “Daily” or any custom group:
+
+```text
+must not change classification
+must not change behavior
+must not change balance
+must not change currency
+```
+
+Classification/behavior do not exist yet and will be added in Phase 020 independently.
+
+## 11. Files and symbols in scope
+
+### Create
+
+- Account domain/ID;
+- AccountRepository port;
+- SQLDelight adapter;
+- `Account.sq`;
+- monotonic migration;
+- explicit create/rename/move/reorder use cases;
+- domain/application/data tests.
+
+### Modify
+
+- composition roots;
+- AccountGroup repository only if an existence/lifecycle query is required;
+- Currency repository only if active existence lookup is required.
+
+### Explicitly do not modify
+
+- classification/behavior fields;
+- lifecycle/visibility/totals fields;
+- transaction table;
+- opening balance;
+- card/debit profiles;
+- Android account-management UI.
+
+## 12. Implementation sequence
+
+1. Define AccountId + Account immutable contract.
+2. Freeze name normalization and denomination immutability tests.
+3. Add SQL table/FKs/indexes and migration.
+4. Add repository mapping and deterministic reads.
+5. Add CreateAccount with active group/currency validation.
+6. Add rename/move/reorder explicit updates.
+7. Add FK and “no currency update API” architecture tests.
+8. Verify migrated/fresh schema parity.
+
+## 13. Required tests
+
+```text
+create_account_with_active_group_currency_succeeds
+create_account_unknown_group_rejected
+create_account_archived_group_rejected
+create_account_unknown_currency_rejected
+create_account_archived_currency_rejected
+rename_preserves_account_id
+move_group_preserves_currency_and_id
+reorder_preserves_financial_identity
+duplicate_display_names_can_be_disambiguated_by_id
+currency_has_no_routine_update_path
+currency_fk_delete_restricted
+group_fk_delete_restricted
+fresh_schema_equals_migrated_schema
+```
+
+## 14. Manual proof
+
+Create synthetic Cash, Bank and Card-named Accounts in different groups/currencies. Rename and move them. Inspect DB and prove only intended columns changed. Attempt Currency/Group deletion and prove FK restriction.
+
+Do not infer card behavior from account/group names during proof.
+
+## 15. Non-goals
+
+No classification, behavior, archive/visibility/totals, opening balances, balance queries, account UI, transfer-as-expense or card settings.
+
+## 16. Completion checklist
+
+- [ ] Account identity is stable and UUID-backed.
+- [ ] Account contains only base identity/organization/denomination fields.
+- [ ] Currency is immutable after account creation through normal APIs.
+- [ ] Group movement is organization-only.
+- [ ] FKs enforce Currency/Group existence.
+- [ ] No card/source-specific fields leak into Account.
+- [ ] Application uses injected ID/Clock.
+- [ ] Repository/migration tests are green.
+
+## 17. Commit boundary
+
+```text
+feat(accounts): add canonical account identity and persistence
+```
+
+## 18. Handoff to Phase 020
+
+Phase 020 may add explicit `AccountClassification` and bounded `AccountBehavior` to Account. It must not infer either from AccountGroup or display name, and it must freeze the signed ledger-coordinate convention used by every later transaction.

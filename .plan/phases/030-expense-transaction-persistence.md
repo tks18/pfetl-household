@@ -1,86 +1,224 @@
 # Phase 030 — Expense Transaction Persistence
 
-**Target release:** development milestone release per `.plan/README.md`  
-**Expected effort:** 2–3 focused hours  
-**Previous:** Phase 029  
-**Next:** Phase 031  
-**Risk:** Medium  
+**Target release:** `v0.3.0`  
+**Expected effort:** 3–4 focused hours  
+**Previous:** Phase 029 — Income Entry Experience  
+**Next:** Phase 031 — Expense Rebate and Correction Semantics  
+**Risk:** High — second financial write path and liability compatibility  
+**Runtime behavior change:** Enables ordinary POSTED EXPENSE persistence  
+**Schema/persistence change:** No parallel schema; extends canonical transaction application/query path
 
 ## 1. Outcome
 
-Add canonical ordinary expense persistence using the same transaction table/repository and Phase-027 sign policy. This phase must extend, not fork, the income persistence architecture.
+Add ordinary positive EXPENSE creation through the same TransactionRecord/Repository/Policy architecture proven by INCOME.
 
-## 2. Why this phase follows Phase 029
+A normal expense must reduce the raw ledger balance by its entered amount regardless of whether the Account is an asset or a liability.
 
-Income persistence and entry exist. TransactionRecord supports EXPENSE with positive entered amount -> negative account delta. Negative expense is still deferred to Phase 031.
+This phase exposes only positive expense creation. Phase 031 deliberately enables negative entered amounts as rebates/corrections.
 
-The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
+## 2. Financial invariant
 
-## 3. Evidence and current anchors
+For ordinary expense:
 
-Money Manager observed DO_TYPE 1 corresponds to expense classification. Household uses canonical EXPENSE and explicit category-kind validation.
+```text
+enteredAmountMinor > 0
+accountDeltaMinor = checkedNegate(enteredAmountMinor)
+```
 
-Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
+Examples:
 
-## 4. Target state
+```text
+Cash asset:
+  entered +1000 -> delta -1000 -> cash decreases
 
-MODIFY existing transaction application/repository/SQL seams to support EXPENSE. Prefer a shared create-posted-transaction orchestration with kind-specific commands/policies only where it reduces duplication without erasing semantics. Do not create `ExpenseTransactionRepository` parallel to `TransactionRepository`.
+Credit liability later:
+  entered +1000 -> delta -1000
+  raw liability balance becomes more negative
+  outstanding becomes more positive
+```
 
-## 5. Files and symbols in scope
+There is no `if liability then flip sign` branch.
 
-Application validation: active account, matching currency, active/selectable EXPENSE category, entered amount > 0 in this phase. Derived delta must be `-enteredAmountMinor` with checked arithmetic. Persist atomically and immediately affect Phase-023 balance.
+## 3. Command contract
 
-Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
+```kotlin
+data class CreateExpenseCommand(
+    val accountId: AccountId,
+    val categoryId: CategoryId,
+    val amount: MoneyAmount,
+    val financialDate: LocalDate,
+    val occurredAt: LocalDateTime?,
+)
+```
 
-## 6. Detailed design and implementation contract
+In Phase 030:
 
+```text
+amount.minorUnits > 0
+```
 
+Negative values are rejected by the use case until Phase 031 changes the allowed input domain.
 
-## 7. Implementation sequence
+## 4. Application orchestration
 
-1. Run the inherited fast verification gate and inspect the current schema/contracts.
-2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
-3. Implement the smallest domain/application change that makes the target contract explicit.
-4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
-5. Wire the existing composition root; do not introduce a new DI framework.
-6. Add Android presentation only when this phase explicitly owns UI.
-7. Run focused tests, then inherited verification gates.
-8. Perform the manual proof below and inspect persisted state when relevant.
-9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
+CreateExpense owns the same resolution sequence as CreateIncome:
 
-## 8. Failure paths and edge cases
+1. Account exists;
+2. Account is eligible for new entry;
+3. amount currency equals Account currency;
+4. Category exists;
+5. Category is ACTIVE/selectable;
+6. CategoryKind.EXPENSE;
+7. TransactionPolicy derives delta;
+8. injected ID/clock produce identity/audit time;
+9. one POSTED TransactionRecord persists atomically.
 
-The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
+Factor common helpers only when they preserve readable kind-specific intent.
 
-Phase-specific cases are included in the design and test contract above.
+Do not build `GenericCreateTransactionCommand<*>` or a map of string fields merely to remove a few lines.
 
-## 9. Tests and manual proof
+## 5. Account eligibility
 
-Tests: +100 expense stores entered +100/delta -100; balance decreases exactly; income category rejected; zero/negative rejected in this phase; duplicate ID/failure rollback; income path regression remains green; income and expense list filters return correct kinds; migration equivalence. Manual DB proof with one income then one expense and exact balance arithmetic.
+Do not make EXPENSE asset-only.
 
-All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
+Phase 020 already permits future:
 
-## 10. Compatibility and non-goals
+```text
+ASSET + STANDARD
+ASSET + DEBIT_CARD
+LIABILITY + STANDARD
+LIABILITY + CREDIT_CARD
+```
 
-- Preserve every invariant established through Phase 029.
-- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
-- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
-- Do not add speculative abstractions for hypothetical users/platforms.
+Card profile-specific eligibility arrives later, but the canonical expense service must not encode an assumption that every expense account is an asset.
 
-## 11. Completion checklist
+New-entry lifecycle/visibility rules still apply.
 
-- [ ] The target state in Section 4 exists in the real repository.
-- [ ] Every phase-specific invariant/test described above passes.
-- [ ] No out-of-scope subsystem was modified.
-- [ ] `verifyFast` is green and any owned migration/visual gate is green.
-- [ ] Manual proof was performed with synthetic data.
-- [ ] Repository is buildable, reviewable and commit-ready.
-- [ ] No private Money Manager data leaked into source/tests/artifacts.
+## 6. Repository and SQL
 
-## 12. Commit
+Use the same `TransactionRepository.insert()` and same table.
 
-Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
+No:
 
-## 13. Handoff to Phase 031
+```text
+expense_transaction
+ExpenseRepository
+ExpenseBalanceUpdater
+```
 
-Phase 031 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.
+The existing balance query sees the committed POSTED delta.
+
+## 7. Files in scope
+
+### Create
+
+```text
+CreateExpenseCommand
+CreateExpense use case/service
+focused application tests
+```
+
+### Modify
+
+- shared transaction application helper only if justified;
+- composition root;
+- test fixture builders.
+
+### Do not modify
+
+- SQL table shape unless a defect is discovered;
+- Android expense editor (Phase 032);
+- rebate allowance (Phase 031);
+- income rules;
+- transfer model;
+- card profile.
+
+## 8. Failure and atomicity
+
+Same guarantees as income:
+
+```text
+validation failure -> no row
+persistence failure -> no row
+successful return -> row committed
+balance changes only after commit
+```
+
+Do not swallow storage errors and report a successful expense.
+
+## 9. Implementation sequence
+
+1. Add positive-expense application tests.
+2. Implement CreateExpense using canonical TransactionPolicy.
+3. Share only proven common resolution code with income.
+4. Add real DB integration tests.
+5. Prove asset and liability fixtures receive the same negative delta rule.
+6. Wire composition root.
+7. Run balance/income regression tests.
+
+## 10. Required tests
+
+```text
+create_expense_persists_one_posted_row
+positive_expense_derives_negative_delta
+expense_reduces_asset_raw_balance
+expense_makes_liability_raw_balance_more_negative
+expense_increases_liability_outstanding_projection
+income_category_rejected
+archived_expense_category_rejected
+hidden_expense_category_rejected
+inactive_or_hidden_account_rejected
+include_in_totals_false_does_not_block_entry
+currency_mismatch_rejected
+negative_expense_rejected_in_phase_030_use_case
+zero_expense_rejected
+persistence_failure_leaves_balance_unchanged
+```
+
+## 11. Manual proof
+
+Synthetic asset Account starting +5000:
+
+```text
+expense +1200
+-> delta -1200
+-> raw balance +3800
+```
+
+Synthetic liability Account starting 0:
+
+```text
+expense +1200
+-> delta -1200
+-> raw balance -1200
+-> outstanding +1200
+```
+
+Verify one row in each case and no classification-specific delta logic.
+
+## 12. Compatibility
+
+This phase must leave the Phase-031 semantic extension possible without schema churn. `enteredAmountMinor` is already signed-capable `Long`; only application validation presently restricts it positive for CreateExpense.
+
+## 13. Non-goals
+
+- rebates;
+- expense UI;
+- transfer fee linking;
+- card statement assignment;
+- budget consumption;
+- analytics.
+
+## 14. Completion checklist
+
+- [ ] Expense uses canonical table/repository.
+- [ ] Positive entered amount derives negative delta.
+- [ ] Asset and liability use identical delta rule.
+- [ ] CategoryKind.EXPENSE is enforced.
+- [ ] Negative input remains intentionally disabled until Phase 031.
+- [ ] Balance integration tests pass.
+- [ ] Income behavior is unchanged.
+
+## 15. Handoff to Phase 031
+
+Phase 031 may widen the CreateExpense input domain to signed non-zero amounts and define the exact meaning of negative EXPENSE. It must not introduce a new Refund/Rebate transaction kind.

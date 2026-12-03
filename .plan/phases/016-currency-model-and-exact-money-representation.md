@@ -1,158 +1,358 @@
 # Phase 016 - Currency Model and Exact Money Representation
 
-**Target release:** v0.2.0  
-**Expected effort:** 2-3 hours  
-**Previous:** Phase 015  
+**Target release:** `v0.2.0`  
+**Expected effort:** 4-5 focused hours  
+**Previous:** Phase 015 - SQLDelight Two-Database Platform Gate  
 **Next:** Phase 017 - Exact Exchange-Rate Facts  
 **Risk:** High  
-**Runtime behavior change:** Introduces canonical currency and money semantics; no user-facing finance workflow yet  
-**Schema/persistence change:** Yes - first real household.db domain table
+**Runtime behavior change:** Introduces the canonical representation of currencies and money; no transaction workflow yet  
+**Schema/persistence change:** Yes - first production financial table in `household.db`
 
 ## 1. Outcome
 
-Replace the platform-probe-only household database with the first real financial contract: canonical currencies and exact monetary values. At phase end, every future financial feature has one unambiguous answer to “what is an amount?” and “how many decimal places does this currency use?”.
+Replace the technology-probe-only household schema with the first real financial contract: **one canonical currency model and one exact money representation**.
 
-This phase owns **currency identity, decimal scale, exact minor-unit money and formatting semantics**. It does not own exchange rates, accounts, transactions or currency settings UI.
-
-## 2. Why this follows Phase 015
-
-Phase 015 proved SQLDelight, migrations, Android read/write, JVM read-only and BLOB viability. Financial schema can now begin without betting the domain on an unproven persistence stack.
-
-Money must precede accounts because every account is denominated in one currency. Exchange rates follow in Phase 017 because a rate is meaningless until both currencies and their scales are stable.
-
-## 3. Inherited state
-
-Phase 015 guarantees two independent databases, migration verification, foreign-key enforcement, transactional rollback and working Android/JVM drivers. Probe tables may exist only as documented technology scaffolding.
-
-The shared foundation already contains `CurrencyCode` and `MoneyAmount` from Phase 002. This phase is allowed to refine them if persistence reveals a real mismatch, but must not create a second money type.
-
-## 4. Forensic/source anchors
-
-The supplied Money Manager schema has a `CURRENCY` table with `uid`, `ISO`, `SYMBOL`, `DECIMAL_POINT`, `RATE`, `IS_MAIN_CURRENCY` and visibility/lifecycle metadata. The later backup contains two currencies and both use two decimal points.
-
-Important: Money Manager stores `RATE` as SQLite `REAL`. PFETL Household must **not** copy binary floating-point rate storage. Source rate representation is migration provenance only.
-
-## 5. Target domain contract
-
-Canonical concepts:
+At phase end, every later account, transaction, transfer, card, budget and analytics phase has one answer to:
 
 ```text
-CurrencyCode      ISO-like uppercase code used by MoneyAmount
-CurrencyId        stable UUID identity of configured currency record
-Currency          id + code + display metadata + decimalScale + lifecycle
-MoneyAmount       minorUnits: Long + currency: CurrencyCode
+What identifies a currency?
+How is an amount represented?
+Where is decimal scale defined?
+How is arithmetic checked?
+How is persistence encoded?
+```
+
+This phase owns currency identity, currency metadata, decimal scale, exact minor-unit money, arithmetic invariants and persistence mapping. It does **not** own exchange rates, household base-currency preference, accounts, transactions or UI.
+
+## 2. Why this phase exists here
+
+Phase 015 proved:
+
+- Android read/write SQLDelight;
+- JVM/Windows read-only SQLDelight;
+- two independent databases;
+- FK enforcement;
+- rollback behavior;
+- monotonic migrations;
+- representative BLOB storage.
+
+Financial schema can therefore begin without mixing technology validation with domain design.
+
+Currency precedes Account because every Account has exactly one denomination currency. Exchange rates follow in Phase 017 because a rate is meaningless until currency identity and decimal scale are stable.
+
+## 3. Evidence anchors
+
+The supplied Money Manager backup contains `CURRENCY` with fields including:
+
+```text
+uid
+NAME
+ISO
+MAIN_ISO
+RATE REAL
+SYMBOL
+IS_MAIN_CURRENCY
+IS_SHOW
+DECIMAL_POINT
+```
+
+The inspected backup contains INR and USD, both with `DECIMAL_POINT = 2`.
+
+Source evidence informs migration, but **does not define the Household schema**. In particular:
+
+- `RATE REAL` must not be copied into canonical currency;
+- `MAIN_ISO` / `IS_MAIN_CURRENCY` are preference concepts deferred to their owning phase;
+- source `uid` is migration provenance, not the canonical `CurrencyId`.
+
+## 4. Canonical domain contracts
+
+Use the existing Phase-002 primitives where they already satisfy this contract. Refine rather than duplicate.
+
+```kotlin
+@JvmInline
+value class CurrencyId(val value: String)
+
+@JvmInline
+value class CurrencyCode(val value: String)
+
+data class Currency(
+    val id: CurrencyId,
+    val code: CurrencyCode,
+    val name: String,
+    val symbol: String?,
+    val decimalScale: Int,
+    val symbolPosition: SymbolPosition,
+    val lifecycle: CurrencyLifecycle,
+    val sortOrder: Int,
+)
+
+data class MoneyAmount(
+    val minorUnits: Long,
+    val currency: CurrencyCode,
+)
+```
+
+`CurrencyCode` is a stable normalized code used on value objects. `CurrencyId` is database identity. They are deliberately not interchangeable.
+
+### 4.1 `CurrencyCode`
+
+Rules:
+
+- trim surrounding whitespace before validation;
+- normalize to uppercase ASCII;
+- non-blank;
+- 3-letter ISO code is preferred for B1 currencies;
+- do not embed display name or symbol;
+- do not derive identity from locale.
+
+### 4.2 Decimal scale
+
+`Currency.decimalScale` is explicit and bounded to `0..6` for B1.
+
+The scale belongs to Currency metadata, not `MoneyAmount`. `MoneyAmount(12345, INR)` becomes `123.45` only when interpreted with INR scale `2`.
+
+### 4.3 `MoneyAmount`
+
+Canonical money is:
+
+```text
+minorUnits: signed Long
+currency: CurrencyCode
+```
+
+Forbidden canonical representations:
+
+```text
+Double
+Float
+SQLite REAL
+locale-formatted decimal String
+BigDecimal persisted as arbitrary text without bounded scale
+```
+
+`MoneyAmount` is immutable.
+
+## 5. Arithmetic contract
+
+Provide checked operations only:
+
+```text
+plus(other)
+minus(other)
+negate()
+absoluteValue() where Long.MIN_VALUE is defended
+compareTo(other)
 ```
 
 Rules:
-- `CurrencyCode` is normalized uppercase ASCII and non-blank;
-- decimal scale is explicit and constrained to a sane supported range, initially 0..6;
-- `MoneyAmount` never stores decimal text or floating point internally;
-- arithmetic requires equal currency unless an explicit exchange operation is invoked later;
-- addition/subtraction/negation use checked `Long` arithmetic and fail on overflow;
-- zero retains its currency;
-- formatting derives decimal placement from Currency, never from device locale guesses alone.
 
-## 6. Persistence design
+- add/subtract only same-currency amounts;
+- overflow is explicit failure, never wraparound;
+- `Long.MIN_VALUE` negation/absolute-value overflow is explicit;
+- zero retains currency;
+- no implicit FX conversion;
+- no implicit decimal rounding.
 
-Create the real `currency` table in `household.db`:
+Do not create generic numeric operator magic that can hide currency mismatch.
 
-```text
-currency_id       TEXT PRIMARY KEY
-code              TEXT NOT NULL UNIQUE
-name              TEXT NOT NULL
-symbol            TEXT NULL
-decimal_scale     INTEGER NOT NULL
-symbol_position   TEXT NOT NULL
-is_active         INTEGER NOT NULL
-sort_order        INTEGER NOT NULL
-created_at        TEXT NOT NULL
-updated_at        TEXT NOT NULL
+## 6. Persistence schema
+
+Create `currency` in `household.db` through the next monotonic migration.
+
+Conceptual SQLDelight schema:
+
+```sql
+CREATE TABLE currency (
+    currency_id TEXT NOT NULL PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    symbol TEXT,
+    decimal_scale INTEGER NOT NULL CHECK(decimal_scale BETWEEN 0 AND 6),
+    symbol_position TEXT NOT NULL CHECK(symbol_position IN ('BEFORE','AFTER')),
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE','ARCHIVED')),
+    sort_order INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL
+);
 ```
 
-Use CHECK constraints for `decimal_scale`, boolean fields and symbol position. Do not add main/sub currency flags here; Phase 134 owns household currency preferences. Do not add exchange rate columns; Phase 017 owns rate facts.
+Do **not** add:
 
-Retire the household platform probe only through a monotonic migration if it was placed in the production schema. Never rewrite Phase 015 migration history.
+- exchange rate;
+- main/base currency flag;
+- source UID;
+- locale;
+- conversion preference.
 
-## 7. Files and symbols in scope
+Migration provenance belongs to migration-specific tables later, not this aggregate.
+
+## 7. SQLDelight query contract
+
+Create focused queries:
+
+```text
+selectCurrencyById(id)
+selectCurrencyByCode(code)
+selectActiveCurrenciesOrdered()
+insertCurrency(...)
+updateCurrencyMetadata(...)
+archiveCurrency(id, updatedAt)
+```
+
+Ordering for `selectActiveCurrenciesOrdered`:
+
+```text
+sort_order ASC, code ASC, currency_id ASC
+```
+
+Do not create `select * + generic update map` APIs.
+
+## 8. Repository/application boundary
+
+Port:
+
+```kotlin
+interface CurrencyRepository {
+    suspend fun get(id: CurrencyId): Currency?
+    suspend fun getByCode(code: CurrencyCode): Currency?
+    suspend fun listActive(): List<Currency>
+    suspend fun insert(currency: Currency)
+    suspend fun updateMetadata(currency: Currency)
+    suspend fun archive(id: CurrencyId, updatedAt: Instant)
+}
+```
+
+The repository maps SQLDelight-generated rows to domain objects. Generated database rows must not escape the data layer.
+
+No `CurrencyService` abstraction is required unless validation cannot live cleanly in constructors/application use cases. Avoid service-for-service's-sake.
+
+## 9. Formatting boundary
+
+Shared domain owns exact numeric meaning, not Android typography.
+
+Provide a deterministic formatting primitive only if already required by shared tests:
+
+```text
+minor units + decimalScale -> canonical decimal text
+```
+
+Locale grouping, symbol placement and Android visual styling remain presentation concerns from the established formatting foundation.
+
+## 10. Files and symbols in scope
 
 ### Create
-- `shared/.../feature/currency/domain/Currency.kt`
-- `shared/.../feature/currency/application/port/CurrencyRepository.kt`
-- `shared/.../feature/currency/data/SqlDelightCurrencyRepository.kt`
-- `shared/src/commonMain/sqldelight/household/Currency.sq`
-- next monotonic household `.sqm` migration
-- focused currency/money tests
+
+- shared currency domain file(s);
+- `CurrencyRepository` port;
+- SQLDelight currency repository;
+- `Currency.sq`;
+- next household migration;
+- currency/money domain tests;
+- SQLDelight repository/migration tests.
 
 ### Modify
-- Phase-002 `CurrencyCode` / `MoneyAmount` only if required to enforce this contract;
-- `AndroidAppGraph` and `DesktopAppGraph` only enough to expose the currency read repository where needed for tests.
 
-### Do not modify
+- Phase-002 `CurrencyId`, `CurrencyCode`, `MoneyAmount` only where required to converge to one canonical definition;
+- composition roots only enough to construct the repository for tests/future consumers.
+
+### Explicitly do not modify
+
 - account schema;
 - transaction schema;
-- exchange-rate model;
-- settings/preferences;
+- exchange-rate persistence;
+- settings/DataStore currency preferences;
 - Android navigation/screens;
-- evidence database.
+- `household_evidence.db`;
+- Money Manager import code.
 
-## 8. Repository API design
+## 11. Implementation sequence
 
-Repository operations should remain small:
+1. Re-open Phase-002 money types and remove any duplicate/ambiguous representation.
+2. Freeze `CurrencyId`, `CurrencyCode`, `MoneyAmount` constructors/invariants in pure tests.
+3. Add `Currency` + lifecycle/symbol-position enums.
+4. Add checked same-currency arithmetic and overflow tests.
+5. Add `Currency.sq` and explicit deterministic queries.
+6. Add monotonic migration from Phase 015 schema; never rewrite historical migrations.
+7. Implement SQLDelight mapper/repository.
+8. Add fresh-schema versus migrated-schema parity test.
+9. Inspect generated SQLDelight API to ensure no nullable mismatch leaks into domain.
+10. Run shared/JVM/Android fast verification used by the repository.
+
+## 12. Required automated tests
+
+Domain:
 
 ```text
-get(CurrencyId)
-getByCode(CurrencyCode)
-listActive()
-insert(Currency)
-updateMetadata(...)
+currency_code_normalizes_uppercase
+currency_code_blank_rejected
+currency_scale_below_zero_rejected
+currency_scale_above_six_rejected
+money_same_currency_add_exact
+money_same_currency_subtract_exact
+money_cross_currency_add_rejected
+money_negate_long_min_rejected
+money_overflow_add_rejected
+zero_retains_currency
 ```
 
-Do not add generic CRUD or `Map<String, Any?>`. The repository maps SQLDelight rows into domain `Currency` and never leaks generated row types.
+Persistence:
 
-## 9. Implementation sequence
+```text
+currency_round_trip_preserves_identity_and_scale
+duplicate_currency_code_rejected
+active_currency_order_deterministic
+archive_preserves_row_identity
+fresh_schema_equals_migrated_schema_for_currency
+```
 
-1. Re-open Phase-002 money types and remove any ambiguity discovered by persistence.
-2. Add Currency domain object and validation tests first.
-3. Add `Currency.sq` with constraints and deterministic ordering query.
-4. Add monotonic migration from Phase 015 schema.
-5. Implement SQLDelight mapper/repository.
-6. Add exact arithmetic tests including overflow and currency mismatch.
-7. Add persistence round-trip and migration tests.
-8. Run `verifyFast` and migration verification.
+Architecture:
 
-## 10. Tests
+```text
+currency_domain_has_no_android_dependency
+currency_domain_has_no_sqldelight_generated_type_dependency
+canonical_money_uses_no_double_or_float
+```
 
-Required cases:
-- `INR`/`USD`-style codes normalize and round-trip;
-- blank/invalid code rejected;
-- decimal scale outside supported range rejected;
-- duplicate code rejected by DB;
-- `MoneyAmount(12345, INR)` represents 123.45 when scale=2;
-- negative and zero amounts retain currency;
-- same-currency add/subtract exact;
-- cross-currency arithmetic rejected;
-- overflow raises explicit failure;
-- fresh latest schema equals migrated schema logically;
-- active currency ordering deterministic.
+## 13. Manual proof
 
-## 11. Compatibility and migration posture
+Using synthetic INR/USD data only:
 
-No Money Manager data is imported in this phase. The schema is designed so Phase 175 can map source currency UID/code/scale while preserving source UID separately in migration provenance.
+1. insert two currencies;
+2. query by ID and code;
+3. inspect persisted minor-unit examples;
+4. prove `12345` minor INR renders canonically as `123.45` with scale 2;
+5. attempt duplicate code and invalid scale and observe explicit DB/domain rejection;
+6. archive one currency and prove identity remains readable while `listActive` excludes it.
 
-## 12. Non-goals
+Do not import personal Money Manager rows in this phase.
 
-Do not implement exchange rates, main/sub currency selection, locale preference, account balances, transaction formatting UI, or Money Manager migration.
+## 14. Non-goals
 
-## 13. Completion checklist
+No FX conversion, base-currency setting, accounts, opening balances, transactions, account totals, analytics or currency settings UI.
 
-- [ ] One canonical `MoneyAmount` representation exists and uses integer minor units.
-- [ ] Currency persistence is the first real `household.db` domain schema.
-- [ ] No `Double`/`Float` is used for canonical money.
-- [ ] DB constraints enforce code uniqueness and scale bounds.
-- [ ] Probe retirement, if needed, is migration-safe.
-- [ ] Focused domain/DB/migration tests pass.
-- [ ] `verifyFast` passes.
+## 15. Completion checklist
 
-## 14. Handoff to Phase 017
+- [ ] Exactly one `MoneyAmount` type exists in shared domain.
+- [ ] Canonical money uses signed `Long` minor units.
+- [ ] Currency scale is explicit and DB constrained.
+- [ ] Same-currency arithmetic is exact and overflow-safe.
+- [ ] Cross-currency arithmetic cannot happen implicitly.
+- [ ] `currency` contains no exchange rate or preference fields.
+- [ ] SQLDelight rows do not leak into domain/application APIs.
+- [ ] Fresh/migrated schema parity passes.
+- [ ] No `Double`/`Float` represents canonical money.
+- [ ] Repository verification suite is green.
 
-Phase 017 may assume canonical currencies have stable IDs/codes/scales and exact `MoneyAmount` arithmetic exists. It must add explicit exchange-rate facts without changing currency identity or introducing floating-point money.
+## 16. Commit boundary
+
+Suggested semantic commit:
+
+```text
+feat(currency): establish exact money and currency persistence
+```
+
+Split migration/schema and domain only if repository convention benefits review; do not create one commit per file.
+
+## 17. Handoff to Phase 017
+
+Phase 017 may assume stable Currency IDs/codes/scales and exact MoneyAmount arithmetic. It must model exchange rate as a separate auditable fact and must not mutate Currency to hold a floating-point current rate.

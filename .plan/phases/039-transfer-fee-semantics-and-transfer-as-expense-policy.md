@@ -2,7 +2,7 @@
 
 **Expected effort:** 2-3 hours  
 **Previous:** Phase 038  
-**Next:** Phase 040 - Transaction Entry Product Foundation  
+**Next:** Phase 040 - Category Picker UX  
 **Risk:** High - ledger truth vs reporting semantics  
 **Runtime behavior change:** transfer fees supported; transfer-as-expense policy becomes queryable  
 **Schema/persistence change:** yes, bounded linkage/policy changes
@@ -59,7 +59,7 @@ Add the smallest typed account-level policy/eligibility seam required by the aut
 
 Creating a transfer with fee persists pair + two legs + fee as one application operation. If the repository architecture can keep all four writes in one `household.db` transaction, it must. A failure leaves none of the new records.
 
-Editing fee amount/category/account updates the linked expense without changing its kind. Removing a fee removes/unlinks that expense according to the established transaction lifecycle. Deleting the transfer must explicitly handle the linked fee in the same aggregate operation; never leave an orphan fee claiming a deleted pair.
+Editing fee amount/category/account updates the linked expense without changing its `EXPENSE` kind. Removing a fee must follow the canonical lifecycle: the fee transaction becomes `VOIDED` rather than being hard-deleted, and its transfer provenance must remain historically recoverable. Voiding the transfer must atomically VOID the OUT leg, IN leg and any currently linked POSTED fee expense; never leave a POSTED fee attached to a VOIDED transfer pair.
 
 ## 6. Transfer-as-expense policy
 
@@ -90,7 +90,7 @@ Fee tests:
 - fee appears in expense aggregates exactly once;
 - fee failure rolls back entire create operation;
 - edit/remove fee preserves pair/leg identities;
-- deleting transfer cannot orphan fee.
+- voiding a transfer atomically VOIDEs any linked POSTED fee and cannot orphan it.
 
 Transfer-as-expense tests:
 - enabling policy does not change persisted transaction kinds/deltas;
@@ -107,7 +107,7 @@ With synthetic accounts:
 3. verify balances;
 4. toggle transfer-as-expense policy on an eligible destination;
 5. prove ledger rows/balances do not change while the reporting classification result does;
-6. delete transfer and prove no linked fee orphan remains.
+6. void the transfer and prove both legs plus the linked fee are `VOIDED`, identities remain queryable, and balances/expense aggregates exclude them.
 
 ## 9. Non-goals
 
@@ -116,11 +116,11 @@ No transfer analytics UI, settings editor for every account behavior, recurrence
 ## 10. Completion checklist
 
 - [ ] Fee is a linked ordinary EXPENSE, never a transfer leg.
-- [ ] Fee lifecycle is atomic/referentially safe with the pair.
+- [ ] Fee lifecycle uses POSTED/VOIDED semantics and is atomic/referentially safe with the pair.
 - [ ] Transfer-as-expense is reporting-only.
 - [ ] Policy cannot mutate ledger truth or balances.
 - [ ] Fee cannot be double-counted by transfer-as-expense classification.
-- [ ] Transfer subsystem create/edit/delete invariants remain green.
+- [ ] Transfer subsystem create/edit/void invariants remain green.
 
 ## 11. Commit
 
@@ -128,4 +128,4 @@ No transfer analytics UI, settings editor for every account behavior, recurrence
 
 ## 12. Handoff to Phase 040
 
-Phase 040 may assume the complete transfer financial subsystem exists: same/cross-currency creation, Android entry, identity-preserving edit, aggregate deletion, optional fee expense and transfer-as-expense policy. It may now focus on broader transaction-entry product ergonomics without redefining transfer accounting.
+Phase 040 may assume the complete transfer financial subsystem exists: same/cross-currency creation, Android entry, identity-preserving edit, aggregate logical voiding, optional fee expense and transfer-as-expense policy. It may now build the canonical Category Picker UX without redefining transfer accounting or category financial identity.

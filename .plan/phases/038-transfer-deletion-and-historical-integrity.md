@@ -13,9 +13,20 @@ Define and implement deletion of a transfer as one aggregate operation so pair, 
 
 ## 2. Deletion policy
 
-At this stage a transfer with no external dependents may be physically deleted as an aggregate if that matches the existing transaction lifecycle policy established for income/expense. If the repository already uses archival/tombstone semantics, follow that policy instead. Do not create a transfer-only lifecycle.
+Phase 027 and Batch 04 v2 already established the canonical transaction lifecycle: financial rows are retained and normal user deletion is represented by `POSTED -> VOIDED`. Transfer deletion must therefore be a **logical aggregate void**, not physical removal of ledger history. Do not create a transfer-only lifecycle and do not hard-delete pair legs in normal product behavior.
 
-The invariant is more important than physical-vs-soft implementation:
+The aggregate invariant is:
+
+```text
+void TransferPair
+  -> OUT leg POSTED -> VOIDED
+  -> IN leg  POSTED -> VOIDED
+  -> pair identity retained
+  -> all status changes committed atomically
+```
+
+The `transfer_pair` row remains as historical grouping identity. Its two leg references remain valid and both legs remain queryable for audit/detail views, while all financial balance and analytics queries exclude them through the canonical `POSTED` predicate.
+
 
 ```text
 pair + out leg + in leg + exchange fact
@@ -30,7 +41,7 @@ or not at all
 - transaction detail/editor delete affordance and confirmation;
 - focused DB/UI tests.
 
-Do not add fee cascade yet; Phase 039 will define fee ownership/linkage and then deletion must be extended accordingly.
+Do not add fee cascade yet; Phase 039 will define fee ownership/linkage and then extend this same atomic void operation to the linked fee expense.
 
 ## 4. Referential integrity
 
@@ -60,11 +71,11 @@ Manual proof: record balances, create transfer, delete it, prove both accounts r
 
 ## 7. Non-goals
 
-No recycle bin, undo history, fee deletion, evidence lifecycle or migration-source deletion policy yet.
+No recycle-bin UI, undo stack, fee lifecycle, evidence lifecycle or migration-source deletion policy yet. The persisted pair and both VOIDED legs remain queryable as historical truth.
 
 ## 8. Completion checklist
 
-- [ ] Transfer deletion is aggregate-only.
+- [ ] Transfer deletion is implemented as aggregate-only logical voiding.
 - [ ] No public leg-delete path exists.
 - [ ] Balances fully reverse.
 - [ ] Referential safeguards are database-backed where possible.
@@ -76,4 +87,4 @@ No recycle bin, undo history, fee deletion, evidence lifecycle or migration-sour
 
 ## 10. Handoff to Phase 039
 
-Phase 039 may assume the pair lifecycle is create/edit/delete safe. It must add the separately persisted fee expense and the reporting-only transfer-as-expense policy, then extend deletion/edit behavior only where that new linkage requires it.
+Phase 039 may assume the pair lifecycle is create/edit/void safe. It must add the separately persisted fee expense and the reporting-only transfer-as-expense policy, then extend the same aggregate void/edit behavior only where that new linkage requires it.

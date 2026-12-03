@@ -1,85 +1,223 @@
 # Phase 018 - Account Group Domain and Persistence
 
-**Target release:** v0.2.0  
-**Expected effort:** 2-3 hours  
-**Previous:** Phase 017  
+**Target release:** `v0.2.0`  
+**Expected effort:** 3-4 focused hours  
+**Previous:** Phase 017 - Exact Exchange-Rate Facts  
 **Next:** Phase 019 - Account Domain and Persistence  
 **Risk:** Medium  
-**Runtime behavior change:** Adds account-group configuration data; no account rows yet  
-**Schema/persistence change:** Yes - account_group table
+**Runtime behavior change:** Adds persistent account organization; no balances or accounting behavior  
+**Schema/persistence change:** Yes - adds `account_group`
 
 ## 1. Outcome
 
-Create the canonical account-group concept used to organize Accounts without copying Money Manager's numeric `ASSETGROUP.TYPE` enum into PFETL domain truth.
+Create stable Account Group identity and ordering for organizing Accounts while explicitly preventing group taxonomy from becoming financial truth.
 
-## 2. Forensic anchor
+At phase end, Accounts can later reference a group, but **classification and behavior are still absent**.
 
-The source `ASSETGROUP` table contains stable UID, display name, numeric TYPE, order and lifecycle/sync metadata. The later backup has 20 groups spanning bank, credit-card, debit-card, savings, loan, cash and other behaviors.
+## 2. Evidence anchor
 
-The source TYPE is evidence for migration. Canonical Household code uses explicit typed group behavior/classification.
-
-## 3. Target contract
+Money Manager `ASSETGROUP` contains:
 
 ```text
-AccountGroup
-  accountGroupId
-  name
-  kind: STANDARD | BANK | CASH | CREDIT_CARD | DEBIT_CARD | SAVINGS | LOAN | PREPAID | OTHER
-  sortOrder
-  lifecycle: ACTIVE | ARCHIVED
+uid
+ACC_GROUP_NAME
+TYPE INTEGER
+ORDERSEQ
+IS_DEL
 ```
 
-`kind` influences defaults/presentation and later eligibility checks; it must not become a giant switch that implements card/account financial logic. Specialized behavior belongs to account behavior profiles in later phases.
+The source `TYPE` is useful migration provenance, but PFETL Household must not encode accounting from it.
 
-## 4. Persistence
+The canonical rule is:
 
-Create `account_group` with stable UUID key, name, kind, sort order, lifecycle, timestamps. Use CHECK constraints for kind/lifecycle and deterministic ordering `(sort_order, name, account_group_id)`.
+> **AccountGroup answers “where should this account be organized?” It never answers “is this an asset/liability?” or “is this a credit/debit card?”**
 
-Do not add source numeric type or source UID to the canonical table. Phase 174 migration provenance owns source IDs.
+## 3. Canonical domain contract
 
-## 5. Files in scope
+```kotlin
+@JvmInline
+value class AccountGroupId(val value: String)
 
-Create group domain types, repository port/adapter, `AccountGroup.sq`, migration and tests. No Android settings UI yet. Do not create Account table in this phase.
+enum class AccountGroupLifecycle {
+    ACTIVE,
+    ARCHIVED,
+}
 
-## 6. Design rules
+data class AccountGroup(
+    val id: AccountGroupId,
+    val name: String,
+    val sortOrder: Int,
+    val lifecycle: AccountGroupLifecycle,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+```
 
-- group name non-blank after trim;
-- duplicate names may be allowed only if UX can distinguish them; prefer rejecting case-folded duplicate active names for B1;
-- archived groups remain readable for historical accounts;
-- archiving a group with active accounts is not implemented yet because accounts do not exist; repository must not encode destructive cascade behavior;
-- sort order is presentation metadata, not identity.
+Deliberately absent:
 
-## 7. Implementation sequence
+```text
+kind
+classification
+behavior
+currency
+balance
+card settings
+```
 
-1. Define `AccountGroupId`, `AccountGroupKind`, lifecycle model using existing foundation conventions.
-2. Add domain validation tests.
-3. Add SQL table/queries/migration.
+Do not recreate `ASSETGROUP.TYPE` as a canonical enum.
+
+## 4. Naming and lifecycle rules
+
+- trimmed name must be non-blank;
+- bound maximum length in shared domain;
+- duplicate active names may be rejected case-insensitively if that matches the desired UX, but choose and test one policy now;
+- archive preserves identity and historical Account references;
+- hard delete is allowed only if completely unreferenced and repository already has a safe need for it; default B1 policy is **archive, not delete**.
+
+Sort order affects presentation only.
+
+## 5. Persistence schema
+
+```sql
+CREATE TABLE account_group (
+    account_group_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL,
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE','ARCHIVED')),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL
+);
+```
+
+If active-name uniqueness is adopted, use an index/constraint compatible with archived historical rows. Do not rely only on a Compose-layer duplicate check.
+
+## 6. Queries
+
+```text
+selectAccountGroupById(id)
+selectActiveAccountGroupsOrdered()
+selectAllAccountGroupsOrdered()
+insertAccountGroup(...)
+renameAccountGroup(...)
+reorderAccountGroup(...)
+archiveAccountGroup(...)
+```
+
+Ordering:
+
+```text
+sort_order ASC, normalized_name ASC, account_group_id ASC
+```
+
+## 7. Application operations
+
+Keep operations explicit:
+
+```text
+CreateAccountGroup
+RenameAccountGroup
+ReorderAccountGroups
+ArchiveAccountGroup
+```
+
+Do not add a generic `save(group)` if it hides whether identity/lifecycle/name changed.
+
+Archiving a group that will later contain active Accounts must be decided in Phase 019/021 once Account exists. This phase should expose repository support but not invent fake Account checks before Account is implemented.
+
+## 8. Source/migration posture
+
+Do not import the Money Manager groups now.
+
+Future migration may persist:
+
+```text
+source ASSETGROUP.uid -> migration provenance -> AccountGroupId
+source ASSETGROUP.TYPE -> migration provenance only
+```
+
+No code in runtime account behavior may branch on the old numeric source TYPE.
+
+## 9. Files in scope
+
+### Create
+
+- AccountGroup domain types;
+- AccountGroup repository port;
+- SQLDelight adapter;
+- `AccountGroup.sq`;
+- monotonic migration;
+- domain/repository/migration tests.
+
+### Modify
+
+- composition roots only enough to expose repository;
+- architecture guards if useful to prevent future group->financial semantics coupling.
+
+### Explicitly do not modify
+
+- `Account` table/domain;
+- classification/behavior enums;
+- transaction schema;
+- balance engine;
+- Android account settings UI;
+- migration importer.
+
+## 10. Implementation sequence
+
+1. Freeze `AccountGroupId`, name normalization and lifecycle tests.
+2. Add `account_group` schema and deterministic ordering queries.
+3. Add migration and schema parity test.
 4. Implement repository mapping.
-5. Prove archive/read/list ordering behavior.
-6. Add architecture test that group domain has no card-specific implementation dependencies.
+5. Implement explicit create/rename/reorder/archive use cases if application layer already follows that convention.
+6. Add architecture test/grep guard preventing `ASSETGROUP.TYPE`-like numeric semantics from entering domain.
+7. Verify no account/balance dependency was pulled forward.
 
-## 8. Tests
+## 11. Required tests
 
-- all canonical group kinds round-trip;
-- unknown persisted kind fails loudly through mapper;
-- blank name rejected;
-- deterministic ordering;
-- archived group excluded from active list but fetchable by ID;
-- no delete cascade path exists;
-- migration/fresh schema parity.
+```text
+blank_group_name_rejected
+name_normalization_deterministic
+active_group_order_stable
+rename_preserves_group_id
+reorder_changes_presentation_only
+archive_preserves_row_identity
+archived_group_excluded_from_active_list
+source_numeric_type_not_present_in_domain_contract
+fresh_schema_equals_migrated_schema
+```
 
-## 9. Non-goals
+If active-name uniqueness is adopted, test case/whitespace collisions explicitly.
 
-No account creation, balances, group editing UI, source TYPE mapping, card logic or migration.
+## 12. Manual proof
 
-## 10. Completion checklist
+Create three synthetic groups, reorder them, rename one, archive one, and prove:
 
-- [ ] Group taxonomy is explicit and provider/source neutral.
-- [ ] Source numeric enums are not canonical truth.
-- [ ] Archived groups remain historically readable.
-- [ ] Persistence and tests are complete.
-- [ ] `verifyFast` passes.
+- IDs never change;
+- active list ordering is deterministic;
+- archived group remains directly readable;
+- no classification/behavior field exists in DB/domain.
 
-## 11. Handoff to Phase 019
+## 13. Non-goals
 
-Phase 019 may assume stable AccountGroupId and group lifecycle exist. It must introduce Accounts with CurrencyId + GroupId while keeping specialized card/debit fields out of the base account table.
+No Account records, account balances, group totals, asset/liability semantics, cards, loans, icons/colors UI, source migration or account settings screen.
+
+## 14. Completion checklist
+
+- [ ] AccountGroup is organization only.
+- [ ] No source numeric TYPE becomes canonical truth.
+- [ ] Identity survives rename/reorder/archive.
+- [ ] Ordering is deterministic.
+- [ ] Persistence constraints match domain rules.
+- [ ] No account/transaction work is pulled ahead.
+- [ ] Migration and repository tests pass.
+
+## 15. Commit boundary
+
+```text
+feat(accounts): add persistent account groups
+```
+
+## 16. Handoff to Phase 019
+
+Phase 019 may reference stable AccountGroup IDs from Account. It must keep Account identity minimal and must not infer financial classification or behavior from the selected group.

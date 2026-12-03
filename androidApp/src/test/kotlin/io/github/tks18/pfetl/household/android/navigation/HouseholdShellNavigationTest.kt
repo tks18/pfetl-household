@@ -1,5 +1,11 @@
 package io.github.tks18.pfetl.household.android.navigation
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -9,10 +15,18 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.BuildConfig
 import io.github.tks18.pfetl.household.android.MainActivity
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.ui.component.HouseholdAppScaffold
+import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
+import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
+import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
+import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,5 +141,46 @@ class HouseholdShellNavigationTest {
             .onNodeWithText(context.getString(R.string.transactions_placeholder_title))
             .assertIsDisplayed()
         composeRule.onNodeWithTag("nav_destination_TRANSACTIONS").assertIsSelected()
+    }
+
+    @Test
+    fun compactWidthAnd200PercentFontScaleKeepCriticalShellLabelsVisible() {
+        val context = composeRule.activity
+        val metadata =
+            BootstrapMetadata.create(
+                versionName = BuildConfig.VERSION_NAME,
+                platform =
+                    PlatformInfo(
+                        kind = PlatformKind.ANDROID,
+                        runtimeLabel = "Android API 37",
+                        isAuthoritativeWriter = true,
+                    ),
+            )
+
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    HouseholdTheme(dynamicColor = false) {
+                        Box(modifier = Modifier.width(360.dp)) {
+                            HouseholdAppScaffold(metadata = metadata)
+                        }
+                    }
+                }
+            }
+        }
+
+        val topTitle = composeRule.onNodeWithTag("shell_top_bar_title").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue(topTitle.boundsInRoot.height > 0f)
+        composeRule
+            .onNodeWithText(context.getString(R.string.transactions_placeholder_title))
+            .assertIsDisplayed()
+        TopLevelDestination.entries.forEach { destination ->
+            composeRule
+                .onNodeWithTag("nav_destination_${destination.name}")
+                .assertIsDisplayed()
+        }
     }
 }
