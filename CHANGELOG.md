@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.13](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.12...v0.1.0-dev.13) (2026-12-03)
+
+
+### Build System 🏗
+
+* **android:** configure screenshot test suite and verifyVisual ([d0529c8](https://github.com/tks18/pfetl-household/commit/d0529c8c440ee43e62fdab09d07333745d0098a3))
+
+
+### Tests 🧪
+
+* **android:** add synthetic preview fixtures and foundation goldens ([577f2a9](https://github.com/tks18/pfetl-household/commit/577f2a93932e026c2c55d4c8f4ba5d05253a5a4a))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 012 complete in roadmap tracker ([312ba63](https://github.com/tks18/pfetl-household/commit/312ba63fbf576377333b2dfc10e1e43d213af7c2))
+
 ## [0.1.0-dev.12](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.11...v0.1.0-dev.12) (2026-12-03)
 
 
