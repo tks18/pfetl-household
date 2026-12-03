@@ -1,102 +1,264 @@
 # Phase 028 — Income Transaction Persistence
 
-**Target release:** development milestone release per `.plan/README.md`  
-**Expected effort:** 2–3 focused hours  
-**Previous:** Phase 027  
-**Next:** Phase 029  
-**Risk:** Medium  
+**Target release:** `v0.3.0`  
+**Expected effort:** 3–4 focused hours  
+**Previous:** Phase 027 — Canonical Transaction Sign and Validation Model  
+**Next:** Phase 029 — Income Entry Experience  
+**Risk:** Medium–High  
+**Runtime behavior change:** First user-created canonical financial transaction write path  
+**Schema/persistence change:** Uses/evolves canonical transaction queries; no income-specific table
 
 ## 1. Outcome
 
-Implement the first canonical user-created transaction persistence path: create/read/update/archive income records atomically in `household.db`, with balance impact derived from Phase 027 rather than recomputed ad hoc.
+Implement the first production application write path for a user-created transaction: INCOME.
 
-## 2. Why this phase follows Phase 027
+A successful command must resolve current Account/Category state, derive semantics through Phase-027 `TransactionPolicy`, persist one POSTED canonical row atomically, and become visible to the Phase-023 balance engine immediately.
 
-Phase 027 freezes TransactionRecord/sign/category rules. No Android income editor exists yet.
+## 2. Why income comes first
 
-The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
+Income is the simplest strict category-bearing transaction:
 
-## 3. Evidence and current anchors
+```text
+one account
+one INCOME category
+positive entered amount
+positive account delta
+no transfer pair
+no rebate exception
+```
 
-Income is DO_TYPE 0 in the source, but this phase implements the canonical `INCOME` behavior, not source-code compatibility.
+It is therefore the correct vertical slice for proving application service -> repository -> SQLDelight -> balance behavior before EXPENSE extends the same architecture.
 
-Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
+## 3. Command contract
 
-## 4. Target state
+Conceptually:
 
-Create an application service/use case that accepts a validated command, resolves account/category, derives delta through TransactionPolicy, generates ID/time through injected foundations, and persists one row. Repository owns SQL translation only. A successful income immediately appears in account balance queries because Phase 023 sums account deltas.
+```kotlin
+data class CreateIncomeCommand(
+    val accountId: AccountId,
+    val categoryId: CategoryId,
+    val amount: MoneyAmount,
+    val financialDate: LocalDate,
+    val occurredAt: LocalDateTime?,
+)
+```
 
-## 5. Files and symbols in scope
+No description/payee/memo/tags in this phase unless fields already exist as harmless optional persistence from approved earlier work. Those richer entry fields belong to later phases.
 
-CREATE:
-- transaction application command/use case/service for income creation
-- `TransactionRepository.kt`
-- `SqlDelightTransactionRepository.kt`
-- `Transaction.sq`
-- schema migration for final transaction_record if Phase 022 used a temporary seam
-- income persistence tests
+Application returns a stable result such as:
 
-MODIFY:
-- composition root
-- balance query tests
-- transaction_tag FK if deferred from Phase 026
+```kotlin
+data class CreatedTransaction(
+    val transactionId: TransactionId,
+)
+```
 
-DO NOT MODIFY:
-- Android entry UI
-- expense persistence
-- transfers/cards/automation
+## 4. Application service responsibilities
 
-Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
+`CreateIncome` must:
 
-## 6. Detailed design and implementation contract
+1. load Account by ID;
+2. reject missing Account;
+3. enforce account lifecycle/selector eligibility for a new user entry;
+4. verify `amount.currency == account.currency`;
+5. load Category;
+6. require ACTIVE + selectable CategoryKind.INCOME;
+7. call Phase-027 TransactionPolicy with `INCOME`;
+8. generate TransactionId through injected `IdGenerator`;
+9. obtain timestamps through injected clock;
+10. create one POSTED TransactionRecord;
+11. persist atomically;
+12. return the ID only after commit.
 
-SQL constraints should protect stable ID, known kind, non-null account/date/currency, and safe lifecycle. Category FK uses RESTRICT. Store exact integer amounts. Application transaction validates account exists/active for new posting, category exists/selectable and kind INCOME, account currency matches, amount > 0. Archive/delete policy must preserve financial history; B1 should prefer archival/soft lifecycle for posted records rather than physical deletion until the later editing/deletion phases define semantics.
+Repository adapters do not duplicate business validation.
 
-## 7. Implementation sequence
+## 5. Eligibility nuance
 
-1. Run the inherited fast verification gate and inspect the current schema/contracts.
-2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
-3. Implement the smallest domain/application change that makes the target contract explicit.
-4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
-5. Wire the existing composition root; do not introduce a new DI framework.
-6. Add Android presentation only when this phase explicitly owns UI.
-7. Run focused tests, then inherited verification gates.
-8. Perform the manual proof below and inspect persisted state when relevant.
-9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
+For **new user entry**:
 
-## 8. Failure paths and edge cases
+```text
+account.lifecycle = ACTIVE
+account.visibleInSelectors = true
+category.lifecycle = ACTIVE
+category.visibleInSelectors = true
+```
 
-The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
+`includeInTotals` does not determine whether the Account can receive a transaction.
 
-Phase-specific cases are included in the design and test contract above.
+Do not reject an account merely because it is `includeInTotals=false`.
 
-## 9. Tests and manual proof
+## 6. Currency and amount
 
-Tests: create income changes balance by exact amount; wrong category kind rejected with no row; archived account cannot receive new income; currency mismatch rejected; duplicate transaction ID rejected; failure before commit leaves no row; get/list maps back to domain exactly; transaction tag join remains empty by default; migration tests. Manual DB proof with synthetic account/category and balance before/after.
+Money is exact minor-unit data from Phase 016.
 
-All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
+Required:
 
-## 10. Compatibility and non-goals
+```text
+amount.minorUnits > 0
+amount.currency == account.currency
+```
 
-- Preserve every invariant established through Phase 027.
-- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
-- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
-- Do not add speculative abstractions for hypothetical users/platforms.
+No FX conversion inside income creation. A transaction is denominated in its Account currency.
 
-## 11. Completion checklist
+Cross-currency reporting happens elsewhere using Phase-017 facts.
 
-- [ ] The target state in Section 4 exists in the real repository.
-- [ ] Every phase-specific invariant/test described above passes.
-- [ ] No out-of-scope subsystem was modified.
-- [ ] `verifyFast` is green and any owned migration/visual gate is green.
-- [ ] Manual proof was performed with synthetic data.
-- [ ] Repository is buildable, reviewable and commit-ready.
-- [ ] No private Money Manager data leaked into source/tests/artifacts.
+## 7. Repository contract
 
-## 12. Commit
+Use one canonical repository:
 
-Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
+```kotlin
+interface TransactionRepository {
+    suspend fun get(id: TransactionId): TransactionRecord?
+    suspend fun insert(record: TransactionRecord)
+    suspend fun update(record: TransactionRecord)
+    suspend fun void(id: TransactionId, voidedAt: Instant)
+}
+```
 
-## 13. Handoff to Phase 029
+Names may differ, but there must not be:
 
-Phase 029 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.
+```text
+IncomeRepository
+ExpenseRepository
+CardTransactionRepository
+```
+
+SQLDelight owns persistence translation only.
+
+## 8. Atomicity
+
+One income transaction is one SQLite write transaction.
+
+If any future relation included in the command is added before commit, the transaction row and relation rows must commit or roll back together.
+
+Failures after ID generation but before commit must not produce a phantom row.
+
+## 9. SQL/query responsibilities
+
+Add/verify:
+
+```text
+insertTransaction(...)
+getTransactionById(...)
+updateTransaction(...)  # if repository contract requires it now
+voidTransaction(...)
+```
+
+No income-specific table/query set.
+
+The balance engine does not need a callback. Its aggregate query sees the newly committed POSTED row naturally.
+
+## 10. Files in scope
+
+### Create
+
+```text
+CreateIncomeCommand
+CreateIncome use case/service
+TransactionRepository if not finalized in 027
+SqlDelightTransactionRepository
+focused application/integration tests
+```
+
+### Modify
+
+- composition root;
+- Transaction.sq query definitions;
+- database integration fixtures.
+
+### Do not modify
+
+- Android UI;
+- EXPENSE creation path;
+- transfer pairing;
+- account balance algebra;
+- Category hierarchy;
+- card/installment behavior.
+
+## 11. Failure behavior
+
+Return typed/domain-appropriate failures for at least:
+
+```text
+AccountNotFound
+AccountNotEligible
+CategoryNotFound
+CategoryNotEligible
+CategoryKindMismatch
+CurrencyMismatch
+InvalidAmount
+PersistenceFailure
+```
+
+Do not convert validation failure into zero amount or default category/account.
+
+## 12. Implementation sequence
+
+1. Write application tests around fake repositories/clock/ID generator.
+2. Implement CreateIncome orchestration.
+3. Add canonical SQL insert/read query.
+4. Wire SQLDelight repository.
+5. Add real DB integration test proving balance impact.
+6. Add rollback/failure test.
+7. Wire composition root.
+8. Run full Phase-016–028 financial regression suite.
+
+## 13. Required tests
+
+```text
+create_income_persists_one_posted_row
+income_uses_injected_transaction_id
+income_uses_injected_clock
+income_account_delta_equals_positive_entered_amount
+income_immediately_increases_account_balance
+inactive_account_rejected
+hidden_account_rejected_for_new_entry
+include_in_totals_false_account_still_allowed
+expense_category_rejected
+archived_income_category_rejected
+hidden_income_category_rejected
+currency_mismatch_rejected
+zero_or_negative_income_rejected
+persistence_failure_leaves_no_row
+```
+
+## 14. Manual persisted-state proof
+
+With synthetic Account/Category:
+
+1. note starting raw balance;
+2. create +₹1,000 equivalent income;
+3. query transaction row;
+4. verify kind=INCOME, status=POSTED, entered=1000, delta=1000;
+5. query balance and verify exact +1000 change;
+6. retry a validation-invalid command and verify row count/balance unchanged.
+
+## 15. Compatibility and migration
+
+No Money Manager import in this phase.
+
+The physical nullable `category_id` migration seam remains, but CreateIncome itself never creates a row with null category.
+
+## 16. Non-goals
+
+- income editor UI;
+- edit/delete UX;
+- tags;
+- description/payee;
+- recurring income;
+- analytics.
+
+## 17. Completion checklist
+
+- [ ] One canonical TransactionRepository exists.
+- [ ] CreateIncome resolves Account/Category before writing.
+- [ ] Phase-027 policy is the only delta derivation authority.
+- [ ] Currency and selector eligibility are enforced.
+- [ ] Persistence is atomic.
+- [ ] Balance changes only after successful commit.
+- [ ] No income-specific persistence table exists.
+- [ ] All focused/integration tests are green.
+
+## 18. Handoff to Phase 029
+
+Phase 029 may build Android income entry against this application use case. Compose/ViewModel code must never construct TransactionRecord or calculate account deltas directly.

@@ -1,100 +1,376 @@
 # Phase 027 — Canonical Transaction Sign and Validation Model
 
-**Target release:** development milestone release per `.plan/README.md`  
-**Expected effort:** 2–3 focused hours  
-**Previous:** Phase 026  
-**Next:** Phase 028  
-**Risk:** Medium  
+**Target release:** `v0.2.0`  
+**Expected effort:** 4–5 focused hours  
+**Previous:** Phase 026 — Tags and Transaction Tagging Foundation  
+**Next:** Phase 028 — Income Transaction Persistence  
+**Risk:** High — financial semantic freeze  
+**Runtime behavior change:** Expands the opening-balance ledger skeleton into the canonical transaction contract  
+**Schema/persistence change:** Yes — reconciles `transaction_record`, adds category/lifecycle seams and final indexes
 
 ## 1. Outcome
 
-Freeze the canonical transaction vocabulary and sign rules before any income/expense row is persisted. This phase is the semantic contract that all later transaction, transfer, opening-balance, card and migration phases must consume.
+Freeze the transaction vocabulary, sign algebra, category requirements, lifecycle semantics, and persistence shape that all later income, expense, transfer, card, installment, automation, migration, ledger, budget, and analytics work must consume.
 
-## 2. Why this phase follows Phase 026
+This phase is the **transaction semantic authority**.
 
-Accounts, currencies, exact money, category trees and tags exist. Opening balance already uses a minimal ledger record from Phase 022; this phase reconciles that seam into the final canonical transaction contract without changing opening-balance financial behavior.
+If a later feature needs a different sign convention, that later phase is wrong unless this phase is deliberately amended.
 
-The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
+## 2. Inherited financial algebra
 
-## 3. Evidence and current anchors
+Phase 020/023 already froze:
 
-Money Manager physically distinguishes DO_TYPE 0 income, 1 expense, 3/4 transfer legs and 7 opening balance. Household must preserve the financial meanings but not copy numeric source codes into the domain.
+```text
+rawAccountBalanceMinor
+= SUM(account_delta_minor) for financially active rows
+```
 
-Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
+For liabilities:
 
-## 4. Target state
+```text
+liabilityOutstandingMinor = -rawAccountBalanceMinor
+netWorthContributionMinor = rawAccountBalanceMinor
+```
 
-Define `TransactionKind = INCOME | EXPENSE | TRANSFER_OUT | TRANSFER_IN | OPENING_BALANCE`. Canonical `TransactionRecord` separates `enteredAmountMinor` from signed `accountDeltaMinor`. For B1: income entered amount must be positive and delta positive; ordinary expense entered amount positive and delta negative; negative expense rebate is introduced deliberately in Phase 031; transfer rules arrive in 033; opening balance may be signed and delta equals entered amount. Category requirements are kind-specific: income requires INCOME category, expense requires EXPENSE category, transfer/opening balance do not require fake categories.
+Therefore every new TransactionKind must express its effect through `accountDeltaMinor` without special-casing the balance engine.
 
-## 5. Files and symbols in scope
+## 3. Source evidence
 
-CREATE/MODIFY:
-- `feature/transactions/domain/TransactionKind.kt`
-- `TransactionRecord.kt`
-- `TransactionPolicy.kt` or narrowly named validator/calculator
-- transaction IDs in foundation if not already present
-- reconcile Phase-022 opening-balance seam
-- common tests
+Observed source transaction vocabulary:
 
-DO NOT MODIFY:
-- income/expense SQL creation queries
-- transaction entry UI
-- transfer pair model
-- card/installment behavior
+```text
+DO_TYPE 0 -> income   (180 rows)
+DO_TYPE 1 -> expense  (804 rows)
+DO_TYPE 3 -> transfer out leg  (161 rows)
+DO_TYPE 4 -> transfer in leg   (161 rows)
+DO_TYPE 7 -> opening balance   (49 rows)
+```
 
-Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
+Source numeric codes are migration provenance only. They never enter the canonical enum.
 
-## 6. Detailed design and implementation contract
+Resolved classification evidence:
 
-Conceptual record fields: transactionId, kind, financialDate, optional local time, accountId, enteredAmountMinor, accountDeltaMinor, currency, optional categoryId, optional memo/description placeholders already authorized by README, createdAt/updatedAt, lifecycle/provenance fields as needed. Currency must match account currency for ordinary income/expense in B1. Financial date is authoritative and timezone changes must not move it.
+```text
+income rows resolve to income categories
+expense rows resolve to expense categories
+```
 
-Implement pure policy functions that validate kind/category/account/currency and derive expected delta. Persistence must later reject a record whose stored delta disagrees with policy. Avoid a mutable transaction object whose kind can be changed arbitrarily after persistence; editing kind should be a controlled application operation later.
+## 4. Canonical vocabulary
 
-## 7. Implementation sequence
+```kotlin
+enum class TransactionKind {
+    INCOME,
+    EXPENSE,
+    TRANSFER_OUT,
+    TRANSFER_IN,
+    OPENING_BALANCE,
+}
 
-1. Run the inherited fast verification gate and inspect the current schema/contracts.
-2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
-3. Implement the smallest domain/application change that makes the target contract explicit.
-4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
-5. Wire the existing composition root; do not introduce a new DI framework.
-6. Add Android presentation only when this phase explicitly owns UI.
-7. Run focused tests, then inherited verification gates.
-8. Perform the manual proof below and inspect persisted state when relevant.
-9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
+enum class TransactionStatus {
+    POSTED,
+    VOIDED,
+}
+```
 
-## 8. Failure paths and edge cases
+Do **not** add:
 
-The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
+```text
+REFUND
+REBATE
+CARD_PURCHASE
+CARD_PAYMENT
+INSTALLMENT
+AUTOMATED
+```
 
-Phase-specific cases are included in the design and test contract above.
+Those are semantics/provenance around existing canonical financial kinds.
 
-## 9. Tests and manual proof
+## 5. Canonical TransactionRecord
 
-Tests form a truth table for every currently supported kind: income +100 -> +100 delta; expense +100 -> -100; opening +100 -> +100; opening -50 -> -50; income with expense category rejected; expense with income category rejected; transfer category absent; zero amount policy explicitly decided (reject normal income/expense); currency mismatch rejected. Phase 031 will add the negative-expense row to this truth table.
+Evolve the Phase-022 skeleton toward:
 
-All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
+```kotlin
+data class TransactionRecord(
+    val id: TransactionId,
+    val kind: TransactionKind,
+    val status: TransactionStatus,
+    val financialDate: LocalDate,
+    val occurredAt: LocalDateTime?,
+    val accountId: AccountId,
+    val currency: CurrencyCode,
+    val categoryId: CategoryId?,
+    val enteredAmountMinor: Long,
+    val accountDeltaMinor: Long,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+    val voidedAt: Instant?,
+)
+```
 
-## 10. Compatibility and non-goals
+Names may adapt to repository convention, but the semantic fields must remain distinct.
 
-- Preserve every invariant established through Phase 026.
-- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
-- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
-- Do not add speculative abstractions for hypothetical users/platforms.
+### `enteredAmountMinor`
 
-## 11. Completion checklist
+User/business amount in the transaction's financial meaning.
 
-- [ ] The target state in Section 4 exists in the real repository.
-- [ ] Every phase-specific invariant/test described above passes.
-- [ ] No out-of-scope subsystem was modified.
-- [ ] `verifyFast` is green and any owned migration/visual gate is green.
-- [ ] Manual proof was performed with synthetic data.
-- [ ] Repository is buildable, reviewable and commit-ready.
-- [ ] No private Money Manager data leaked into source/tests/artifacts.
+### `accountDeltaMinor`
 
-## 12. Commit
+Signed effect on the owning Account raw ledger balance.
 
-Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
+Never derive display sign later by guessing from account classification.
 
-## 13. Handoff to Phase 028
+## 6. Sign matrix
 
-Phase 028 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.
+The canonical matrix is:
+
+| Kind | Entered amount | Account delta | Category |
+|---|---:|---:|---|
+| INCOME | `> 0` | `+entered` | required INCOME |
+| EXPENSE | `> 0` ordinary | `-entered` | required EXPENSE |
+| EXPENSE | `< 0` rebate/correction | `-entered` = positive | required EXPENSE |
+| TRANSFER_OUT | `> 0` | `-entered` | none |
+| TRANSFER_IN | `> 0` | `+entered` | none |
+| OPENING_BALANCE | signed | `entered` | none |
+
+Zero is invalid for every user-created financial transaction in B1. Phase 022 may keep an explicit zero opening row for migration/provenance if already frozen there; normal creation UI should not create meaningless zero movement unless that phase's contract explicitly allows it.
+
+### Checked negation
+
+`-Long.MIN_VALUE` overflows. Every `-entered` rule must use checked arithmetic and reject values that cannot be represented.
+
+## 7. Asset/liability examples
+
+The same EXPENSE rule works for both classifications.
+
+### Asset purchase
+
+```text
+Cash account raw balance   +10,000
+Expense entered             +1,000
+account delta               -1,000
+new raw balance              9,000
+```
+
+### Liability/card purchase later
+
+```text
+Card raw balance                  0
+Expense entered              +5,000
+account delta                -5,000
+raw balance                  -5,000
+outstanding                   5,000
+```
+
+No card-specific balance formula is needed.
+
+### Expense rebate later
+
+```text
+Expense entered              -500
+account delta                 +500
+```
+
+For an asset account that increases cash; for a card liability it reduces amount owed. The classification does not alter the delta formula.
+
+## 8. Category validation
+
+Application/domain rules:
+
+```text
+INCOME  -> category required and kind = INCOME
+EXPENSE -> category required and kind = EXPENSE
+TRANSFER_OUT -> category must be absent
+TRANSFER_IN  -> category must be absent
+OPENING_BALANCE -> category must be absent
+```
+
+### Physical schema seam for historical migration
+
+`category_id` should remain physically nullable.
+
+Why: the supplied source already contains 49 historical category references that do not resolve today. User-created INCOME/EXPENSE must be strict, but later migration must be able to preserve unresolved source provenance without fabricating fake canonical categories.
+
+Do not weaken normal application validation merely because the physical column is nullable.
+
+## 9. Transaction lifecycle
+
+Introduce explicit non-destructive lifecycle:
+
+```text
+POSTED -> financially active
+VOIDED -> historically retained, excluded from balances/analytics unless explicitly requested
+```
+
+No ordinary hard-delete application use case.
+
+Void transition must retain:
+
+- TransactionId;
+- original kind;
+- original account/category;
+- amounts;
+- financial date;
+- created timestamp.
+
+Phase 023 balance queries must be modified in this phase to include only `POSTED` rows.
+
+## 10. SQLDelight schema evolution
+
+Reconcile the Phase-022 `transaction_record` table, conceptually adding:
+
+```text
+status
+category_id nullable
+voided_at nullable
+```
+
+Do not destroy/recreate opening-balance history in-place without a migration proof.
+
+Required FKs:
+
+```text
+account_id -> account RESTRICT
+category_id -> category RESTRICT
+```
+
+Currency contract remains compatible with Account currency.
+
+Required indexes should support:
+
+```text
+(account_id, status, financial_date)
+(kind, status, financial_date)
+(category_id, status, financial_date)
+```
+
+Inspect actual Phase-023 indexes and avoid duplicates.
+
+## 11. Tag association activation
+
+If Phase 026 deferred `transaction_tag`, activate it now against the final transaction PK.
+
+Association writes must eventually occur inside the same application transaction as transaction create/update when tags are supplied. The first tagged user-entry UX is later, so this phase only proves persistence integrity.
+
+## 12. Domain policy API
+
+Use a narrowly named pure policy rather than UI arithmetic:
+
+```kotlin
+interface TransactionPolicy {
+    fun validateAndDerive(
+        kind: TransactionKind,
+        enteredAmountMinor: Long,
+        account: Account,
+        category: Category?,
+    ): DerivedTransactionSemantics
+}
+
+data class DerivedTransactionSemantics(
+    val accountDeltaMinor: Long,
+)
+```
+
+The policy may validate account currency compatibility only when a MoneyAmount/CurrencyCode is included in the command. It must not query repositories itself.
+
+## 13. Files in scope
+
+### Create/modify
+
+```text
+TransactionKind
+TransactionStatus
+TransactionRecord
+TransactionPolicy / pure validator
+Transaction.sq
+transaction_tag relation if deferred
+balance SQL from Phase 023 to filter POSTED
+focused domain/schema/migration tests
+```
+
+### Do not modify
+
+- income/expense Android screens;
+- TransferPair model;
+- card profile;
+- installment plan;
+- automation;
+- analytics.
+
+## 14. Implementation sequence
+
+1. Write the complete sign-matrix tests first.
+2. Add TransactionStatus and category seam to domain record.
+3. Implement pure derivation with checked arithmetic.
+4. Evolve SQLDelight schema through migration.
+5. Update Phase-023 balance queries to filter POSTED.
+6. Activate transaction-tag relation if deferred.
+7. Add invalid category/kind tests.
+8. Add asset/liability examples using the same policy.
+9. Prove opening-balance rows migrate without semantic change.
+10. Run full financial-foundation regression suite.
+
+## 15. Required tests
+
+```text
+income_positive_derives_positive_delta
+income_zero_rejected
+income_negative_rejected
+expense_positive_derives_negative_delta
+expense_negative_derives_positive_delta
+expense_zero_rejected
+expense_long_min_value_rejected
+transfer_out_positive_derives_negative_delta
+transfer_in_positive_derives_positive_delta
+opening_balance_delta_equals_entered
+income_requires_income_category
+expense_requires_expense_category
+income_with_expense_category_rejected
+expense_with_income_category_rejected
+transfer_with_category_rejected
+opening_balance_with_category_rejected
+voided_transaction_excluded_from_balance
+posted_transaction_included_in_balance
+asset_and_liability_use_same_expense_delta_formula
+opening_balance_rows_survive_schema_migration
+fresh_schema_matches_migrated_schema
+```
+
+## 16. Manual proof
+
+Using synthetic records only:
+
+1. create an asset Account and liability Account fixture;
+2. derive +1000 income into asset;
+3. derive +250 expense from asset -> delta -250;
+4. derive +5000 expense on liability -> delta -5000;
+5. verify liability outstanding projection = +5000 through Phase-020 math;
+6. derive -500 expense rebate -> delta +500;
+7. mark one row VOIDED and prove balance changes without physical deletion;
+8. inspect migrated opening-balance row and confirm amounts unchanged.
+
+## 17. Non-goals
+
+- persistence application services for user income/expense;
+- UI;
+- transfer pairing;
+- fee semantics;
+- card statements;
+- migration of source data;
+- analytics.
+
+## 18. Completion checklist
+
+- [ ] TransactionKind vocabulary is frozen.
+- [ ] TransactionStatus is non-destructive.
+- [ ] entered vs delta semantics are explicit.
+- [ ] All sign rules use checked arithmetic.
+- [ ] Category-kind rules are enforced in domain/application policy.
+- [ ] Physical nullable category seam does not weaken user-created strictness.
+- [ ] Balance engine filters POSTED rows.
+- [ ] Opening-balance semantics survive migration.
+- [ ] Tag relation has an enforced FK if active.
+- [ ] Full regression suite is green.
+
+## 19. Handoff to Phase 028
+
+Phase 028 may persist user-created INCOME by resolving Account/Category and calling this exact policy. It must not calculate `accountDeltaMinor` independently and must not create an income-specific repository/table.

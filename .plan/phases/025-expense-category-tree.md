@@ -1,101 +1,205 @@
 # Phase 025 — Expense Category Tree
 
-**Target release:** development milestone release per `.plan/README.md`  
+**Target release:** `v0.2.0`  
 **Expected effort:** 2–3 focused hours  
-**Previous:** Phase 024  
-**Next:** Phase 026  
+**Previous:** Phase 024 — Income Category Tree  
+**Next:** Phase 026 — Tags and Transaction Tagging Foundation  
 **Risk:** Low–Medium  
+**Runtime behavior change:** Enables EXPENSE category configuration through the existing category aggregate  
+**Schema/persistence change:** No new table; may add query/index adjustments only
 
 ## 1. Outcome
 
-Add the expense-category hierarchy using the same canonical category table and repository contracts, without cloning the income implementation into a parallel subsystem.
+Extend the canonical Category subsystem to fully support `CategoryKind.EXPENSE`, proving that income and expense classification share one identity/lifecycle/hierarchy architecture while remaining impossible to cross-select accidentally.
 
-## 2. Why this phase follows Phase 024
+No `ExpenseCategory`, `expense_category`, or second repository may be introduced.
 
-Phase 024 has introduced the shared Category model/table/repository and has proven income roots/children plus archive semantics.
+## 2. Inherited state
 
-The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
+Phase 024 guarantees:
 
-## 3. Evidence and current anchors
+- stable `CategoryId`;
+- `CategoryKind` storage;
+- root + child B1 hierarchy;
+- archive vs selector visibility separation;
+- history-safe identity;
+- one SQLDelight category table/repository;
+- deterministic root/child queries.
 
-Money Manager category TYPE 1 is used by all resolved observed expense references in the supplied backup. The source also contains historical/unresolved references, so expense categories need the same stable-history behavior as income categories.
+Phase 025 extends that architecture only.
 
-Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
+## 3. Source evidence
 
-## 4. Target state
+Latest backup contains:
 
-Extend the existing category contracts to support `CategoryKind.EXPENSE`. Do not create `ExpenseCategory` as a second entity/table. Income and expense are classification kinds over one Category concept, while repository queries remain kind-specific to prevent accidental cross-selection.
+```text
+160 TYPE=1 category rows
+804 resolved DO_TYPE=1 transaction/category references
+```
 
-## 5. Files and symbols in scope
+Every resolved observed DO_TYPE=1 category reference joins to TYPE=1.
 
-MODIFY:
-- `CategoryKind.kt`
-- existing `CategoryRepository.kt`
-- existing `SqlDelightCategoryRepository.kt`
-- `Category.sq`
-- focused category tests
+That supports a strict rule:
 
-CREATE only if needed:
-- expense-specific fixture/test file
+> User-created EXPENSE transactions must reference an EXPENSE category, never an income category with a display convention.
 
-DO NOT MODIFY:
-- transaction persistence
-- category picker UI
-- budget model
-- analytics
-- migration implementation
+The same source also contains deleted/hidden category state and unresolved historical refs, so EXPENSE gets exactly the same archive/history behavior as INCOME.
 
-Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
+## 4. Target contract
 
-## 6. Detailed design and implementation contract
+No new entity types.
 
-Add kind-filtered selectable root/child queries and creation validation. A category may never change kind after creation once persisted; changing Income -> Expense would rewrite historical meaning. If a user concept changes meaning, create a new category and archive the old one. Parent and child must share kind. Names need only be unique within the sibling set if the UX requires it; do not impose global uniqueness across all categories.
+The existing use cases become kind-generic where semantics truly match:
 
-## 7. Implementation sequence
+```kotlin
+CreateCategory(kind = CategoryKind.EXPENSE, ...)
+ListCategoryRoots(kind = CategoryKind.EXPENSE)
+ListCategoryChildren(parentId)
+RenameCategory(id, name)
+MoveCategory(id, parentId)
+ArchiveCategory(id)
+```
 
-1. Run the inherited fast verification gate and inspect the current schema/contracts.
-2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
-3. Implement the smallest domain/application change that makes the target contract explicit.
-4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
-5. Wire the existing composition root; do not introduce a new DI framework.
-6. Add Android presentation only when this phase explicitly owns UI.
-7. Run focused tests, then inherited verification gates.
-8. Perform the manual proof below and inspect persisted state when relevant.
-9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
+If the Phase-024 implementation exposed an income-named creation wrapper for safety, keep it as a thin convenience facade or replace it with a typed kind parameter only if the repository remains easy to read.
 
-## 8. Failure paths and edge cases
+Do not create generic `Any`-based metadata or a plugin architecture.
 
-The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
+## 5. EXPENSE hierarchy rules
 
-Phase-specific cases are included in the design and test contract above.
+EXPENSE follows the same B1 hierarchy:
 
-## 9. Tests and manual proof
+```text
+Expense root
+  └─ Expense child
+```
 
-Tests: expense root/child creation; same visible name allowed across income vs expense if desired; parent-kind mismatch rejected; kind mutation unsupported; archive/restore; income queries never return expense rows and vice versa; historical get-by-ID works for archived rows. Manual proof with Food -> Restaurants and an identically named income category in another kind.
+Forbidden:
 
-All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
+```text
+Expense child -> Income root
+Income child  -> Expense root
+Expense child -> Expense child -> another child
+```
 
-## 10. Compatibility and non-goals
+Kind is immutable after a category has been persisted. Changing INCOME to EXPENSE would reinterpret history and is therefore not an ordinary edit.
 
-- Preserve every invariant established through Phase 024.
-- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
-- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
-- Do not add speculative abstractions for hypothetical users/platforms.
+## 6. Query behavior
 
-## 11. Completion checklist
+Required query/application behavior:
 
-- [ ] The target state in Section 4 exists in the real repository.
-- [ ] Every phase-specific invariant/test described above passes.
-- [ ] No out-of-scope subsystem was modified.
-- [ ] `verifyFast` is green and any owned migration/visual gate is green.
-- [ ] Manual proof was performed with synthetic data.
-- [ ] Repository is buildable, reviewable and commit-ready.
-- [ ] No private Money Manager data leaked into source/tests/artifacts.
+```text
+listRoots(INCOME)  -> income only
+listRoots(EXPENSE) -> expense only
+listChildren(root) -> same-kind children only by invariant
+get(id)            -> any kind, including archived historical row
+```
 
-## 12. Commit
+Default selector reads exclude:
 
-Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
+- archived categories;
+- `visibleInSelectors=false` categories.
 
-## 13. Handoff to Phase 026
+Direct history reads do not.
 
-Phase 026 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.
+## 7. Persistence and migration
+
+Prefer **no schema migration** if Phase 024 already persisted the closed `CategoryKind` vocabulary.
+
+If Phase 024 deliberately restricted a DB CHECK to INCOME only, Phase 025 must widen it through a normal SQLDelight migration and prove fresh/migrated schema equivalence. Do not silently drop constraints.
+
+Indexes from Phase 024 should already satisfy kind-filtered tree queries. Inspect query plans before adding redundant indexes.
+
+## 8. Files and symbols in scope
+
+### Modify
+
+- Category application creation policy;
+- category tests/fixtures;
+- repository queries only if kind filtering is incomplete;
+- migration only if necessary because of actual Phase-024 schema.
+
+### Create only if it improves test clarity
+
+- dedicated expense-category policy test fixture.
+
+### Do not modify
+
+- TransactionRecord;
+- transaction repository;
+- Account balance engine;
+- Android category picker;
+- budget semantics;
+- tags.
+
+## 9. Implementation sequence
+
+1. Re-read Phase-024 handoff and current schema.
+2. Add failing EXPENSE root/child tests.
+3. Enable EXPENSE creation using the existing policy/repository.
+4. Add cross-kind parent rejection tests from both directions.
+5. Prove kind immutability.
+6. Inspect SQL query plans for root/child EXPENSE reads.
+7. Verify no second table/repository/package was created.
+8. Run complete category test suite.
+
+## 10. Required tests
+
+```text
+expense_root_creation_succeeds
+expense_child_creation_succeeds
+expense_child_under_income_parent_rejected
+income_child_under_expense_parent_rejected
+category_kind_change_rejected
+income_query_never_returns_expense
+expense_query_never_returns_income
+archived_expense_still_gettable_by_id
+hidden_expense_omitted_from_selector_query
+same_visible_name_allowed_across_income_and_expense
+```
+
+If same-parent name uniqueness is implemented, test normalization explicitly for both kinds.
+
+## 11. Manual proof
+
+Create synthetic roots:
+
+```text
+Income -> Salary
+Expense -> Food -> Dining
+```
+
+Then verify:
+
+- income selector query cannot see Food;
+- expense selector query cannot see Salary;
+- cross-kind re-parent fails;
+- archive Dining removes it from default selection but `get(DiningId)` still resolves.
+
+## 12. Compatibility
+
+No existing Phase-024 CategoryId changes.
+
+No transaction rows exist yet besides OPENING_BALANCE, which does not require a category. Therefore this phase can finish without touching transaction persistence.
+
+## 13. Non-goals
+
+- picker UX;
+- category colors/icons;
+- category import;
+- spending analytics;
+- category budgets;
+- tag behavior.
+
+## 14. Completion checklist
+
+- [ ] EXPENSE is supported through the same Category model.
+- [ ] No duplicate category architecture exists.
+- [ ] Kind immutability is enforced.
+- [ ] Cross-kind hierarchy is impossible.
+- [ ] Selector/history lifecycle behavior matches INCOME.
+- [ ] Query plans remain bounded and indexed.
+- [ ] All category tests are green.
+
+## 15. Handoff to Phase 026
+
+Income/expense classification is now stable. Phase 026 may add orthogonal Tags, but a Tag must never acquire CategoryKind or become a substitute classification tree.

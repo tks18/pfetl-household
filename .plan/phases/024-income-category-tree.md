@@ -1,106 +1,356 @@
 # Phase 024 — Income Category Tree
 
-**Target release:** development milestone release per `.plan/README.md`  
-**Expected effort:** 2–3 focused hours  
-**Previous:** Phase 023  
-**Next:** Phase 025  
-**Risk:** Low–Medium  
+**Target release:** `v0.2.0`  
+**Expected effort:** 3–4 focused hours  
+**Previous:** Phase 023 — Account Balance Engine  
+**Next:** Phase 025 — Expense Category Tree  
+**Risk:** Medium  
+**Runtime behavior change:** Adds canonical income classification persistence; no transaction-entry UI yet  
+**Schema/persistence change:** Yes — adds `category` persistence and hierarchy indexes
 
 ## 1. Outcome
 
-Create the canonical income-category hierarchy and persistence model used by future income entry, analytics and Money Manager migration. This phase owns category identity, hierarchy, ordering and historical lifecycle for income categories only. It does not build the category picker UI.
+Create the canonical Category aggregate and prove the INCOME branch end to end: stable identity, bounded hierarchy, ordering, lifecycle, selector visibility, persistence, history-safe mutation, and kind-specific reads.
+
+This phase does **not** create an `IncomeCategory` table. It creates the shared Category concept that Phase 025 extends with EXPENSE.
+
+At phase end the repository can answer, deterministically:
+
+```text
+Which active income roots exist?
+Which active children belong to root X?
+How is an archived historical category rendered?
+Can a referenced category be hard-deleted?  -> no
+Can hierarchy edits rewrite transaction history? -> no
+```
 
 ## 2. Why this phase follows Phase 023
 
-Phase 023 guarantees exact currency/money types, accounts, opening-balance ledger semantics and a balance engine. No general transaction model or category persistence exists yet.
+Phase 023 freezes the financial foundation:
 
-The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
+```text
+MoneyAmount
+ExactExchangeRateFact
+AccountGroup
+Account
+AccountClassification
+AccountBehavior
+Account policy state
+OPENING_BALANCE
+raw balance algebra
+```
 
-## 3. Evidence and current anchors
+No general income/expense classification exists yet. Category identity must exist before the first user-created INCOME transaction in Phase 028.
 
-The later Money Manager backup contains category TYPE 0 rows referenced by observed income transactions. Historical source data also demonstrates that category rows and parent relationships can change over time, and some transaction category references no longer resolve against the current category table. The canonical model must therefore preserve historical references instead of treating category configuration as disposable UI state.
+Nothing in this phase may redefine Account balance or money semantics.
 
-Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
+## 3. Source archaeology and evidence anchors
 
-## 4. Target state
+Latest supplied Money Manager backup:
 
-Category is a stable financial-classification entity, not a display string. Define `CategoryId`, `CategoryKind.INCOME`, optional `parentCategoryId`, display name, sort order, lifecycle and selector visibility. Restrict the hierarchy to two levels for B1: root and one child level, matching the workflow we need without inventing an arbitrary tree engine. A child must have the same kind as its parent. Root has no parent. Referenced categories are archived/hidden rather than hard-deleted.
+```text
+ZCATEGORY rows                       212
+TYPE = 0 observed income categories  52
+TYPE = 1 observed expense categories 160
+```
 
-## 5. Files and symbols in scope
+Resolved transaction/category evidence shows:
 
-CREATE:
-- `shared/.../feature/categories/domain/Category.kt`
-- `shared/.../feature/categories/domain/CategoryKind.kt`
-- `shared/.../feature/categories/application/port/CategoryRepository.kt`
-- `shared/.../feature/categories/data/SqlDelightCategoryRepository.kt`
-- `shared/src/commonMain/sqldelight/household/Category.sq`
-- focused common/database tests
+```text
+DO_TYPE 0 -> ZCATEGORY.TYPE 0 only
+DO_TYPE 1 -> ZCATEGORY.TYPE 1 only
+```
 
-MODIFY:
-- Household SQLDelight schema/migration registration created in Phase 015
-- shared composition root only enough to expose the repository
+Historical evidence also matters:
 
-DO NOT MODIFY:
-- Android transaction entry
-- expense categories
-- transaction table
-- tags
-- analytics
-- MMBAK migration code
+```text
+49 transaction category references no longer resolve
+11 category parent references no longer resolve
+```
 
-Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
+Money Manager uses `pUid = "0"` as a root sentinel. After treating that sentinel and missing historical parents correctly, the currently resolvable tree is root + child. Household therefore freezes **two canonical levels for B1** rather than inventing an arbitrary recursive taxonomy engine.
 
-## 6. Detailed design and implementation contract
+Source IDs/names are migration evidence, not canonical identity or fixtures.
 
-Persist one `category` table capable of holding both kinds later, but Phase 024 creates and exercises INCOME rows only. Use stable text UUID key; kind as constrained text; parent ID nullable self-reference with `ON DELETE RESTRICT`; normalized non-empty name; explicit sort order; lifecycle state; selector visibility. Add indexes for `(kind, lifecycle, sort_order)` and parent lookup only if query plans justify them. Repository methods should include observe/list selectable income roots, list children, get by ID, create, rename/reorder, archive and restore. Do not expose raw SQLDelight rows.
+## 4. Canonical contracts
 
-Validation cases: blank name rejected; child of expense kind impossible in this phase; self-parent rejected; parent must exist and be active enough for new selection; hard delete of a referenced/historical category is not an application operation. Renaming/reordering changes current presentation only and must not alter transaction history later.
+Create in shared domain:
 
-## 7. Implementation sequence
+```kotlin
+@JvmInline
+value class CategoryId(val value: String)
 
-1. Run the inherited fast verification gate and inspect the current schema/contracts.
-2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
-3. Implement the smallest domain/application change that makes the target contract explicit.
-4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
-5. Wire the existing composition root; do not introduce a new DI framework.
-6. Add Android presentation only when this phase explicitly owns UI.
-7. Run focused tests, then inherited verification gates.
-8. Perform the manual proof below and inspect persisted state when relevant.
-9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
+enum class CategoryKind {
+    INCOME,
+    EXPENSE,
+}
 
-## 8. Failure paths and edge cases
+enum class CategoryLifecycle {
+    ACTIVE,
+    ARCHIVED,
+}
 
-The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
+data class Category(
+    val id: CategoryId,
+    val kind: CategoryKind,
+    val name: String,
+    val parentId: CategoryId?,
+    val sortOrder: Int,
+    val lifecycle: CategoryLifecycle,
+    val visibleInSelectors: Boolean,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+```
 
-Phase-specific cases are included in the design and test contract above.
+Phase 024 may persist the full `CategoryKind` enum even though only INCOME creation is exposed until Phase 025. That avoids a schema migration merely to add the second known kind.
 
-## 9. Tests and manual proof
+### Root
 
-Tests must prove: stable ID survives rename; root/child ordering; child cannot cross kind; self-parent rejected; archive removes from selectable query but `getById` still resolves; restoring works; FK prevents unsafe deletion; migration fresh/upgrade equivalence. Manual proof: create Salary -> Bonus hierarchy, archive Bonus, verify it disappears from selectable children but remains addressable by ID.
+```text
+parentId = null
+```
 
-All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
+### Child
 
-## 10. Compatibility and non-goals
+```text
+parentId = existing CategoryId
+parent.kind = child.kind
+parent.parentId = null
+```
 
-- Preserve every invariant established through Phase 023.
-- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
-- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
-- Do not add speculative abstractions for hypothetical users/platforms.
+A child may not become a parent of another child in B1.
 
-## 11. Completion checklist
+## 5. Identity and history invariants
 
-- [ ] The target state in Section 4 exists in the real repository.
-- [ ] Every phase-specific invariant/test described above passes.
-- [ ] No out-of-scope subsystem was modified.
-- [ ] `verifyFast` is green and any owned migration/visual gate is green.
-- [ ] Manual proof was performed with synthetic data.
-- [ ] Repository is buildable, reviewable and commit-ready.
-- [ ] No private Money Manager data leaked into source/tests/artifacts.
+`CategoryId` is financial history identity. It is not derived from:
 
-## 12. Commit
+- name;
+- parent;
+- sort position;
+- source UID;
+- current visibility.
 
-Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
+Renaming:
 
-## 13. Handoff to Phase 025
+```text
+Food -> Dining
+```
 
-Phase 025 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.
+must leave existing transaction references untouched.
+
+Re-parenting changes current navigation only. It does not rewrite old transaction rows.
+
+A category referenced by financial history is archived/hidden, not hard-deleted.
+
+## 6. SQLDelight schema
+
+Add one canonical table, conceptually:
+
+```sql
+CREATE TABLE category (
+    category_id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    parent_category_id TEXT NULL,
+    sort_order INTEGER NOT NULL,
+    lifecycle TEXT NOT NULL,
+    visible_in_selectors INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL,
+    FOREIGN KEY(parent_category_id)
+        REFERENCES category(category_id)
+        ON DELETE RESTRICT
+);
+```
+
+Use CHECK constraints or adapter validation for stored enum values where SQLDelight conventions allow it.
+
+Required indexes:
+
+```text
+(kind, lifecycle, parent_category_id, sort_order)
+(parent_category_id)
+```
+
+Do not add a unique constraint on `(kind, name)` globally. Duplicate visible names can exist under different parents.
+
+If same-parent duplicate names are rejected, make that an application rule with a documented normalization policy, not a case-sensitive SQLite accident.
+
+## 7. Repository/application boundary
+
+Define a focused repository port, for example:
+
+```kotlin
+interface CategoryRepository {
+    suspend fun get(id: CategoryId): Category?
+    suspend fun listRoots(kind: CategoryKind, includeArchived: Boolean = false): List<Category>
+    suspend fun listChildren(parentId: CategoryId, includeArchived: Boolean = false): List<Category>
+    suspend fun insert(category: Category)
+    suspend fun update(category: Category)
+    suspend fun isReferenced(id: CategoryId): Boolean
+}
+```
+
+Application use cases own:
+
+```text
+CreateIncomeCategory
+RenameCategory
+MoveCategory
+SetCategoryVisibility
+ArchiveCategory
+```
+
+The repository does not decide hierarchy policy.
+
+## 8. Validation rules
+
+For Phase 024 creation:
+
+```text
+kind = INCOME only
+name trimmed and non-blank
+sortOrder >= 0
+parent absent -> root
+parent present -> parent exists
+parent.kind = INCOME
+parent.parentId = null
+parent != self
+parent must not be ARCHIVED for new child creation
+```
+
+Move rules must reject:
+
+- self-parenting;
+- child-under-child;
+- cross-kind parent;
+- unknown parent;
+- moving an archived category back into selectors implicitly.
+
+Archive is explicit. Visibility does not equal lifecycle.
+
+## 9. Historical unresolved source references
+
+Do **not** create synthetic categories such as `Unknown` merely because source archaeology contains unresolved UIDs.
+
+This phase only guarantees that canonical category identities, once created, are not destructively removed.
+
+Later migration may preserve an unresolved source category reference as provenance without a canonical `CategoryId`. Do not make future migration impossible by assuming every historical source row must resolve to this table.
+
+## 10. Files and symbols in scope
+
+### Create
+
+```text
+shared/.../categories/domain/Category.kt
+shared/.../categories/domain/CategoryId.kt
+shared/.../categories/domain/CategoryKind.kt
+shared/.../categories/domain/CategoryLifecycle.kt
+shared/.../categories/application/CategoryRepository.kt
+shared/.../categories/application/<category use cases>
+shared/.../categories/data/SqlDelightCategoryRepository.kt
+shared/src/commonMain/sqldelight/household/Category.sq
+focused domain/repository/migration tests
+```
+
+Use the actual package convention established by Phases 001–023 rather than creating a competing package tree if names differ.
+
+### Modify
+
+- Household SQLDelight migration/version;
+- shared composition root;
+- database test fixture builders.
+
+### Explicitly do not modify
+
+- TransactionRecord schema from Phase 022;
+- Account balance queries;
+- Android entry screens;
+- EXPENSE category creation;
+- tags;
+- budgets;
+- analytics;
+- Money Manager migration.
+
+## 11. Implementation sequence
+
+1. Add typed category contracts.
+2. Write hierarchy-policy tests before repository wiring.
+3. Add schema and migration.
+4. Implement SQLDelight adapters and deterministic ordering.
+5. Add income-only creation/update/archive application use cases.
+6. Add reference-aware hard-delete guard; expose no public destructive delete use case.
+7. Add schema migration round-trip test.
+8. Wire composition root.
+9. Prove historical rendering can request archived category by ID.
+10. Stop before Phase 025 behavior.
+
+## 12. Tests
+
+Required named behaviors:
+
+```text
+income_root_creation_succeeds
+income_child_creation_succeeds
+blank_name_rejected
+child_of_child_rejected
+cross_kind_parent_rejected_once_expense_fixture_is_available
+self_parent_rejected
+archive_does_not_change_category_id
+hidden_category_remains_readable_by_id
+archived_category_omitted_from_default_selector_query
+referenced_category_has_no_hard_delete_path
+roots_are_ordered_by_sort_then_stable_id
+children_are_ordered_by_sort_then_stable_id
+fresh_schema_matches_migrated_schema
+```
+
+Use synthetic fixtures only.
+
+## 13. Manual proof
+
+Using a debug database:
+
+1. create two INCOME roots;
+2. create children under one root;
+3. rename one child and verify ID unchanged;
+4. hide it from selectors and verify direct `get(id)` still works;
+5. archive it and verify history read still works;
+6. attempt child-under-child and prove rejection;
+7. inspect foreign keys and indexes.
+
+## 14. Non-goals
+
+- category picker UI;
+- arbitrary-depth hierarchy;
+- icons/colors per category;
+- budgeting;
+- source migration;
+- category analytics;
+- automatic category inference.
+
+## 15. Completion checklist
+
+- [ ] Category contracts are typed and immutable.
+- [ ] INCOME root/child hierarchy is persisted.
+- [ ] Two-level bound is enforced intentionally.
+- [ ] Category identity survives rename/move/archive.
+- [ ] Lifecycle and selector visibility are independent.
+- [ ] Hard deletion cannot invalidate history.
+- [ ] SQLDelight migration and indexes are verified.
+- [ ] No transaction/account semantics changed.
+- [ ] All focused tests are green.
+
+## 16. Commit and handoff
+
+Suggested semantic commits:
+
+```text
+feat(categories): add canonical category contracts
+feat(categories): persist income category hierarchy
+```
+
+### Handoff to Phase 025
+
+Phase 025 may enable EXPENSE through the **same** Category aggregate/table/repository. It must not create a parallel ExpenseCategory architecture or weaken the history/lifecycle invariants frozen here.

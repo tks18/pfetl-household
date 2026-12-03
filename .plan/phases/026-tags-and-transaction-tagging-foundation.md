@@ -1,99 +1,249 @@
 # Phase 026 — Tags and Transaction Tagging Foundation
 
-**Target release:** development milestone release per `.plan/README.md`  
-**Expected effort:** 2–3 focused hours  
-**Previous:** Phase 025  
-**Next:** Phase 027  
-**Risk:** Low–Medium  
+**Target release:** `v0.2.0`  
+**Expected effort:** 3 focused hours  
+**Previous:** Phase 025 — Expense Category Tree  
+**Next:** Phase 027 — Canonical Transaction Sign and Validation Model  
+**Risk:** Medium  
+**Runtime behavior change:** Adds user-defined tag persistence; no tag picker yet  
+**Schema/persistence change:** Yes — adds `tag`; transaction association is activated only when the final transaction FK contract exists
 
 ## 1. Outcome
 
-Introduce stable user-defined tags and the many-to-many transaction-tag relation as an orthogonal labeling system. This phase creates the data model only; tag selection UX remains Phase 042.
+Introduce Tags as stable, user-defined, many-to-many labels that are deliberately **orthogonal** to financial classification.
 
-## 2. Why this phase follows Phase 025
+Category answers:
 
-Phases 024-025 provide category classification. No canonical transaction table exists until Phase 027, so this phase may create the tag entity now but must coordinate the join table so it becomes active only once TransactionId persistence exists.
+> What kind of income/expense is this?
 
-The previous phase handoff is the inherited-state authority. If the repository contradicts it, stop and reconcile the plan before inventing a parallel design.
+Tag answers:
 
-## 3. Evidence and current anchors
+> What additional labels do I want attached to this transaction?
 
-The supplied Money Manager backups have TAG rows but transaction-tag usage is effectively empty for the user's current data. Therefore we preserve the useful capability without reverse-engineering unsupported source enum behavior.
+Those meanings must not collapse into one another.
 
-Private Money Manager values are archaeology evidence only. Do not copy real names, amounts or transaction text into fixtures, screenshots or logs.
+## 2. Source evidence
 
-## 4. Target state
+Latest backup contains:
 
-Tag is not a category and carries no income/expense kind. Define `TagId`, display name, sort order, lifecycle/selector visibility. Tags may be attached to any future transaction kind that the application allows. Use a single `transaction_tag` join table once the transaction FK exists; do not store comma-separated IDs or JSON arrays on transactions.
+```text
+TAG rows    2
+TX_TAG rows 0
+```
 
-## 5. Files and symbols in scope
+So the source proves the feature exists, but the user's current history does not provide enough evidence to reverse-engineer undocumented tag semantics.
 
-CREATE:
-- `feature/categories/domain/Tag.kt` or dedicated `feature/tags/` package consistent with repository convention
-- TagRepository + SQLDelight adapter
-- `Tag.sq`
-- tag tests
+Household therefore implements the useful primitive only:
 
-PREPARE but do not prematurely activate:
-- transaction-tag schema migration can be deferred to Phase 027 if FK ordering requires it
+- stable tag identity;
+- name/order/lifecycle;
+- many-to-many transaction relation;
+- no source-specific enum assumptions.
 
-DO NOT MODIFY:
-- income/expense entry screens
-- category hierarchy
-- analytics filters
-- MMBAK tag migration
+## 3. Canonical contracts
 
-Use the exact repository paths established by earlier phases. If an approved rename exists, extend the equivalent seam and record it in the handoff; do not create a second architecture.
+```kotlin
+@JvmInline
+value class TagId(val value: String)
 
-## 6. Detailed design and implementation contract
+enum class TagLifecycle {
+    ACTIVE,
+    ARCHIVED,
+}
 
-Tag names are normalized/non-empty; IDs stable across rename; archive removes from selection but preserves historical links. Duplicate-name policy should be case-insensitive within active tags to avoid visually indistinguishable chips. The repository exposes list selectable, get by ID, create, rename/reorder, archive/restore. Phase 027 will own the final join FK because it owns `transaction_record`.
+data class Tag(
+    val id: TagId,
+    val name: String,
+    val sortOrder: Int,
+    val lifecycle: TagLifecycle,
+    val visibleInSelectors: Boolean,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+```
 
-## 7. Implementation sequence
+A Tag has no:
 
-1. Run the inherited fast verification gate and inspect the current schema/contracts.
-2. Write the phase-specific domain/behavior tests before broad implementation where the rule is finance-sensitive.
-3. Implement the smallest domain/application change that makes the target contract explicit.
-4. Add or modify SQLDelight schema/query/migration only when this phase owns persistence.
-5. Wire the existing composition root; do not introduce a new DI framework.
-6. Add Android presentation only when this phase explicitly owns UI.
-7. Run focused tests, then inherited verification gates.
-8. Perform the manual proof below and inspect persisted state when relevant.
-9. Review the diff against the Do-not-modify/non-goal boundaries before committing.
+- CategoryKind;
+- account ownership;
+- amount;
+- financial delta;
+- parent hierarchy in B1.
 
-## 8. Failure paths and edge cases
+## 4. Identity and lifecycle
 
-The implementation must fail explicitly rather than defaulting money, category, account, currency or identity values. Invalid state must not leave partial persisted rows. Historical identities must remain resolvable after current configuration changes. Any overflow, missing FK, invalid lifecycle or incompatible classification discovered by this phase is an application/domain failure, not a reason to coerce data silently.
+TagId is stable across rename/archive.
 
-Phase-specific cases are included in the design and test contract above.
+Referenced Tags are archived rather than hard-deleted.
 
-## 9. Tests and manual proof
+Selector visibility and lifecycle remain independent for the same reason as categories.
 
-Tests: rename preserves ID; archive preserves retrieval; duplicate normalized active name rejected; no category dependency; ordering stable. Handoff must state whether `transaction_tag` was deferred to 027 and why.
+A transaction losing a Tag later does not delete the Tag itself.
 
-All fixtures are synthetic. Run `verifyFast`; run migration/visual gates when this phase changes those surfaces.
+## 5. SQLDelight persistence
 
-## 10. Compatibility and non-goals
+Add:
 
-- Preserve every invariant established through Phase 025.
-- Do not pull transfer, card, installment, automation, evidence, backup, migration or analytics implementation forward unless explicitly named above.
-- Do not redesign the M0 design system or M1 money/account contracts to make this phase easier.
-- Do not add speculative abstractions for hypothetical users/platforms.
+```sql
+CREATE TABLE tag (
+    tag_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL,
+    lifecycle TEXT NOT NULL,
+    visible_in_selectors INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL
+);
+```
 
-## 11. Completion checklist
+Index selector order appropriately.
 
-- [ ] The target state in Section 4 exists in the real repository.
-- [ ] Every phase-specific invariant/test described above passes.
-- [ ] No out-of-scope subsystem was modified.
-- [ ] `verifyFast` is green and any owned migration/visual gate is green.
-- [ ] Manual proof was performed with synthetic data.
-- [ ] Repository is buildable, reviewable and commit-ready.
-- [ ] No private Money Manager data leaked into source/tests/artifacts.
+### Transaction relation timing
 
-## 12. Commit
+Phase 022 has an initial `transaction_record` skeleton. Phase 027 owns the final canonical transaction vocabulary/schema reconciliation.
 
-Use one or two semantic commits reflecting the actual behavior, not the phase number alone.
+Therefore choose one of two safe implementations based on the actual SQLDelight migration state:
 
-## 13. Handoff to Phase 027
+**Preferred:** create `transaction_tag` in Phase 027 when the final transaction FK is frozen.
 
-Phase 027 may assume the Outcome and Target State above are implemented and verified, and nothing listed as a non-goal has been pulled forward. The handoff should record any approved path rename or architecture amendment; otherwise the next phase reads the repository directly.
+**Allowed:** create it now only if the existing Phase-022 `transaction_record(transaction_id)` is already the permanent PK seam and the migration will not need destructive recreation.
+
+Never create a relation with disabled/unenforced foreign keys merely to finish this phase.
+
+Final relation must be:
+
+```sql
+CREATE TABLE transaction_tag (
+    transaction_id TEXT NOT NULL,
+    tag_id TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(transaction_id, tag_id),
+    FOREIGN KEY(transaction_id) REFERENCES transaction_record(transaction_id) ON DELETE CASCADE,
+    FOREIGN KEY(tag_id) REFERENCES tag(tag_id) ON DELETE RESTRICT
+);
+```
+
+`ON DELETE CASCADE` applies only if a transaction row is physically removed by a controlled migration/test. Normal financial deletion later should use transaction lifecycle/void semantics, not physical row deletion.
+
+## 6. Repository ports
+
+```kotlin
+interface TagRepository {
+    suspend fun get(id: TagId): Tag?
+    suspend fun listSelectable(): List<Tag>
+    suspend fun insert(tag: Tag)
+    suspend fun update(tag: Tag)
+    suspend fun isReferenced(id: TagId): Boolean
+}
+```
+
+Do not add `setTagsForTransaction()` until the relation is active and transaction write orchestration can make it atomic.
+
+## 7. Application use cases
+
+This phase may implement:
+
+```text
+CreateTag
+RenameTag
+SetTagVisibility
+ArchiveTag
+```
+
+It does not implement transaction-tag editing UX.
+
+## 8. Validation
+
+```text
+name trimmed/non-blank
+sortOrder >= 0
+TagId generated by injected IdGenerator
+archive does not mutate identity
+hard delete unavailable for referenced tag
+```
+
+Do not infer uniqueness from SQLite collation. If same-name tags are rejected, define normalization explicitly.
+
+## 9. Files in scope
+
+### Create
+
+```text
+shared/.../tags/domain/Tag.kt
+shared/.../tags/domain/TagId.kt
+shared/.../tags/application/TagRepository.kt
+shared/.../tags/application/<tag use cases>
+shared/.../tags/data/SqlDelightTagRepository.kt
+shared/src/commonMain/sqldelight/household/Tag.sq
+focused tests
+```
+
+### Modify
+
+- SQLDelight migration/version;
+- composition root;
+- transaction schema only if the safe relation timing rule above is satisfied.
+
+### Do not modify
+
+- Category hierarchy;
+- transaction sign policy;
+- Android entry UI;
+- analytics/search;
+- tag picker/chips (Phase 042).
+
+## 10. Implementation sequence
+
+1. Add TagId/Tag contracts.
+2. Add tag persistence/migration.
+3. Add repository/application lifecycle operations.
+4. Decide relation timing from actual Phase-022 schema, documenting the decision in handoff.
+5. If relation deferred, add an explicit Phase-027 TODO in planning/implementation notes, not dormant broken SQL.
+6. Test archive/history behavior.
+7. Run schema migration equivalence.
+
+## 11. Tests
+
+```text
+tag_creation_round_trips
+blank_tag_name_rejected
+tag_rename_preserves_id
+tag_archive_preserves_history_identity
+archived_tag_not_selectable
+tag_visibility_false_not_equal_archived
+transaction_tag_duplicate_pair_rejected   # when relation active
+transaction_tag_fk_enforced               # when relation active
+```
+
+## 12. Manual proof
+
+Using synthetic tags:
+
+1. create two tags;
+2. rename one;
+3. hide one;
+4. archive one;
+5. inspect DB rows and indexes;
+6. if association table is active, attach both to one synthetic transaction fixture and prove duplicate attachment fails.
+
+## 13. Non-goals
+
+- hierarchical tags;
+- colors/icons;
+- tag analytics;
+- free-text tag creation in transaction editor;
+- source TX_TAG migration;
+- tag suggestions.
+
+## 14. Completion checklist
+
+- [ ] Tag is independent of Category.
+- [ ] Stable TagId and lifecycle are persisted.
+- [ ] No CSV/JSON tag-ID storage exists.
+- [ ] Transaction association is either safely active with FKs or explicitly deferred to Phase 027.
+- [ ] No UI scope pulled forward.
+- [ ] Tests and migration checks are green.
+
+## 15. Handoff to Phase 027
+
+Phase 027 owns the final TransactionRecord contract. If `transaction_tag` was deferred, Phase 027 must activate it after the permanent transaction PK/FK shape is frozen.

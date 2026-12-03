@@ -1273,16 +1273,16 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [ ] | **031** | [Expense Rebate and Correction Semantics](phases/031-expense-rebate-and-correction-semantics.md) | `v0.3.0` |
 | [ ] | **032** | [Expense Entry Experience](phases/032-expense-entry-experience.md) | `v0.3.0` |
 | [ ] | **033** | [Paired Transfer Persistence](phases/033-paired-transfer-persistence.md) | `v0.3.0` |
-| [ ] | **034** | [Cross-Currency Transfer Facts](phases/034-cross-currency-transfer-facts.md) | `v0.3.0` |
-| [ ] | **035** | [Transfer Entry Experience](phases/035-transfer-entry-experience.md) | `v0.3.0` |
-| [ ] | **036** | [Transfer Editing Atomicity](phases/036-transfer-editing-atomicity.md) | `v0.3.0` |
-| [ ] | **037** | [Transfer Deletion and Historical Integrity](phases/037-transfer-deletion-and-historical-integrity.md) | `v0.3.0` |
-| [ ] | **038** | [Transfer Fee Linkage](phases/038-transfer-fee-linkage.md) | `v0.3.0` |
-| [ ] | **039** | [Transfer-as-Expense Policy](phases/039-transfer-as-expense-policy.md) | `v0.3.0` |
+| [ ] | **034** | [Transfer Creation Service and Validation](phases/034-transfer-creation-service-and-validation.md) | `v0.3.0` |
+| [ ] | **035** | [Cross-Currency Transfer Facts](phases/035-cross-currency-transfer-facts.md) | `v0.3.0` |
+| [ ] | **036** | [Transfer Entry Experience](phases/036-transfer-entry-experience.md) | `v0.3.0` |
+| [ ] | **037** | [Transfer Editing and Atomic Replacement](phases/037-transfer-editing-and-atomic-replacement.md) | `v0.3.0` |
+| [ ] | **038** | [Transfer Deletion and Historical Integrity](phases/038-transfer-deletion-and-historical-integrity.md) | `v0.3.0` |
+| [ ] | **039** | [Transfer Fee Semantics and Transfer-as-Expense Policy](phases/039-transfer-fee-semantics-and-transfer-as-expense-policy.md) | `v0.3.0` |
 | [ ] | **040** | [Hierarchical Category Picker](phases/040-hierarchical-category-picker.md) | `v0.3.0` |
 | [ ] | **041** | [Grouped Account Picker](phases/041-grouped-account-picker.md) | `v0.3.0` |
 | [ ] | **042** | [Tag Picker and Tag Chips](phases/042-tag-picker-and-tag-chips.md) | `v0.3.0` |
-| [ ] | **043** | [Description, Memo and Payee Model](phases/043-description-memo-and-payee-model.md) | `v0.3.0` |
+| [ ] | **043** | [Description and Payee Model](phases/043-description-and-payee-model.md) | `v0.3.0` |
 | [ ] | **044** | [Autocomplete and Recent-Value Suggestions](phases/044-autocomplete-and-recent-value-suggestions.md) | `v0.3.0` |
 | [ ] | **045** | [Financial Date, Optional Time and Time-Zone Semantics](phases/045-financial-date-optional-time-and-time-zone-semantics.md) | `v0.3.0` |
 | [ ] | **046** | [Input Order, Continuous Entry and IME Flow](phases/046-input-order-continuous-entry-and-ime-flow.md) | `v0.3.0` |
