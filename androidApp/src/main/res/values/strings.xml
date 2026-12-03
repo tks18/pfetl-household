@@ -46,4 +46,11 @@
     <string name="cd_finance_role_expense">Expense semantic indicator</string>
     <string name="cd_finance_role_neutral">Neutral semantic indicator</string>
     <string name="cd_finance_role_warning">Warning semantic indicator</string>
+
+    <string name="motion_preview_title">Semantic motion state</string>
+    <string name="motion_preview_standard_badge">Standard motion</string>
+    <string name="motion_preview_reduced_badge">Reduced motion</string>
+    <string name="motion_preview_state_idle">Ready for entry</string>
+    <string name="motion_preview_state_saved">Saved cleanly</string>
+    <string name="motion_preview_state_attention">Review details</string>
 </resources>

@@ -21,6 +21,7 @@ import io.github.tks18.pfetl.household.android.feature.accounts.AccountsPlacehol
 import io.github.tks18.pfetl.household.android.feature.analytics.AnalyticsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.settings.SettingsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionsPlaceholderScreen
+import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 
 @Composable
@@ -101,6 +102,7 @@ internal fun HouseholdNavDisplay(
     metadata: BootstrapMetadata,
     modifier: Modifier = Modifier,
 ) {
+    val motionScheme = HouseholdTheme.motion
     val provider =
         entryProvider<NavKey> {
             entry<HouseholdRoute.Transactions> {
@@ -120,6 +122,9 @@ internal fun HouseholdNavDisplay(
     NavDisplay(
         entries = navigationState.toDecoratedEntries(provider),
         onBack = { navigationState.goBack() },
+        transitionSpec = { motionScheme.topLevelContentTransform() },
+        popTransitionSpec = { motionScheme.topLevelContentTransform() },
+        predictivePopTransitionSpec = { _ -> motionScheme.topLevelContentTransform() },
         modifier = modifier,
     )
 }

@@ -183,4 +183,42 @@ class HouseholdShellNavigationTest {
                 .assertIsDisplayed()
         }
     }
+
+    @Test
+    fun rapidDestinationSwitchingAndReducedMotionRemainResponsive() {
+        val context = composeRule.activity
+        val metadata =
+            BootstrapMetadata.create(
+                versionName = BuildConfig.VERSION_NAME,
+                platform =
+                    PlatformInfo(
+                        kind = PlatformKind.ANDROID,
+                        runtimeLabel = "Android API 37",
+                        isAuthoritativeWriter = true,
+                    ),
+            )
+
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                HouseholdTheme(dynamicColor = false, reducedMotion = true) {
+                    HouseholdAppScaffold(metadata = metadata)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_destination_ACCOUNTS").performClick()
+        composeRule.onNodeWithTag("nav_destination_ANALYTICS").performClick()
+        composeRule.onNodeWithTag("nav_destination_SETTINGS").performClick()
+        composeRule.onNodeWithTag("nav_destination_ACCOUNTS").performClick()
+
+        composeRule
+            .onNodeWithTag("shell_top_bar_title")
+            .assertTextEquals(context.getString(R.string.screen_title_accounts))
+        composeRule
+            .onNodeWithText(context.getString(R.string.accounts_placeholder_title))
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText(context.getString(R.string.settings_placeholder_title))
+            .assertDoesNotExist()
+    }
 }
