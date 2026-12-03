@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavDisplay
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavigationState
@@ -56,6 +55,7 @@ internal fun HouseholdAppScaffold(
 ) {
     val activeDestination = navigationState.currentDestination
     val topLevelDestinations = TopLevelDestination.entries.filter { it.participatesInTopLevelNav }
+    val typographyRoles = HouseholdTheme.typographyRoles
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -66,13 +66,14 @@ internal fun HouseholdAppScaffold(
                     Column {
                         Text(
                             text = stringResource(activeDestination.titleRes),
+                            style = typographyRoles.screenTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("shell_top_bar_title"),
                         )
                         Text(
                             text = metadata.productName,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = typographyRoles.caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -110,6 +111,7 @@ internal fun HouseholdAppScaffold(
                         label = {
                             Text(
                                 text = label,
+                                style = typographyRoles.caption,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -139,19 +141,24 @@ internal fun ShellPlaceholderPane(
     modifier: Modifier = Modifier,
     footerText: String? = null,
 ) {
+    val spacing = HouseholdTheme.spacing
+    val dimensions = HouseholdTheme.dimensions
+    val typographyRoles = HouseholdTheme.typographyRoles
+    val financeColors = HouseholdTheme.financeColors
+
     Box(
         modifier =
             modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = spacing.xl, vertical = spacing.xl),
         contentAlignment = Alignment.Center,
     ) {
         ElevatedCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp),
+                    .widthIn(max = dimensions.placeholderCardMaxWidth),
             shape = MaterialTheme.shapes.large,
             colors =
                 CardDefaults.elevatedCardColors(
@@ -159,11 +166,11 @@ internal fun ShellPlaceholderPane(
                 ),
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(spacing.xl),
+                verticalArrangement = Arrangement.spacedBy(spacing.lg),
             ) {
                 Surface(
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(dimensions.heroIconContainerSize),
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
@@ -178,13 +185,13 @@ internal fun ShellPlaceholderPane(
 
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = HouseholdTheme.financeColors.neutralContainer,
+                    color = financeColors.neutralContainer,
                 ) {
                     Text(
                         text = stringResource(R.string.shell_placeholder_badge),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = HouseholdTheme.financeColors.neutral,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = typographyRoles.caption,
+                        color = financeColors.onNeutralContainer,
+                        modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs),
                     )
                 }
 
@@ -210,7 +217,7 @@ internal fun ShellPlaceholderPane(
                             text = footerText,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs),
                         )
                     }
                 }
@@ -219,8 +226,9 @@ internal fun ShellPlaceholderPane(
     }
 }
 
-@Preview(name = "Shell Light", showBackground = true)
-@Preview(name = "Shell Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Shell Light", showBackground = true, widthDp = 360)
+@Preview(name = "Shell Dark", showBackground = true, widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Shell 200% Font", showBackground = true, widthDp = 360, fontScale = 2.0f)
 @Composable
 private fun HouseholdAppScaffoldPreview() {
     val previewMetadata =
@@ -238,7 +246,7 @@ private fun HouseholdAppScaffoldPreview() {
     }
 }
 
-@Preview(name = "Settings Shell Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Settings Shell Dark", showBackground = true, widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun HouseholdAppScaffoldSettingsPreview() {
     val previewMetadata =
