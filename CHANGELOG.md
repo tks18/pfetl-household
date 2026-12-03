@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.5](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.4...v0.1.0-dev.5) (2026-12-03)
+
+
+### Build System 🏗
+
+* **deps:** pin Navigation 3, icons, and Compose test artifacts ([1801c02](https://github.com/tks18/pfetl-household/commit/1801c02936bba979df4f5d60f6058f6e5f318b24))
+
+
+### Features 🔥
+
+* **android:** add HouseholdTheme color, shape, and finance roles ([3910c58](https://github.com/tks18/pfetl-household/commit/3910c58b16434ac00000b18359195d4145e29885))
+* **android:** add Navigation 3 shell and placeholder screens ([7dc7a32](https://github.com/tks18/pfetl-household/commit/7dc7a32ddac3ed68834c2d60f1d481998c1e1bfc))
+
+
+### Tests 🧪
+
+* **android:** add shell previews and navigation UI tests ([9bb5412](https://github.com/tks18/pfetl-household/commit/9bb5412867c56dcf26468204a59ac98643746323))
+
+
+### Docs 📃
+
+* **plan:** mark Phase 004 complete in roadmap tracker ([99fad26](https://github.com/tks18/pfetl-household/commit/99fad2636776f221730578c5206850896eb19f7a))
+
 ## [0.1.0-dev.4](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.3...v0.1.0-dev.4) (2026-12-03)
 
 
