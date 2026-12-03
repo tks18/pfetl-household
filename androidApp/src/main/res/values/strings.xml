@@ -1,3 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PFETL Household</string>
+
+    <string name="nav_label_transactions">Transactions</string>
+    <string name="nav_label_accounts">Accounts</string>
+    <string name="nav_label_analytics">Analytics</string>
+    <string name="nav_label_settings">Settings</string>
+
+    <string name="screen_title_transactions">Transactions</string>
+    <string name="screen_title_accounts">Accounts</string>
+    <string name="screen_title_analytics">Analytics</string>
+    <string name="screen_title_settings">Settings</string>
+
+    <string name="nav_cd_transactions">Transactions workspace</string>
+    <string name="nav_cd_accounts">Accounts workspace</string>
+    <string name="nav_cd_analytics">Analytics workspace</string>
+    <string name="nav_cd_settings">Settings workspace</string>
+
+    <string name="shell_placeholder_badge">Planned workspace</string>
+
+    <string name="transactions_placeholder_title">Household transactions</string>
+    <string name="transactions_placeholder_body">Daily ledger, calendar summaries, and transaction entry will live here once the financial domain and local persistence layers are ready.</string>
+
+    <string name="accounts_placeholder_title">Accounts and cards</string>
+    <string name="accounts_placeholder_body">Asset, liability, credit card, and debit card workspaces will appear here once account modeling and SQLite storage are built.</string>
+
+    <string name="analytics_placeholder_title">Household analytics</string>
+    <string name="analytics_placeholder_body">Income, expense, and category drill-down summaries will populate here once ledger queries and charting contracts are wired.</string>
+
+    <string name="settings_placeholder_title">Settings and operations</string>
+    <string name="settings_placeholder_body">Currency rules, periods, backup status, and device preferences will be organized here in upcoming milestones.</string>
+    <string name="settings_runtime_summary">Version %1$s • %2$s</string>
 </resources>

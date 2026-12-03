@@ -1,0 +1,261 @@
+package io.github.tks18.pfetl.household.android.ui.component
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.navigation.HouseholdNavDisplay
+import io.github.tks18.pfetl.household.android.navigation.HouseholdNavigationState
+import io.github.tks18.pfetl.household.android.navigation.TopLevelDestination
+import io.github.tks18.pfetl.household.android.navigation.rememberHouseholdNavigationState
+import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
+import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
+import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
+import io.github.tks18.pfetl.household.platform.contract.PlatformKind
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HouseholdAppScaffold(
+    metadata: BootstrapMetadata,
+    modifier: Modifier = Modifier,
+    navigationState: HouseholdNavigationState = rememberHouseholdNavigationState(),
+) {
+    val activeDestination = navigationState.currentDestination
+    val topLevelDestinations = TopLevelDestination.entries.filter { it.participatesInTopLevelNav }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = stringResource(activeDestination.titleRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("shell_top_bar_title"),
+                        )
+                        Text(
+                            text = metadata.productName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+            )
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                topLevelDestinations.forEach { destination ->
+                    val selected = destination == activeDestination
+                    val label = stringResource(destination.labelRes)
+                    val description = stringResource(destination.contentDescriptionRes)
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { navigationState.selectTopLevel(destination) },
+                        modifier =
+                            Modifier
+                                .testTag("nav_destination_${destination.name}")
+                                .semantics { contentDescription = description },
+                        icon = {
+                            Icon(
+                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                                contentDescription = null,
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        alwaysShowLabel = true,
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        HouseholdNavDisplay(
+            navigationState = navigationState,
+            metadata = metadata,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+        )
+    }
+}
+
+@Composable
+internal fun ShellPlaceholderPane(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    footerText: String? = null,
+) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ElevatedCard(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp),
+            shape = MaterialTheme.shapes.large,
+            colors =
+                CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.size(52.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = HouseholdTheme.financeColors.neutralContainer,
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_placeholder_badge),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HouseholdTheme.financeColors.neutral,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (!footerText.isNullOrBlank()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            text = footerText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "Shell Light", showBackground = true)
+@Preview(name = "Shell Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HouseholdAppScaffoldPreview() {
+    val previewMetadata =
+        BootstrapMetadata.create(
+            versionName = "0.1.0-dev",
+            platform =
+                PlatformInfo(
+                    kind = PlatformKind.ANDROID,
+                    runtimeLabel = "Android API 37",
+                    isAuthoritativeWriter = true,
+                ),
+        )
+    HouseholdTheme(dynamicColor = false) {
+        HouseholdAppScaffold(metadata = previewMetadata)
+    }
+}
+
+@Preview(name = "Settings Shell Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HouseholdAppScaffoldSettingsPreview() {
+    val previewMetadata =
+        BootstrapMetadata.create(
+            versionName = "0.1.0-dev",
+            platform =
+                PlatformInfo(
+                    kind = PlatformKind.ANDROID,
+                    runtimeLabel = "Android API 37",
+                    isAuthoritativeWriter = true,
+                ),
+        )
+    val navigationState = rememberHouseholdNavigationState(startDestination = TopLevelDestination.SETTINGS)
+    HouseholdTheme(dynamicColor = false) {
+        HouseholdAppScaffold(
+            metadata = previewMetadata,
+            navigationState = navigationState,
+        )
+    }
+}
