@@ -11,7 +11,9 @@ import io.github.tks18.pfetl.household.android.ui.haptics.LocalHouseholdHaptics
 import io.github.tks18.pfetl.household.android.ui.haptics.rememberHouseholdHaptics
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
 import io.github.tks18.pfetl.household.android.ui.motion.LocalHouseholdMotionScheme
-import io.github.tks18.pfetl.household.android.ui.motion.rememberSystemReducedMotion
+import io.github.tks18.pfetl.household.android.ui.motion.LocalHouseholdReducedMotionPolicy
+import io.github.tks18.pfetl.household.android.ui.motion.ReducedMotionPolicy
+import io.github.tks18.pfetl.household.android.ui.motion.rememberHouseholdReducedMotion
 
 object HouseholdTheme {
     val financeColors: HouseholdFinanceColors
@@ -53,6 +55,7 @@ fun HouseholdTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     reducedMotion: Boolean? = null,
+    reducedMotionPolicy: ReducedMotionPolicy? = null,
     haptics: HouseholdHaptics? = null,
     content: @Composable () -> Unit,
 ) {
@@ -69,7 +72,13 @@ fun HouseholdTheme(
         } else {
             HouseholdLightFinanceColors
         }
-    val resolvedReducedMotion = reducedMotion ?: rememberSystemReducedMotion(context)
+    val effectiveReducedMotionPolicy = reducedMotionPolicy ?: LocalHouseholdReducedMotionPolicy.current
+    val resolvedReducedMotion =
+        rememberHouseholdReducedMotion(
+            context = context,
+            policyOverride = effectiveReducedMotionPolicy,
+            reducedMotionOverride = reducedMotion,
+        )
     val motionScheme = HouseholdMotionScheme(isReducedMotion = resolvedReducedMotion)
     val resolvedHaptics = haptics ?: rememberHouseholdHaptics(context = context)
 
@@ -78,6 +87,7 @@ fun HouseholdTheme(
         LocalHouseholdSpacing provides HouseholdDefaultSpacing,
         LocalHouseholdDimensions provides HouseholdDefaultDimensions,
         LocalHouseholdTypographyRoles provides HouseholdDefaultTypographyRoles,
+        LocalHouseholdReducedMotionPolicy provides effectiveReducedMotionPolicy,
         LocalHouseholdMotionScheme provides motionScheme,
         LocalHouseholdHaptics provides resolvedHaptics,
     ) {
