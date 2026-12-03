@@ -1,8 +1,9 @@
 package io.github.tks18.pfetl.household.android.di
 
 import io.github.tks18.pfetl.household.android.BuildConfig
+import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
-import io.github.tks18.pfetl.household.foundation.id.nextAccountId
+import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.LogTag
 import io.github.tks18.pfetl.household.foundation.logging.NoOpAppLogger
@@ -13,7 +14,6 @@ import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.TimeZoneId
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
-import io.github.tks18.pfetl.household.platform.contract.StandardAppDispatchers
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -21,6 +21,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidAppGraphTest {
+    @Test
+    fun productionFactoryWiresAuthoritativeAndroidAdapters() {
+        val graph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+            )
+
+        assertEquals(BuildConfig.VERSION_NAME, graph.bootstrapMetadata.versionName)
+        assertEquals(PlatformKind.ANDROID, graph.platformInfo.kind)
+        assertTrue(graph.platformInfo.isAuthoritativeWriter)
+        assertTrue(graph.clock.now().value > 0L)
+        assertEquals(36, graph.idGenerator.nextCanonicalUuid().length)
+        assertEquals(Dispatchers.Unconfined, graph.dispatchers.main)
+        assertEquals(Dispatchers.IO, graph.dispatchers.io)
+        assertEquals(LogLevel.INFO, graph.logger.minLevel)
+    }
+
     @Test
     fun manualConstructorGraphWiresFakeSeamsWithoutGlobalSingleton() {
         val graph =
@@ -52,7 +70,7 @@ class AndroidAppGraphTest {
 
         assertEquals(BuildConfig.VERSION_NAME, graph.bootstrapMetadata.versionName)
         assertTrue(graph.bootstrapMetadata.platform.isAuthoritativeWriter)
-        assertEquals("00000000-0000-0000-0000-000000000099", graph.idGenerator.nextAccountId().value)
+        assertEquals("00000000-0000-0000-0000-000000000099", graph.idGenerator.nextCanonicalUuid())
         assertEquals("2025-01-01", graph.clock.today().toIsoString())
         assertEquals(Dispatchers.Unconfined, graph.dispatchers.main)
         assertEquals(LogLevel.ERROR, graph.logger.minLevel)

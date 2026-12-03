@@ -1,8 +1,9 @@
 package io.github.tks18.pfetl.household.desktop.di
 
 import io.github.tks18.pfetl.household.desktop.DesktopBuildConfig
+import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
-import io.github.tks18.pfetl.household.foundation.id.nextTransactionId
+import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.LogTag
 import io.github.tks18.pfetl.household.foundation.logging.NoOpAppLogger
@@ -13,7 +14,6 @@ import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.TimeZoneId
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
-import io.github.tks18.pfetl.household.platform.contract.StandardAppDispatchers
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,12 +30,7 @@ class DesktopAppGraphTest {
         assertEquals(PlatformKind.DESKTOP_JVM, graph.platformInfo.kind)
         assertFalse(graph.platformInfo.isAuthoritativeWriter)
         assertTrue(graph.clock.now().value > 0L)
-        assertEquals(
-            36,
-            graph.idGenerator
-                .nextTransactionId()
-                .value.length,
-        )
+        assertEquals(36, graph.idGenerator.nextCanonicalUuid().length)
         assertEquals(Dispatchers.IO, graph.dispatchers.io)
         assertEquals(LogLevel.INFO, graph.logger.minLevel)
         graph.logger.info(LogTag.fromTrusted("DesktopGraphTest"), "Smoke check")

@@ -2,108 +2,118 @@ package io.github.tks18.pfetl.household.architecture
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SourceBoundaryArchitectureTest {
     @Test
     fun sharedCommonMainHasNoAndroidComposeOrJavaUiDependencies() {
         val repoRoot = findRepositoryRoot()
-        val sharedBuildFile = File(repoRoot, "shared/build.gradle.kts")
-        val sharedBuildText = sharedBuildFile.readText()
-
-        assertTrue(
-            !sharedBuildText.contains("compose") && !sharedBuildText.contains("androidApplication"),
-            "shared/build.gradle.kts must remain free of Compose and Android application dependencies.",
-        )
+        val sharedBuildText = File(repoRoot, "shared/build.gradle.kts").readText()
+        val buildViolations = SourceBoundaryValidator.validateSharedBuildGradle(sharedBuildText)
+        assertEquals(emptyList(), buildViolations)
 
         val commonMainDir = File(repoRoot, "shared/src/commonMain/kotlin")
-        val forbiddenCommonImports =
-            listOf(
-                "import androidx.compose.",
-                "import android.",
-                "import androidx.",
-                "import java.",
-                "import javax.",
-            )
-        val forbiddenPatterns =
-            listOf(
-                "GlobalScope",
-                "runBlocking",
-                "!!",
-                "ServiceLocator",
-            )
-
         val kotlinFiles = commonMainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(kotlinFiles.isNotEmpty(), "Expected Kotlin files inside shared/src/commonMain/kotlin.")
 
-        for (file in kotlinFiles) {
-            val content = file.readText()
-            val normalizedPath = file.relativeTo(repoRoot).path.replace('\\', '/')
-
-            for (forbiddenImport in forbiddenCommonImports) {
-                assertTrue(
-                    !content.contains(forbiddenImport),
-                    "$normalizedPath must not contain platform/UI import '$forbiddenImport'.",
-                )
-            }
-            for (forbiddenPattern in forbiddenPatterns) {
-                assertTrue(
-                    !content.contains(forbiddenPattern),
-                    "$normalizedPath must not contain forbidden pattern '$forbiddenPattern'.",
+        val violations =
+            kotlinFiles.flatMap { file ->
+                val normalizedPath = file.relativeTo(repoRoot).path.replace('\\', '/')
+                SourceBoundaryValidator.validateSharedCommonMainFile(
+                    relativePath = normalizedPath,
+                    content = file.readText(),
                 )
             }
 
-            if (normalizedPath.contains("/domain/")) {
-                val forbiddenDomainImports =
-                    listOf(
-                        "import app.cash.sqldelight.",
-                        "import io.github.tks18.pfetl.household.platform.",
-                    )
-                for (forbiddenDomainImport in forbiddenDomainImports) {
-                    assertTrue(
-                        !content.contains(forbiddenDomainImport),
-                        "Domain file $normalizedPath must not depend on '$forbiddenDomainImport'.",
-                    )
-                }
-            }
-        }
+        assertEquals(emptyList(), violations, "Unexpected source boundary violations: $violations")
     }
 
     @Test
     fun desktopAppDoesNotDependOnAndroidWriterOrMutationPackages() {
         val repoRoot = findRepositoryRoot()
         val desktopBuildText = File(repoRoot, "desktopApp/build.gradle.kts").readText()
-        assertTrue(
-            !desktopBuildText.contains("project(\":androidApp\")") && !desktopBuildText.contains("androidApplication"),
-            "desktopApp/build.gradle.kts must never depend on androidApp.",
-        )
+        val buildViolations = SourceBoundaryValidator.validateDesktopBuildGradle(desktopBuildText)
+        assertEquals(emptyList(), buildViolations)
 
         val desktopMainDir = File(repoRoot, "desktopApp/src/jvmMain/kotlin")
-        val forbiddenDesktopRefs =
-            listOf(
-                "io.github.tks18.pfetl.household.android",
-                "AndroidAppGraph",
-                "HouseholdApplication",
-                ".automation.",
-                ".backup.",
-                ".drive.",
-                "WriteRepository",
-                "MutationUseCase",
-            )
-
         val kotlinFiles = desktopMainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(kotlinFiles.isNotEmpty(), "Expected Kotlin files inside desktopApp/src/jvmMain/kotlin.")
 
-        for (file in kotlinFiles) {
-            val content = file.readText()
-            val normalizedPath = file.relativeTo(repoRoot).path.replace('\\', '/')
-            for (forbiddenRef in forbiddenDesktopRefs) {
-                assertTrue(
-                    !content.contains(forbiddenRef),
-                    "Read-only desktop file $normalizedPath must not reference '$forbiddenRef'.",
+        val violations =
+            kotlinFiles.flatMap { file ->
+                val normalizedPath = file.relativeTo(repoRoot).path.replace('\\', '/')
+                SourceBoundaryValidator.validateDesktopMainFile(
+                    relativePath = normalizedPath,
+                    content = file.readText(),
                 )
             }
-        }
+
+        assertEquals(emptyList(), violations, "Unexpected desktop boundary violations: $violations")
+    }
+
+    @Test
+    fun architectureGuardRejectsSimulatedBoundaryViolations() {
+        val packageRoot = "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household"
+        val composeViolation =
+            SourceBoundaryValidator.validateSharedCommonMainFile(
+                relativePath = "$packageRoot/BadUiLeak.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household
+
+                    import androidx.compose.runtime.Composable
+                    """.trimIndent(),
+            )
+        assertTrue(composeViolation.any { it.contains("import androidx.compose.") })
+
+        val androidViolation =
+            SourceBoundaryValidator.validateSharedCommonMainFile(
+                relativePath = "$packageRoot/BadAndroidLeak.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household
+
+                    import android.content.Context
+                    """.trimIndent(),
+            )
+        assertTrue(androidViolation.any { it.contains("import android.") })
+
+        val foundationLeakViolation =
+            SourceBoundaryValidator.validateSharedCommonMainFile(
+                relativePath = "$packageRoot/foundation/BadLeak.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.foundation
+
+                    import io.github.tks18.pfetl.household.feature.accounts.Account
+                    """.trimIndent(),
+            )
+        assertTrue(foundationLeakViolation.any { it.contains("feature.") })
+
+        val moneyFloatViolation =
+            SourceBoundaryValidator.validateSharedCommonMainFile(
+                relativePath = "$packageRoot/foundation/money/BadFloat.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.foundation.money
+
+                    fun bad(amount: Long): Double = amount * 1.25
+                    """.trimIndent(),
+            )
+        assertTrue(moneyFloatViolation.any { it.contains("floating-point") })
+
+        val desktopWriterViolation =
+            SourceBoundaryValidator.validateDesktopMainFile(
+                relativePath = "desktopApp/src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/BadDesktop.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.desktop
+
+                    import io.github.tks18.pfetl.household.android.di.AndroidAppGraph
+                    """.trimIndent(),
+            )
+        assertTrue(desktopWriterViolation.any { it.contains("AndroidAppGraph") })
     }
 
     private fun findRepositoryRoot(): File {
@@ -118,5 +128,133 @@ class SourceBoundaryArchitectureTest {
             current = current.parentFile
         }
         error("Could not locate PFETL Household repository root from working directory.")
+    }
+}
+
+internal object SourceBoundaryValidator {
+    private val FORBIDDEN_COMMON_IMPORTS =
+        listOf(
+            "import androidx.compose.",
+            "import android.",
+            "import androidx.",
+            "import java.",
+            "import javax.",
+        )
+
+    private val FORBIDDEN_COMMON_PATTERNS =
+        listOf(
+            "GlobalScope",
+            "runBlocking",
+            "!!",
+            "ServiceLocator",
+        )
+
+    private val FORBIDDEN_FOUNDATION_IMPORTS =
+        listOf(
+            "import io.github.tks18.pfetl.household.feature.",
+            "import io.github.tks18.pfetl.household.infrastructure.",
+            "import io.github.tks18.pfetl.household.android.",
+            "import io.github.tks18.pfetl.household.desktop.",
+            "import app.cash.sqldelight.",
+        )
+
+    private val FORBIDDEN_DOMAIN_IMPORTS =
+        listOf(
+            "import app.cash.sqldelight.",
+            "import io.github.tks18.pfetl.household.platform.",
+        )
+
+    private val FORBIDDEN_DESKTOP_REFS =
+        listOf(
+            "io.github.tks18.pfetl.household.android",
+            "AndroidAppGraph",
+            "HouseholdApplication",
+            ".automation.",
+            ".backup.",
+            ".drive.",
+            "WriteRepository",
+            "MutationUseCase",
+        )
+
+    private val BLOCK_COMMENT_REGEX = Regex("/\\*[\\s\\S]*?\\*/")
+    private val LINE_COMMENT_REGEX = Regex("//.*")
+    private val STRING_LITERAL_REGEX = Regex("\"([^\"\\\\]|\\\\.)*\"")
+    private val BINARY_FLOAT_TOKEN_REGEX = Regex("\\b(Double|Float)\\b|toDouble\\s*\\(|toFloat\\s*\\(")
+    private val FLOAT_LITERAL_REGEX = Regex("\\b\\d+\\.\\d+[fFdD]?\\b")
+
+    fun validateSharedBuildGradle(sharedBuildText: String): List<String> =
+        if (sharedBuildText.contains("compose") || sharedBuildText.contains("androidApplication")) {
+            listOf("shared/build.gradle.kts must remain free of Compose and Android application dependencies.")
+        } else {
+            emptyList()
+        }
+
+    fun validateSharedCommonMainFile(
+        relativePath: String,
+        content: String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        for (forbiddenImport in FORBIDDEN_COMMON_IMPORTS) {
+            if (content.contains(forbiddenImport)) {
+                violations.add("$relativePath must not contain platform/UI import '$forbiddenImport'.")
+            }
+        }
+        for (forbiddenPattern in FORBIDDEN_COMMON_PATTERNS) {
+            if (content.contains(forbiddenPattern)) {
+                violations.add("$relativePath must not contain forbidden pattern '$forbiddenPattern'.")
+            }
+        }
+        if (relativePath.contains("/foundation/")) {
+            for (forbiddenFoundationImport in FORBIDDEN_FOUNDATION_IMPORTS) {
+                if (content.contains(forbiddenFoundationImport)) {
+                    violations.add(
+                        "Foundation file $relativePath must not depend on '$forbiddenFoundationImport'.",
+                    )
+                }
+            }
+        }
+        if (relativePath.contains("/foundation/money/")) {
+            val codeWithoutCommentsOrStrings =
+                content
+                    .replace(BLOCK_COMMENT_REGEX, " ")
+                    .replace(LINE_COMMENT_REGEX, " ")
+                    .replace(STRING_LITERAL_REGEX, "\"\"")
+            if (
+                BINARY_FLOAT_TOKEN_REGEX.containsMatchIn(codeWithoutCommentsOrStrings) ||
+                FLOAT_LITERAL_REGEX.containsMatchIn(codeWithoutCommentsOrStrings)
+            ) {
+                violations.add(
+                    "Canonical money file $relativePath must not use binary floating-point types or literals.",
+                )
+            }
+        }
+        if (relativePath.contains("/domain/")) {
+            for (forbiddenDomainImport in FORBIDDEN_DOMAIN_IMPORTS) {
+                if (content.contains(forbiddenDomainImport)) {
+                    violations.add("Domain file $relativePath must not depend on '$forbiddenDomainImport'.")
+                }
+            }
+        }
+        return violations
+    }
+
+    fun validateDesktopBuildGradle(desktopBuildText: String): List<String> =
+        if (desktopBuildText.contains("project(\":androidApp\")") || desktopBuildText.contains("androidApplication")) {
+            listOf("desktopApp/build.gradle.kts must never depend on androidApp.")
+        } else {
+            emptyList()
+        }
+
+    fun validateDesktopMainFile(
+        relativePath: String,
+        content: String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        for (forbiddenRef in FORBIDDEN_DESKTOP_REFS) {
+            if (content.contains(forbiddenRef)) {
+                violations.add("Read-only desktop file $relativePath must not reference '$forbiddenRef'.")
+            }
+        }
+        return violations
     }
 }

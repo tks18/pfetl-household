@@ -1,8 +1,10 @@
 package io.github.tks18.pfetl.household.architecture
 
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
+import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
+import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
-import io.github.tks18.pfetl.household.foundation.id.nextAccountId
+import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
 import io.github.tks18.pfetl.household.foundation.logging.AppLogger
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.LogRedactor
@@ -20,10 +22,8 @@ import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.TimeZoneId
-import io.github.tks18.pfetl.household.platform.contract.AppDispatchers
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
-import io.github.tks18.pfetl.household.platform.contract.StandardAppDispatchers
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -117,7 +117,7 @@ class ArchitectureRulesTest {
             )
 
         assertEquals(Dispatchers.Unconfined, dispatchers.main)
-        assertEquals("00000000-0000-0000-0000-000000000042", idGenerator.nextAccountId().value)
+        assertEquals("00000000-0000-0000-0000-000000000042", idGenerator.nextCanonicalUuid())
         assertEquals("2025-01-01", clock.today().toIsoString())
         assertFalse(metadata.platform.isAuthoritativeWriter)
         logger.error(LogTag.fromTrusted("Test"), "Safe no-op check")
