@@ -95,6 +95,8 @@ SUM(reference recognized INCOME contributions)
 
 Root category roll-up must equal direct-root plus children exactly.
 
+Include a negative INCOME correction/deduction fixture and prove it reduces signed Income Statistics while remaining CategoryKind.INCOME. If a category is net-negative, the ranked textual result must preserve the sign and chart geometry must not fabricate a positive slice with `abs()`.
+
 Category detail trend sum must equal selected category total.
 
 Underlying event identities must resolve to canonical transaction detail.

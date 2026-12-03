@@ -103,7 +103,7 @@ Rows use IDs internally and resolve current labels for display.
 
 ## 6. Amount input
 
-The user enters a positive income amount in Account currency.
+The user enters a non-zero signed income amount in Account currency. Positive values are normal income; negative values are explicitly presented as an **Income correction / deduction** state while the persisted kind remains INCOME.
 
 Compose does not convert to signed ledger delta.
 
@@ -215,7 +215,7 @@ screenshot/golden cases
 amount_required
 account_required
 income_category_required
-negative_income_text_rejected
+negative_income_enters_correction_state
 save_disabled_while_saving
 double_tap_invokes_use_case_once
 application_validation_error_preserves_draft

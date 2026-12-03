@@ -125,7 +125,7 @@ The canonical matrix is:
 
 | Kind | Entered amount | Account delta | Category |
 |---|---:|---:|---|
-| INCOME | `> 0` | `+entered` | required INCOME |
+| INCOME | non-zero signed | `entered` | required INCOME |
 | EXPENSE | `> 0` ordinary | `-entered` | required EXPENSE |
 | EXPENSE | `< 0` rebate/correction | `-entered` = positive | required EXPENSE |
 | TRANSFER_OUT | `> 0` | `-entered` | none |
@@ -133,6 +133,18 @@ The canonical matrix is:
 | OPENING_BALANCE | signed | `entered` | none |
 
 Zero is invalid for every user-created financial transaction in B1. Phase 022 may keep an explicit zero opening row for migration/provenance if already frozen there; normal creation UI should not create meaningless zero movement unless that phase's contract explicitly allows it.
+
+
+### Signed income correction
+
+Fresh M14 archaeology found legitimate Money Manager `DO_TYPE=0` rows with negative amounts representing income-side deductions/corrections. Canonical INCOME therefore accepts any non-zero signed entered amount:
+
+```text
+INCOME +100 -> delta +100
+INCOME  -25 -> delta  -25
+```
+
+The Category remains `CategoryKind.INCOME`; do not translate a negative source INCOME into EXPENSE merely to satisfy UI assumptions. Analytics sums signed INCOME contributions. Normal positive income and negative income correction are two signs of the same financial kind, just as normal EXPENSE and rebate are signed variants of EXPENSE.
 
 ### Checked negation
 
@@ -312,7 +324,7 @@ focused domain/schema/migration tests
 ## 15. Required tests
 
 ```text
-income_positive_derives_positive_delta
+income_signed_amount_derives_same_signed_delta
 income_zero_rejected
 income_negative_rejected
 expense_positive_derives_negative_delta

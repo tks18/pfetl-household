@@ -21,8 +21,8 @@ Income is the simplest strict category-bearing transaction:
 ```text
 one account
 one INCOME category
-positive entered amount
-positive account delta
+non-zero signed entered amount
+account delta equal to the signed entered amount
 no transfer pair
 no rebate exception
 ```
@@ -94,11 +94,13 @@ Money is exact minor-unit data from Phase 016.
 Required:
 
 ```text
-amount.minorUnits > 0
+amount.minorUnits != 0
 amount.currency == account.currency
 ```
 
 No FX conversion inside income creation. A transaction is denominated in its Account currency.
+
+Negative INCOME is a supported correction/deduction, not an EXPENSE conversion. `CreateIncome` must persist the signed entered amount and derive `accountDeltaMinor` with the Phase-027 INCOME rule. Add a specific persistence test for a negative INCOME against an INCOME category.
 
 Cross-currency reporting happens elsewhere using Phase-017 facts.
 
@@ -209,7 +211,7 @@ Do not convert validation failure into zero amount or default category/account.
 create_income_persists_one_posted_row
 income_uses_injected_transaction_id
 income_uses_injected_clock
-income_account_delta_equals_positive_entered_amount
+income_account_delta_equals_signed_entered_amount
 income_immediately_increases_account_balance
 inactive_account_rejected
 hidden_account_rejected_for_new_entry
@@ -218,7 +220,7 @@ expense_category_rejected
 archived_income_category_rejected
 hidden_income_category_rejected
 currency_mismatch_rejected
-zero_or_negative_income_rejected
+zero_income_rejected
 persistence_failure_leaves_no_row
 ```
 

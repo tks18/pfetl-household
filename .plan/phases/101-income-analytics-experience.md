@@ -121,9 +121,9 @@ Main distribution is root-category roll-up from Phase 099.
 
 Rows are sorted primarily by recognized amount descending, with stable secondary label/key order.
 
-Zero rows may be omitted from the chart/list unless needed to explain explicit configured categories; do not render empty noise.
+Zero rows may be omitted unless needed to explain an explicit configured category. Signed INCOME corrections/deductions may make a category negative. Pie/donut geometry may use only positive category amounts; zero/negative categories remain visible in the ranked textual list with their signed amount. Never call `abs()` merely to force an income correction into a positive slice.
 
-If the result has no recognized income, show an empty state that states the selected period rather than a blank chart.
+If net recognized income is zero with offsetting positive/negative categories, show the ranked signed rows rather than an empty state. Use the true empty state only when there are no recognized INCOME contributions in the selected period.
 
 ## 8. Percentages
 
