@@ -1243,7 +1243,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **011** | [Accessibility Baseline and Reduced-Motion Contract](phases/011-accessibility-baseline-and-reduced-motion-contract.md) | `v0.1.0` |
 | [x] | **012** | [Compose Preview and Screenshot Regression Infrastructure](phases/012-compose-preview-and-screenshot-regression-infrastructure.md) | `v0.1.0` |
 | [x] | **013** | [Android Benchmark and Baseline-Profile Harness](phases/013-android-benchmark-and-baseline-profile-harness.md) | `v0.1.0` |
-| [ ] | **014** | [Windows Desktop Design and Interaction Baseline](phases/014-windows-desktop-design-and-interaction-baseline.md) | `v0.1.0` |
+| [x] | **014** | [Windows Desktop Design and Interaction Baseline](phases/014-windows-desktop-design-and-interaction-baseline.md) | `v0.1.0` |
 | [ ] | **015** | [SQLDelight Two-Database Platform Gate](phases/015-sqldelight-two-database-platform-gate.md) | `v0.1.0` |
 
 ### M1 — Financial Foundations → `v0.2.0`
