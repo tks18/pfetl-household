@@ -1,5 +1,8 @@
 package io.github.tks18.pfetl.household.benchmark
 
+import androidx.benchmark.macro.BaselineProfileMode
+import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
@@ -14,15 +17,57 @@ class StartupBenchmark {
     val benchmarkRule: MacrobenchmarkRule = MacrobenchmarkRule()
 
     @Test
-    fun coldStartup() {
+    fun coldStartupNoCompilation() {
         benchmarkRule.measureRepeated(
-            packageName = "io.github.tks18.pfetl.household",
+            packageName = HOUSEHOLD_PACKAGE_NAME,
             metrics = listOf(StartupTimingMetric()),
-            iterations = 3,
+            compilationMode = CompilationMode.None(),
             startupMode = StartupMode.COLD,
+            iterations = 3,
         ) {
-            pressHome()
-            startActivityAndWait()
+            launchAndAwaitHouseholdRoot()
+        }
+    }
+
+    @Test
+    fun coldStartupBaselineProfile() {
+        benchmarkRule.measureRepeated(
+            packageName = HOUSEHOLD_PACKAGE_NAME,
+            metrics = listOf(StartupTimingMetric()),
+            compilationMode = CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.Require),
+            startupMode = StartupMode.COLD,
+            iterations = 3,
+        ) {
+            launchAndAwaitHouseholdRoot()
+        }
+    }
+
+    @Test
+    fun warmStartupBaselineProfile() {
+        benchmarkRule.measureRepeated(
+            packageName = HOUSEHOLD_PACKAGE_NAME,
+            metrics = listOf(StartupTimingMetric()),
+            compilationMode = CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.Require),
+            startupMode = StartupMode.WARM,
+            iterations = 3,
+        ) {
+            launchAndAwaitHouseholdRoot()
+        }
+    }
+
+    @Test
+    fun topLevelNavigationSmoke() {
+        benchmarkRule.measureRepeated(
+            packageName = HOUSEHOLD_PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.Require),
+            startupMode = StartupMode.WARM,
+            iterations = 3,
+            setupBlock = {
+                launchAndAwaitHouseholdRoot()
+            },
+        ) {
+            runTopLevelNavigationSmokeJourney()
         }
     }
 }
