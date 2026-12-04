@@ -1,0 +1,105 @@
+CREATE TABLE currency (
+    currency_id TEXT NOT NULL PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    symbol TEXT CHECK(symbol IS NULL OR length(trim(symbol)) > 0),
+    decimal_scale INTEGER NOT NULL CHECK(decimal_scale BETWEEN 0 AND 6),
+    symbol_position TEXT NOT NULL CHECK(symbol_position IN ('BEFORE', 'AFTER')),
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    sort_order INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL
+);
+
+CREATE INDEX idx_currency_lifecycle_sort
+ON currency(lifecycle, sort_order ASC, code ASC, currency_id ASC);
+
+selectCurrencyById:
+SELECT
+    currency_id,
+    code,
+    name,
+    symbol,
+    decimal_scale,
+    symbol_position,
+    lifecycle,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM currency
+WHERE currency_id = :currencyId;
+
+selectCurrencyByCode:
+SELECT
+    currency_id,
+    code,
+    name,
+    symbol,
+    decimal_scale,
+    symbol_position,
+    lifecycle,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM currency
+WHERE code = :code;
+
+selectActiveCurrenciesOrdered:
+SELECT
+    currency_id,
+    code,
+    name,
+    symbol,
+    decimal_scale,
+    symbol_position,
+    lifecycle,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM currency
+WHERE lifecycle = 'ACTIVE'
+ORDER BY sort_order ASC, code ASC, currency_id ASC;
+
+insertCurrency:
+INSERT INTO currency(
+    currency_id,
+    code,
+    name,
+    symbol,
+    decimal_scale,
+    symbol_position,
+    lifecycle,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+)
+VALUES (
+    :currencyId,
+    :code,
+    :name,
+    :symbol,
+    :decimalScale,
+    :symbolPosition,
+    :lifecycle,
+    :sortOrder,
+    :createdAtEpochMs,
+    :updatedAtEpochMs
+);
+
+updateCurrencyMetadata:
+UPDATE currency
+SET
+    name = :name,
+    symbol = :symbol,
+    decimal_scale = :decimalScale,
+    symbol_position = :symbolPosition,
+    sort_order = :sortOrder,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE currency_id = :currencyId;
+
+archiveCurrency:
+UPDATE currency
+SET
+    lifecycle = 'ARCHIVED',
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE currency_id = :currencyId;
