@@ -1,10 +1,10 @@
 # Phase 149 - Privacy, Logging, Recents and Temporary-File Hardening
 
-**Target release:** `v0.11.0`  
-**Expected effort:** 7-10 focused hours  
-**Previous:** Phase 148 - Auto-Lock and Reauthentication Policy  
-**Next:** Phase 150 - Android Security Threat and UX Gate  
-**Risk:** High cross-cutting privacy hardening  
+**Target release:** `v0.11.0`
+**Expected effort:** 7-10 focused hours
+**Previous:** Phase 148 - Auto-Lock and Reauthentication Policy
+**Next:** Phase 150 - Android Security Threat and UX Gate
+**Risk:** High cross-cutting privacy hardening
 **Runtime behavior change:** sensitive UI and temporary files follow explicit privacy policy
 
 ## 1. Outcome
@@ -223,11 +223,19 @@ M10 adds no network security subsystem. If existing libraries perform network ac
 ## 23. Analytics/telemetry
 Do not introduce third-party analytics/crash SDKs that transmit private data as part of M10. Any future telemetry requires an explicit privacy architecture review.
 
+## 23a. Release-build root detection startup gate (2026-12-04 amendment)
+Because live SQLite databases use OS-sandboxed standard SQLite in B1, enforce a fail-closed startup root-detection policy on Android **release** builds:
+
+- evaluate deterministic on-device root indicators (`su` binary locations, `test-keys` build tags, `ro.debuggable`/`ro.secure` props, common Magisk/root manager package or mount indicators) off the Compose main thread behind an explicit `RootDetectionPolicy` / `DeviceIntegrityInspector` port;
+- in release builds (`!BuildConfig.DEBUG` and non-benchmark release variants), when root is detected: **fail closed** before opening or rendering any financial/database UI, showing a non-dismissible neutral security-block screen (`PUBLIC_UI_METADATA` only, no financial values, no PIN/secret fields) with a redacted reason code;
+- in debug and benchmark builds, bypass the blocking UI deterministically (while still permitting diagnostic inspection/unit-testing of the detector logic) so developer instrumentation and benchmark workflows remain unaffected.
+
 ## 24. Create / modify / do not modify
 Create/modify:
 
 - privacy classification/redaction helpers;
 - Activity/window Recents/screenshot policy;
+- release-build root-detection inspector, startup gate, and neutral block surface;
 - log emitters/context adapters;
 - diagnostics sanitizer;
 - temp-file registry/cleanup coordinator;
@@ -258,7 +266,8 @@ At minimum:
 11. XLSX/export temp deleted on success/cancel/failure;
 12. stale temp startup cleanup works;
 13. canonical evidence/user final exports are never deleted by temp cleanup;
-14. debug mode still never logs secrets.
+14. debug mode still never logs secrets;
+15. release-build root-detection gate fails closed when root indicators match and opens no private/database UI, while debug/benchmark builds bypass deterministically.
 
 ## 26. Manual privacy audit
 Use a synthetic but visibly distinctive fixture string, e.g. `PRIVATE-PAYEE-ALPHA-9731`, then:
@@ -283,6 +292,7 @@ The distinctive string must appear only where intentionally visible to the authe
 - [ ] temporary file producers are inventoried.
 - [ ] stale temp cleanup is bounded and safe.
 - [ ] no canonical evidence/final user export is deleted accidentally.
+- [ ] release-build root-detection startup gate blocks rooted devices fail-closed and is bypassed in debug/benchmark builds.
 - [ ] physical privacy audit passes.
 
 ## 28. Handoff to Phase 150
