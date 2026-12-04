@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.3](https://github.com/tks18/pfetl-household/compare/v0.1.2...v0.1.3) (2026-12-04)
+
+
+### Features 🔥
+
+* **accounts:** add account group domain and use cases ([9cabfbc](https://github.com/tks18/pfetl-household/commit/9cabfbcbd8becc0dbd9810a68789e337a95646ec))
+* **accounts:** wire account group repos and app graphs ([64a6f7d](https://github.com/tks18/pfetl-household/commit/64a6f7deb91a1ab07647c15a736343c3ab9c3a90))
+* **database:** add account_group schema and v5 migration ([6bd76b9](https://github.com/tks18/pfetl-household/commit/6bd76b9408c4a93511a58682b50e4115cb9b435c))
+
+
+### Tests 🧪
+
+* **accounts:** add account group persistence and boundary tests ([90acf96](https://github.com/tks18/pfetl-household/commit/90acf96feebada846dd62248b9250303ac229351))
+
+
+### Docs 📃
+
+* **plan:** mark phase 018 complete in roadmap ([390074c](https://github.com/tks18/pfetl-household/commit/390074c4f556c23c4bb1ef640b27317fb5fb1b16))
+
 ### [0.1.2](https://github.com/tks18/pfetl-household/compare/v0.1.1...v0.1.2) (2026-12-04)
 
 
