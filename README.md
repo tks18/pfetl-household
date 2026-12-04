@@ -32,8 +32,14 @@ PFETL Household is a Kotlin Multiplatform household-finance application with an 
 # Explicitly record/update reviewed golden reference PNGs (developer-only; never for verification)
 .\gradlew.bat updateVisualReferences
 
-# Performance gate (builds benchmark APK; full harness activates in Phase 013)
+# Performance gate (compiles/assembles benchmark harness and app Baseline Profile; no device tests run automatically)
 .\gradlew.bat verifyPerformance
+
+# Manual on-device Macrobenchmark execution (requires an unlocked connected Android device/emulator)
+.\gradlew.bat :benchmark:connectedBenchmarkReleaseAndroidTest
+
+# Manual on-device Baseline Profile regeneration into androidApp/src/release/generated/baselineProfiles/
+.\gradlew.bat generateBaselineProfiles
 
 # Build / launch apps
 .\gradlew.bat :androidApp:assembleDebug
@@ -41,6 +47,7 @@ PFETL Household is a Kotlin Multiplatform household-finance application with an 
 ```
 
 Screenshot reference PNGs are stored under `androidApp/src/screenshotTestDefaultDebug/reference/` and visual-mismatch HTML diff reports are generated under `androidApp/build/reports/tests/testDebugScreenshotTestDefaultTestSuite/index.html`.
+Generated Android Baseline and Startup Profiles are stored under `androidApp/src/release/generated/baselineProfiles/`.
 
 ## Central Versioning
 
