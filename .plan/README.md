@@ -1264,7 +1264,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 |---|---:|---|---|
 | [x] | **016** | [Currency Model and Exact Money Representation](phases/016-currency-model-and-exact-money-representation.md) | `v0.2.0` |
 | [x] | **017** | [Exact Exchange-Rate Facts](phases/017-exact-exchange-rate-facts.md) | `v0.2.0` |
-| [ ] | **018** | [Account Group Domain and Persistence](phases/018-account-group-domain-and-persistence.md) | `v0.2.0` |
+| [x] | **018** | [Account Group Domain and Persistence](phases/018-account-group-domain-and-persistence.md) | `v0.2.0` |
 | [ ] | **019** | [Account Domain and Persistence](phases/019-account-domain-and-persistence.md) | `v0.2.0` |
 | [ ] | **020** | [Asset/Liability Classification and Account Behavior](phases/020-asset-liability-classification-and-account-behavior.md) | `v0.2.0` |
 | [ ] | **021** | [Account Visibility, Include-in-Totals and Historical Lifecycle](phases/021-account-visibility-include-in-totals-and-historical-lifecycle.md) | `v0.2.0` |
