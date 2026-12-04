@@ -1,8 +1,11 @@
 package io.github.tks18.pfetl.household.architecture
 
+import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
+import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SourceBoundaryArchitectureTest {
@@ -222,6 +225,30 @@ class SourceBoundaryArchitectureTest {
                     """.trimIndent(),
             )
         assertTrue(accountGroupTaxonomyLeak.isNotEmpty())
+
+        val desktopAccountWriterViolation =
+            SourceBoundaryValidator.validateDesktopMainFile(
+                relativePath = "desktopApp/src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/BadAccount.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.desktop
+
+                    import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
+                    """.trimIndent(),
+            )
+        assertTrue(desktopAccountWriterViolation.any { it.contains("AccountRepository") })
+
+        val accountFutureLeak =
+            SourceBoundaryValidator.validateAccountDomainFile(
+                relativePath = "$packageRoot/feature/accounts/domain/BadAccount.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.feature.accounts.domain
+
+                    data class BadAccount(val classification: String, val creditCardClosingDay: Int)
+                    """.trimIndent(),
+            )
+        assertTrue(accountFutureLeak.isNotEmpty())
     }
 
     @Test
@@ -229,18 +256,77 @@ class SourceBoundaryArchitectureTest {
         val repoRoot = findRepositoryRoot()
         val accountsDomainDir =
             File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/domain")
-        val domainFiles = accountsDomainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        assertTrue(domainFiles.isNotEmpty(), "Expected Kotlin files inside feature/accounts/domain.")
+        val groupDomainFiles =
+            accountsDomainDir
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" && it.name.startsWith("AccountGroup") }
+                .toList()
+        assertTrue(groupDomainFiles.isNotEmpty(), "Expected AccountGroup domain files.")
 
-        val violations =
-            domainFiles.flatMap { file ->
+        val groupViolations =
+            groupDomainFiles.flatMap { file ->
                 val normalizedPath = file.relativeTo(repoRoot).path.replace('\\', '/')
                 SourceBoundaryValidator.validateAccountGroupDomainFile(
                     relativePath = normalizedPath,
                     content = file.readText(),
                 )
             }
-        assertEquals(emptyList(), violations, "Unexpected account group domain violations: $violations")
+        assertEquals(emptyList(), groupViolations, "Unexpected account group domain violations: $groupViolations")
+
+        val accountDomainFiles =
+            accountsDomainDir
+                .walkTopDown()
+                .filter {
+                    it.isFile &&
+                        it.extension == "kt" &&
+                        !it.name.startsWith("AccountGroup")
+                }.toList()
+        assertTrue(accountDomainFiles.isNotEmpty(), "Expected Account domain files.")
+
+        val accountViolations =
+            accountDomainFiles.flatMap { file ->
+                val normalizedPath = file.relativeTo(repoRoot).path.replace('\\', '/')
+                SourceBoundaryValidator.validateAccountDomainFile(
+                    relativePath = normalizedPath,
+                    content = file.readText(),
+                )
+            }
+        assertEquals(emptyList(), accountViolations, "Unexpected account domain violations: $accountViolations")
+    }
+
+    @Test
+    fun currency_has_no_routine_update_path() {
+        val repositoryMethods =
+            (AccountRepository::class.java.methods + AccountReadRepository::class.java.methods)
+                .map { it.name.lowercase() }
+        val forbiddenMethodTokens = listOf("currency", "updateaccount", "save")
+        val offendingMethods =
+            repositoryMethods.filter { methodName ->
+                forbiddenMethodTokens.any { token -> methodName.contains(token) } || methodName == "update"
+            }
+        assertEquals(emptyList(), offendingMethods, "Unexpected currency/generic update APIs: $offendingMethods")
+
+        val repoRoot = findRepositoryRoot()
+        val accountSqFile =
+            File(
+                repoRoot,
+                "shared/src/commonMain/sqldelight/household/io/github/tks18/pfetl/household/infrastructure/" +
+                    "database/household/Account.sq",
+            )
+        assertTrue(accountSqFile.exists(), "Expected Account.sq schema file.")
+        val sqStatements = accountSqFile.readText().split(';')
+        val updateStatements =
+            sqStatements.filter { statement ->
+                statement.trimStart().startsWith("UPDATE", ignoreCase = true) ||
+                    statement.contains("\nUPDATE ", ignoreCase = true)
+            }
+        assertTrue(updateStatements.isNotEmpty(), "Expected explicit UPDATE queries in Account.sq.")
+        for (statement in updateStatements) {
+            assertFalse(
+                statement.contains("currency_id", ignoreCase = true),
+                "Account.sq UPDATE statement must never mutate currency_id: $statement",
+            )
+        }
     }
 
     private fun findCurrencyDomainAndMoneyFiles(): List<Pair<String, String>> {
@@ -340,6 +426,14 @@ internal object SourceBoundaryValidator {
             "RenameAccountGroupUseCase",
             "ReorderAccountGroupsUseCase",
             "ArchiveAccountGroupUseCase",
+            "AccountRepository",
+            "SqlDelightAccountRepository",
+            "AccountWriteSession",
+            "openAccountWriteSession",
+            "CreateAccountUseCase",
+            "RenameAccountUseCase",
+            "MoveAccountToGroupUseCase",
+            "ReorderAccountsUseCase",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",
@@ -466,6 +560,15 @@ internal object SourceBoundaryValidator {
         )
     private val NUMERIC_TYPE_FIELD_REGEX = Regex("\\bval\\s+type\\s*:\\s*(Int|Long|Short|Byte)\\b")
 
+    private val FORBIDDEN_ACCOUNT_DOMAIN_REGEX =
+        Regex(
+            "\\b(ASSETS|GroupType|groupType|AccountClassification|classification|" +
+                "AccountBehavior|behavior|lifecycle|visibleInSelectors|includeInTotals|" +
+                "openingBalance|balance|creditCard|debitCard|cardSettings|" +
+                "CARD_DAY_FIN|CARD_DAY_PAY|IS_TRANS_EXPENSE|IS_CARD_AUTO_PAY|cardAssetUid|" +
+                "CurrencyCode|MoneyAmount)\\b",
+        )
+
     fun validateAccountGroupDomainFile(
         relativePath: String,
         content: String,
@@ -486,6 +589,31 @@ internal object SourceBoundaryValidator {
         if (numericTypeMatch != null) {
             violations.add(
                 "AccountGroup domain file $relativePath must not model numeric source TYPE; found '${numericTypeMatch.value}'.",
+            )
+        }
+        return violations
+    }
+
+    fun validateAccountDomainFile(
+        relativePath: String,
+        content: String,
+    ): List<String> {
+        val codeWithoutCommentsOrStrings =
+            content
+                .replace(BLOCK_COMMENT_REGEX, " ")
+                .replace(LINE_COMMENT_REGEX, " ")
+                .replace(STRING_LITERAL_REGEX, "\"\"")
+        val violations = mutableListOf<String>()
+        val forbiddenMatch = FORBIDDEN_ACCOUNT_DOMAIN_REGEX.find(codeWithoutCommentsOrStrings)
+        if (forbiddenMatch != null) {
+            violations.add(
+                "Account base domain file $relativePath must not include future/card fields; found '${forbiddenMatch.value}'.",
+            )
+        }
+        val numericTypeMatch = NUMERIC_TYPE_FIELD_REGEX.find(codeWithoutCommentsOrStrings)
+        if (numericTypeMatch != null) {
+            violations.add(
+                "Account domain file $relativePath must not model numeric source TYPE; found '${numericTypeMatch.value}'.",
             )
         }
         return violations
