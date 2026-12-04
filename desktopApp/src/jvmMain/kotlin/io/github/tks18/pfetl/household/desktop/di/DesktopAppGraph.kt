@@ -1,7 +1,9 @@
 package io.github.tks18.pfetl.household.desktop.di
 
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountGroupReadSession
+import io.github.tks18.pfetl.household.feature.accounts.data.AccountReadSession
 import io.github.tks18.pfetl.household.feature.accounts.data.openAccountGroupReadSession
+import io.github.tks18.pfetl.household.feature.accounts.data.openAccountReadSession
 import io.github.tks18.pfetl.household.feature.currency.application.CurrencyConverter
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.application.port.ExchangeRateReadRepository
@@ -72,6 +74,13 @@ class DesktopAppGraph(
 
     fun openAccountGroupReadSession(databasePath: String): AppResult<AccountGroupReadSession> =
         openAccountGroupReadSession(
+            driverFactory = readOnlyDatabaseFactory,
+            databasePath = databasePath,
+            dispatchers = dispatchers,
+        )
+
+    fun openAccountReadSession(databasePath: String): AppResult<AccountReadSession> =
+        openAccountReadSession(
             driverFactory = readOnlyDatabaseFactory,
             databasePath = databasePath,
             dispatchers = dispatchers,

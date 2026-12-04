@@ -1,0 +1,100 @@
+CREATE TABLE account (
+    account_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
+    account_group_id TEXT NOT NULL REFERENCES account_group(account_group_id) ON DELETE RESTRICT,
+    currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms)
+);
+
+CREATE INDEX idx_account_group_sort
+ON account(account_group_id, sort_order ASC, normalized_name ASC, account_id ASC);
+
+CREATE INDEX idx_account_currency
+ON account(currency_id);
+
+selectAccountById:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+WHERE account_id = :accountId;
+
+selectAccountsByGroup:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+WHERE account_group_id = :accountGroupId
+ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+
+selectAllAccountsOrdered:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+
+insertAccount:
+INSERT INTO account(
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+)
+VALUES (
+    :accountId,
+    :name,
+    :normalizedName,
+    :accountGroupId,
+    :currencyId,
+    :sortOrder,
+    :createdAtEpochMs,
+    :updatedAtEpochMs
+);
+
+renameAccount:
+UPDATE account
+SET
+    name = :name,
+    normalized_name = :normalizedName,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE account_id = :accountId;
+
+moveAccountToGroup:
+UPDATE account
+SET
+    account_group_id = :accountGroupId,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE account_id = :accountId;
+
+reorderAccount:
+UPDATE account
+SET
+    sort_order = :sortOrder,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE account_id = :accountId;

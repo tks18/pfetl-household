@@ -1,6 +1,7 @@
 package io.github.tks18.pfetl.household.android.di
 
 import io.github.tks18.pfetl.household.android.BuildConfig
+import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroup
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
@@ -73,6 +74,10 @@ class AndroidAppGraphTest {
         val missingAccountGroupSession = graph.openAccountGroupSession()
         assertTrue(missingAccountGroupSession is AppResult.Failure)
         assertTrue((missingAccountGroupSession as AppResult.Failure).error is AppError.PlatformFailure)
+
+        val missingAccountSession = graph.openAccountSession()
+        assertTrue(missingAccountSession is AppResult.Failure)
+        assertTrue((missingAccountSession as AppResult.Failure).error is AppError.PlatformFailure)
     }
 
     @Test
@@ -174,6 +179,35 @@ class AndroidAppGraphTest {
                 val active =
                     (it.accountGroups.listActive() as AppResult.Success<List<AccountGroup>>).value
                 assertEquals(listOf(renamed.id), active.map { item -> item.id })
+            }
+        }
+
+        val accountSessionResult = graph.openAccountSession()
+        assertTrue(accountSessionResult is AppResult.Success)
+        val accountSession = (accountSessionResult as AppResult.Success).value
+        accountSession.use {
+            runBlocking {
+                val activeGroups =
+                    (it.accountGroups.listActive() as AppResult.Success<List<AccountGroup>>).value
+                val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+                val targetGroupId = activeGroups.first().id
+                val account =
+                    (
+                        it.createAccount(
+                            name = "Primary Cash",
+                            groupId = targetGroupId,
+                            currencyId = inrId,
+                            sortOrder = 0,
+                        ) as AppResult.Success<Account>
+                    ).value
+                val renamedAccount =
+                    (it.renameAccount(account.id, "Household Cash") as AppResult.Success<Account>).value
+                assertEquals(account.id, renamedAccount.id)
+                assertEquals(inrId, renamedAccount.currencyId)
+                assertEquals(
+                    listOf(renamedAccount),
+                    (it.accounts.listByGroup(targetGroupId) as AppResult.Success<List<Account>>).value,
+                )
             }
         }
     }
