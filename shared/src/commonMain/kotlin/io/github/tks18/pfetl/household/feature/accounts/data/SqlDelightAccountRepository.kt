@@ -1,10 +1,14 @@
 package io.github.tks18.pfetl.household.feature.accounts.data
 
 import app.cash.sqldelight.db.SqlDriver
+import io.github.tks18.pfetl.household.feature.accounts.application.ArchiveAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.CreateAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.MoveAccountToGroupUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.RenameAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.ReorderAccountsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.RestoreAccountUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountIncludeInTotalsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountSelectorVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountGroupReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountGroupRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountOrderUpdate
@@ -14,6 +18,7 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountFinancialProfile
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyReadRepository
@@ -76,6 +81,46 @@ class SqlDelightAccountReadRepository(
                     .map { row -> row.toDomain() }
             }
         }
+
+    override suspend fun listActive(): AppResult<List<Account>> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("account.listActive") {
+                database.accountQueries
+                    .selectActiveAccountsOrdered()
+                    .executeAsList()
+                    .map { row -> row.toDomain() }
+            }
+        }
+
+    override suspend fun listSelectable(): AppResult<List<Account>> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("account.listSelectable") {
+                database.accountQueries
+                    .selectSelectableAccountsOrdered()
+                    .executeAsList()
+                    .map { row -> row.toDomain() }
+            }
+        }
+
+    override suspend fun listIncludedInTotals(): AppResult<List<Account>> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("account.listIncludedInTotals") {
+                database.accountQueries
+                    .selectAccountsIncludedInTotals()
+                    .executeAsList()
+                    .map { row -> row.toDomain() }
+            }
+        }
+
+    override suspend fun listArchived(): AppResult<List<Account>> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("account.listArchived") {
+                database.accountQueries
+                    .selectArchivedAccountsOrdered()
+                    .executeAsList()
+                    .map { row -> row.toDomain() }
+            }
+        }
 }
 
 /**
@@ -96,6 +141,14 @@ class SqlDelightAccountRepository(
         readDelegate.listByGroup(groupId)
 
     override suspend fun listAll(): AppResult<List<Account>> = readDelegate.listAll()
+
+    override suspend fun listActive(): AppResult<List<Account>> = readDelegate.listActive()
+
+    override suspend fun listSelectable(): AppResult<List<Account>> = readDelegate.listSelectable()
+
+    override suspend fun listIncludedInTotals(): AppResult<List<Account>> = readDelegate.listIncludedInTotals()
+
+    override suspend fun listArchived(): AppResult<List<Account>> = readDelegate.listArchived()
 
     override suspend fun insert(account: Account): AppResult<Unit> =
         withContext(dispatchers.io) {
@@ -162,6 +215,9 @@ class SqlDelightAccountRepository(
                         classification = account.classification.name,
                         behavior = account.behavior.name,
                         sortOrder = account.sortOrder.toLong(),
+                        lifecycle = account.lifecycle.toDatabaseToken(),
+                        visibleInSelectors = account.visibleInSelectors.toDatabaseFlag(),
+                        includeInTotals = account.includeInTotals.toDatabaseFlag(),
                         createdAtEpochMs = account.createdAt.value,
                         updatedAtEpochMs = account.updatedAt.value,
                     )
@@ -363,6 +419,116 @@ class SqlDelightAccountRepository(
             }
         }
     }
+
+    override suspend fun setSelectorVisibility(
+        id: AccountId,
+        visibleInSelectors: Boolean,
+        updatedAt: EpochMillis,
+    ): AppResult<Account> =
+        updateSinglePolicy(
+            operation = "account.setSelectorVisibility",
+            id = id,
+            updatedAt = updatedAt,
+        ) {
+            database.accountQueries.setAccountSelectorVisibility(
+                visibleInSelectors = visibleInSelectors.toDatabaseFlag(),
+                updatedAtEpochMs = updatedAt.value,
+                accountId = id.value,
+            )
+        }
+
+    override suspend fun setIncludeInTotals(
+        id: AccountId,
+        includeInTotals: Boolean,
+        updatedAt: EpochMillis,
+    ): AppResult<Account> =
+        updateSinglePolicy(
+            operation = "account.setIncludeInTotals",
+            id = id,
+            updatedAt = updatedAt,
+        ) {
+            database.accountQueries.setAccountIncludeInTotals(
+                includeInTotals = includeInTotals.toDatabaseFlag(),
+                updatedAtEpochMs = updatedAt.value,
+                accountId = id.value,
+            )
+        }
+
+    override suspend fun archive(
+        id: AccountId,
+        updatedAt: EpochMillis,
+    ): AppResult<Account> =
+        updateSinglePolicy(
+            operation = "account.archive",
+            id = id,
+            updatedAt = updatedAt,
+        ) {
+            database.accountQueries.archiveAccount(
+                updatedAtEpochMs = updatedAt.value,
+                accountId = id.value,
+            )
+        }
+
+    override suspend fun restore(
+        id: AccountId,
+        updatedAt: EpochMillis,
+    ): AppResult<Account> =
+        updateSinglePolicy(
+            operation = "account.restore",
+            id = id,
+            updatedAt = updatedAt,
+        ) {
+            database.accountQueries.restoreAccount(
+                updatedAtEpochMs = updatedAt.value,
+                accountId = id.value,
+            )
+        }
+
+    private suspend fun updateSinglePolicy(
+        operation: String,
+        id: AccountId,
+        updatedAt: EpochMillis,
+        executeUpdate: () -> Unit,
+    ): AppResult<Account> =
+        withContext(dispatchers.io) {
+            runAccountWriteCallWithResult(
+                operation = operation,
+                accountId = id,
+            ) {
+                database.transactionWithResult {
+                    val existing =
+                        database.accountQueries
+                            .selectAccountById(accountId = id.value)
+                            .executeAsOneOrNull()
+                            ?: rollback(
+                                AppResult.Failure(
+                                    AppError.NotFound(
+                                        entityKind = "Account",
+                                        identifier = id.value,
+                                        message = "Account '${id.value}' was not found.",
+                                    ),
+                                ),
+                            )
+                    if (updatedAt.value < existing.created_at_epoch_ms) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "updatedAt",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Account updatedAt must not precede createdAt.",
+                                ),
+                            ),
+                        )
+                    }
+                    executeUpdate()
+                    val updatedRow =
+                        database.accountQueries
+                            .selectAccountById(accountId = id.value)
+                            .executeAsOne()
+                    AppResult.Success(updatedRow.toDomain())
+                }
+            }
+        }
 }
 
 /**
@@ -416,6 +582,30 @@ class AccountWriteSession internal constructor(
 
     val reorderAccounts: ReorderAccountsUseCase =
         ReorderAccountsUseCase(
+            accounts = accounts,
+            clock = clock,
+        )
+
+    val setAccountSelectorVisibility: SetAccountSelectorVisibilityUseCase =
+        SetAccountSelectorVisibilityUseCase(
+            accounts = accounts,
+            clock = clock,
+        )
+
+    val setAccountIncludeInTotals: SetAccountIncludeInTotalsUseCase =
+        SetAccountIncludeInTotalsUseCase(
+            accounts = accounts,
+            clock = clock,
+        )
+
+    val archiveAccount: ArchiveAccountUseCase =
+        ArchiveAccountUseCase(
+            accounts = accounts,
+            clock = clock,
+        )
+
+    val restoreAccount: RestoreAccountUseCase =
+        RestoreAccountUseCase(
             accounts = accounts,
             clock = clock,
         )
@@ -567,6 +757,9 @@ private fun AccountRow.toDomain(): Account {
                     "Corrupt account classification/behavior in database: ${result.error.message}",
                 )
         }
+    val parsedLifecycle = parseAccountLifecycle(lifecycle)
+    val parsedVisibleInSelectors = parseAccountPolicyFlag(visible_in_selectors, "visible_in_selectors")
+    val parsedIncludeInTotals = parseAccountPolicyFlag(include_in_totals, "include_in_totals")
 
     return when (
         val created =
@@ -578,6 +771,9 @@ private fun AccountRow.toDomain(): Account {
                 classification = parsedProfile.classification,
                 behavior = parsedProfile.behavior,
                 sortOrder = parsedSortOrder,
+                lifecycle = parsedLifecycle,
+                visibleInSelectors = parsedVisibleInSelectors,
+                includeInTotals = parsedIncludeInTotals,
                 createdAt = EpochMillis(created_at_epoch_ms),
                 updatedAt = EpochMillis(updated_at_epoch_ms),
             )
@@ -587,3 +783,28 @@ private fun AccountRow.toDomain(): Account {
             throw IllegalStateException("Corrupt account row in database: ${created.error.message}")
     }
 }
+
+private fun parseAccountLifecycle(token: String): AccountLifecycle =
+    when (token) {
+        "ACTIVE" -> AccountLifecycle.ACTIVE
+        "ARCHIVED" -> AccountLifecycle.ARCHIVED
+        else -> throw IllegalStateException("Unsupported AccountLifecycle '$token' in account table.")
+    }
+
+private fun AccountLifecycle.toDatabaseToken(): String =
+    when (this) {
+        AccountLifecycle.ACTIVE -> "ACTIVE"
+        AccountLifecycle.ARCHIVED -> "ARCHIVED"
+    }
+
+private fun parseAccountPolicyFlag(
+    flag: Long,
+    columnName: String,
+): Boolean =
+    when (flag) {
+        0L -> false
+        1L -> true
+        else -> throw IllegalStateException("Unsupported $columnName flag '$flag' in account table.")
+    }
+
+private fun Boolean.toDatabaseFlag(): Long = if (this) 1L else 0L
