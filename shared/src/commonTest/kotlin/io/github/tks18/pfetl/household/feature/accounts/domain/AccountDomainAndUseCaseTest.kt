@@ -183,6 +183,9 @@ class AccountDomainAndUseCaseTest {
                 classification = AccountClassification.LIABILITY,
                 behavior = AccountBehavior.DEBIT_CARD,
                 sortOrder = 0,
+                lifecycle = AccountLifecycle.ACTIVE,
+                visibleInSelectors = true,
+                includeInTotals = true,
                 createdAt = EpochMillis(1_000L),
                 updatedAt = EpochMillis(1_000L),
             )
@@ -635,6 +638,34 @@ class AccountDomainAndUseCaseTest {
                     .sortedWith(compareBy<Account>({ it.sortOrder }, { it.normalizedName }, { it.id.value })),
             )
 
+        override suspend fun listActive(): AppResult<List<Account>> =
+            AppResult.Success(
+                items.values
+                    .filter { it.isActive }
+                    .sortedWith(compareBy<Account>({ it.sortOrder }, { it.normalizedName }, { it.id.value })),
+            )
+
+        override suspend fun listSelectable(): AppResult<List<Account>> =
+            AppResult.Success(
+                items.values
+                    .filter { it.isSelectableForNewActivity }
+                    .sortedWith(compareBy<Account>({ it.sortOrder }, { it.normalizedName }, { it.id.value })),
+            )
+
+        override suspend fun listIncludedInTotals(): AppResult<List<Account>> =
+            AppResult.Success(
+                items.values
+                    .filter { it.includeInTotals }
+                    .sortedWith(compareBy<Account>({ it.sortOrder }, { it.normalizedName }, { it.id.value })),
+            )
+
+        override suspend fun listArchived(): AppResult<List<Account>> =
+            AppResult.Success(
+                items.values
+                    .filter { it.isArchived }
+                    .sortedWith(compareBy<Account>({ it.sortOrder }, { it.normalizedName }, { it.id.value })),
+            )
+
         override suspend fun insert(account: Account): AppResult<Unit> {
             if (items.containsKey(account.id)) {
                 return AppResult.Failure(
@@ -685,6 +716,56 @@ class AccountDomainAndUseCaseTest {
                 items[update.id] = existing.copy(sortOrder = update.sortOrder, updatedAt = updatedAt)
             }
             return AppResult.Success(Unit)
+        }
+
+        override suspend fun setSelectorVisibility(
+            id: AccountId,
+            visibleInSelectors: Boolean,
+            updatedAt: EpochMillis,
+        ): AppResult<Account> {
+            val existing =
+                items[id]
+                    ?: return AppResult.Failure(AppError.NotFound("Account", id.value))
+            val updated = existing.copy(visibleInSelectors = visibleInSelectors, updatedAt = updatedAt)
+            items[id] = updated
+            return AppResult.Success(updated)
+        }
+
+        override suspend fun setIncludeInTotals(
+            id: AccountId,
+            includeInTotals: Boolean,
+            updatedAt: EpochMillis,
+        ): AppResult<Account> {
+            val existing =
+                items[id]
+                    ?: return AppResult.Failure(AppError.NotFound("Account", id.value))
+            val updated = existing.copy(includeInTotals = includeInTotals, updatedAt = updatedAt)
+            items[id] = updated
+            return AppResult.Success(updated)
+        }
+
+        override suspend fun archive(
+            id: AccountId,
+            updatedAt: EpochMillis,
+        ): AppResult<Account> {
+            val existing =
+                items[id]
+                    ?: return AppResult.Failure(AppError.NotFound("Account", id.value))
+            val updated = existing.copy(lifecycle = AccountLifecycle.ARCHIVED, updatedAt = updatedAt)
+            items[id] = updated
+            return AppResult.Success(updated)
+        }
+
+        override suspend fun restore(
+            id: AccountId,
+            updatedAt: EpochMillis,
+        ): AppResult<Account> {
+            val existing =
+                items[id]
+                    ?: return AppResult.Failure(AppError.NotFound("Account", id.value))
+            val updated = existing.copy(lifecycle = AccountLifecycle.ACTIVE, updatedAt = updatedAt)
+            items[id] = updated
+            return AppResult.Success(updated)
         }
     }
 }

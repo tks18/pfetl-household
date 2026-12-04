@@ -1,9 +1,13 @@
 package io.github.tks18.pfetl.household.architecture
 
+import io.github.tks18.pfetl.household.feature.accounts.application.ArchiveAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.CreateAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.MoveAccountToGroupUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.RenameAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.ReorderAccountsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.RestoreAccountUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountIncludeInTotalsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountSelectorVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
 import java.io.File
@@ -249,7 +253,7 @@ class SourceBoundaryArchitectureTest {
                     """
                     package io.github.tks18.pfetl.household.feature.accounts.domain
 
-                    data class BadAccount(val lifecycle: String, val creditCardClosingDay: Int)
+                    data class BadAccount(val openingBalance: Long, val creditCardClosingDay: Int)
                     """.trimIndent(),
             )
         assertTrue(accountFutureLeak.isNotEmpty())
@@ -342,7 +346,11 @@ class SourceBoundaryArchitectureTest {
                     CreateAccountUseCase::class.java.declaredMethods +
                     RenameAccountUseCase::class.java.declaredMethods +
                     MoveAccountToGroupUseCase::class.java.declaredMethods +
-                    ReorderAccountsUseCase::class.java.declaredMethods
+                    ReorderAccountsUseCase::class.java.declaredMethods +
+                    SetAccountSelectorVisibilityUseCase::class.java.declaredMethods +
+                    SetAccountIncludeInTotalsUseCase::class.java.declaredMethods +
+                    ArchiveAccountUseCase::class.java.declaredMethods +
+                    RestoreAccountUseCase::class.java.declaredMethods
             ).map { it.name.lowercase() }
         val offending = accountMethods.filter { it.contains("classification") || it.contains("profile") }
         assertEquals(emptyList(), offending, "Unexpected routine classification update APIs: $offending")
@@ -366,7 +374,11 @@ class SourceBoundaryArchitectureTest {
                     CreateAccountUseCase::class.java.declaredMethods +
                     RenameAccountUseCase::class.java.declaredMethods +
                     MoveAccountToGroupUseCase::class.java.declaredMethods +
-                    ReorderAccountsUseCase::class.java.declaredMethods
+                    ReorderAccountsUseCase::class.java.declaredMethods +
+                    SetAccountSelectorVisibilityUseCase::class.java.declaredMethods +
+                    SetAccountIncludeInTotalsUseCase::class.java.declaredMethods +
+                    ArchiveAccountUseCase::class.java.declaredMethods +
+                    RestoreAccountUseCase::class.java.declaredMethods
             ).map { it.name.lowercase() }
         val offending = accountMethods.filter { it.contains("behavior") || it.contains("profile") }
         assertEquals(emptyList(), offending, "Unexpected routine behavior update APIs: $offending")
@@ -379,6 +391,40 @@ class SourceBoundaryArchitectureTest {
                 "Account.sq routine UPDATE must never mutate behavior: $statement",
             )
         }
+    }
+
+    @Test
+    fun policy_update_statements_touch_only_their_single_target_policy() {
+        val accountSqText = accountSqFile().readText()
+        val namedStatements =
+            accountSqText
+                .split(';')
+                .map { it.trim() }
+                .filter { it.isNotBlank() && it.contains("UPDATE account", ignoreCase = true) }
+
+        fun bodyOf(queryName: String): String =
+            namedStatements.firstOrNull { it.startsWith("$queryName:") }
+                ?: error("Expected SQLDelight UPDATE statement '$queryName' in Account.sq")
+
+        val visibilitySql = bodyOf("setAccountSelectorVisibility")
+        assertTrue(visibilitySql.contains("visible_in_selectors"))
+        assertFalse(visibilitySql.contains("include_in_totals"))
+        assertFalse(visibilitySql.contains("lifecycle"))
+
+        val totalsSql = bodyOf("setAccountIncludeInTotals")
+        assertTrue(totalsSql.contains("include_in_totals"))
+        assertFalse(totalsSql.contains("visible_in_selectors"))
+        assertFalse(totalsSql.contains("lifecycle"))
+
+        val archiveSql = bodyOf("archiveAccount")
+        assertTrue(archiveSql.contains("lifecycle = 'ARCHIVED'"))
+        assertFalse(archiveSql.contains("visible_in_selectors"))
+        assertFalse(archiveSql.contains("include_in_totals"))
+
+        val restoreSql = bodyOf("restoreAccount")
+        assertTrue(restoreSql.contains("lifecycle = 'ACTIVE'"))
+        assertFalse(restoreSql.contains("visible_in_selectors"))
+        assertFalse(restoreSql.contains("include_in_totals"))
     }
 
     @Test
@@ -531,6 +577,10 @@ internal object SourceBoundaryValidator {
             "RenameAccountUseCase",
             "MoveAccountToGroupUseCase",
             "ReorderAccountsUseCase",
+            "SetAccountSelectorVisibilityUseCase",
+            "SetAccountIncludeInTotalsUseCase",
+            "ArchiveAccountUseCase",
+            "RestoreAccountUseCase",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",
@@ -659,7 +709,7 @@ internal object SourceBoundaryValidator {
 
     private val FORBIDDEN_ACCOUNT_DOMAIN_REGEX =
         Regex(
-            "\\b(ASSETS|GroupType|groupType|lifecycle|visibleInSelectors|includeInTotals|" +
+            "\\b(ASSETS|GroupType|groupType|" +
                 "openingBalance|creditCard|debitCard|cardSettings|" +
                 "CARD_DAY_FIN|CARD_DAY_PAY|IS_TRANS_EXPENSE|IS_CARD_AUTO_PAY|cardAssetUid|" +
                 "CurrencyCode|MoneyAmount)\\b",

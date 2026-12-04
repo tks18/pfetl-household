@@ -3,16 +3,22 @@ package io.github.tks18.pfetl.household.feature.accounts.data
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import io.github.tks18.pfetl.household.feature.accounts.application.ArchiveAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.CreateAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.MoveAccountToGroupUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.RenameAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.ReorderAccountsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.RestoreAccountUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountIncludeInTotalsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountSelectorVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroup
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
@@ -35,7 +41,9 @@ import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class AndroidHostAccountPersistenceTest {
     private val dispatchers =
@@ -46,7 +54,7 @@ class AndroidHostAccountPersistenceTest {
         )
 
     @Test
-    fun accountCrudAndV6ToV7MigrationWorkOnAndroidHost() {
+    fun accountCrudAndV7ToV8MigrationWorkOnAndroidHost() {
         runBlocking {
             openInMemoryDriver().use { driver ->
                 driver.execute(
@@ -54,7 +62,7 @@ class AndroidHostAccountPersistenceTest {
                     "CREATE TABLE household_platform_probe(probe_id TEXT NOT NULL PRIMARY KEY, text_value TEXT NOT NULL);",
                     0,
                 )
-                HouseholdDatabase.Schema.migrate(driver, 1L, 6L)
+                HouseholdDatabase.Schema.migrate(driver, 1L, 7L)
 
                 val clock = MutableFakeClock(EpochMillis(1_000L))
                 val groupRepo = SqlDelightAccountGroupRepository(driver, dispatchers)
@@ -93,7 +101,7 @@ class AndroidHostAccountPersistenceTest {
                 assertIs<AppResult.Success<Unit>>(groupRepo.insert(cardsGroup))
                 assertIs<AppResult.Success<Unit>>(currencyRepo.insert(inr))
 
-                // Seed a synthetic preexisting v6 row before migrating to v7
+                // Seed a synthetic preexisting v7 row before migrating to v8
                 driver.execute(
                     identifier = null,
                     sql =
@@ -104,25 +112,29 @@ class AndroidHostAccountPersistenceTest {
                             normalized_name,
                             account_group_id,
                             currency_id,
+                            classification,
+                            behavior,
                             sort_order,
                             created_at_epoch_ms,
                             updated_at_epoch_ms
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                         """.trimIndent(),
-                    parameters = 8,
+                    parameters = 10,
                 ) {
                     bindString(0, "30000000-0000-0000-0000-000000000099")
                     bindString(1, "Legacy Cash")
                     bindString(2, "legacy cash")
                     bindString(3, cashGroup.id.value)
                     bindString(4, inr.id.value)
-                    bindLong(5, 9L)
-                    bindLong(6, 500L)
-                    bindLong(7, 500L)
+                    bindString(5, "ASSET")
+                    bindString(6, "STANDARD")
+                    bindLong(7, 9L)
+                    bindLong(8, 500L)
+                    bindLong(9, 500L)
                 }
 
-                HouseholdDatabase.Schema.migrate(driver, 6L, HouseholdDatabase.Schema.version)
+                HouseholdDatabase.Schema.migrate(driver, 7L, HouseholdDatabase.Schema.version)
 
                 val cols =
                     driver
@@ -148,6 +160,9 @@ class AndroidHostAccountPersistenceTest {
                         "classification",
                         "behavior",
                         "sort_order",
+                        "lifecycle",
+                        "visible_in_selectors",
+                        "include_in_totals",
                         "created_at_epoch_ms",
                         "updated_at_epoch_ms",
                     ),
@@ -158,14 +173,13 @@ class AndroidHostAccountPersistenceTest {
 
                 val backfilled =
                     assertIs<AppResult.Success<Account?>>(
-                        accountRepo.get(
-                            io.github.tks18.pfetl.household.feature.accounts.domain.AccountId.fromTrusted(
-                                "30000000-0000-0000-0000-000000000099",
-                            ),
-                        ),
+                        accountRepo.get(AccountId.fromTrusted("30000000-0000-0000-0000-000000000099")),
                     ).value
                 assertEquals(AccountClassification.ASSET, backfilled?.classification)
                 assertEquals(AccountBehavior.STANDARD, backfilled?.behavior)
+                assertEquals(AccountLifecycle.ACTIVE, backfilled?.lifecycle)
+                assertEquals(true, backfilled?.visibleInSelectors)
+                assertEquals(true, backfilled?.includeInTotals)
 
                 var nextIdCounter = 1
                 val idGen =
@@ -178,6 +192,10 @@ class AndroidHostAccountPersistenceTest {
                 val rename = RenameAccountUseCase(accountRepo, clock)
                 val move = MoveAccountToGroupUseCase(accountRepo, groupRepo, clock)
                 val reorder = ReorderAccountsUseCase(accountRepo, clock)
+                val setSelectorVisibility = SetAccountSelectorVisibilityUseCase(accountRepo, clock)
+                val setIncludeInTotals = SetAccountIncludeInTotalsUseCase(accountRepo, clock)
+                val archive = ArchiveAccountUseCase(accountRepo, clock)
+                val restore = RestoreAccountUseCase(accountRepo, clock)
 
                 val a1 =
                     assertIs<AppResult.Success<Account>>(
@@ -231,6 +249,36 @@ class AndroidHostAccountPersistenceTest {
                     listOf(a2.id, a1.id),
                     assertIs<AppResult.Success<List<Account>>>(accountRepo.listAll()).value.take(2).map { it.id },
                 )
+
+                // Independent policy mutations on Android host
+                clock.nowMillis = EpochMillis(5_000L)
+                val hidden = assertIs<AppResult.Success<Account>>(setSelectorVisibility(a1.id, false)).value
+                assertFalse(hidden.visibleInSelectors)
+                assertTrue(hidden.isActive)
+                assertTrue(hidden.includeInTotals)
+
+                clock.nowMillis = EpochMillis(6_000L)
+                val excluded = assertIs<AppResult.Success<Account>>(setIncludeInTotals(a1.id, false)).value
+                assertFalse(excluded.includeInTotals)
+                assertFalse(excluded.visibleInSelectors)
+
+                clock.nowMillis = EpochMillis(7_000L)
+                val archived = assertIs<AppResult.Success<Account>>(archive(a1.id)).value
+                assertEquals(AccountLifecycle.ARCHIVED, archived.lifecycle)
+                assertEquals(
+                    archived,
+                    assertIs<AppResult.Success<Account?>>(accountRepo.get(a1.id)).value,
+                )
+                assertEquals(
+                    listOf(archived.id),
+                    assertIs<AppResult.Success<List<Account>>>(accountRepo.listArchived()).value.map { it.id },
+                )
+
+                clock.nowMillis = EpochMillis(8_000L)
+                val restored = assertIs<AppResult.Success<Account>>(restore(a1.id)).value
+                assertEquals(AccountLifecycle.ACTIVE, restored.lifecycle)
+                assertFalse(restored.visibleInSelectors)
+                assertFalse(restored.includeInTotals)
 
                 assertFailsWith<SQLException> {
                     driver.execute(null, "DELETE FROM currency WHERE currency_id = ?;", 1) {

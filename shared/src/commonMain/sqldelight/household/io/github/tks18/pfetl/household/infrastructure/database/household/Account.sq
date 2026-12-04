@@ -7,6 +7,9 @@ CREATE TABLE account (
     classification TEXT NOT NULL CHECK(classification IN ('ASSET', 'LIABILITY')),
     behavior TEXT NOT NULL CHECK(behavior IN ('STANDARD', 'CREDIT_CARD', 'DEBIT_CARD')),
     sort_order INTEGER NOT NULL,
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    visible_in_selectors INTEGER NOT NULL CHECK(visible_in_selectors IN (0, 1)),
+    include_in_totals INTEGER NOT NULL CHECK(include_in_totals IN (0, 1)),
     created_at_epoch_ms INTEGER NOT NULL,
     updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
     CHECK(
@@ -21,6 +24,15 @@ ON account(account_group_id, sort_order ASC, normalized_name ASC, account_id ASC
 CREATE INDEX idx_account_currency
 ON account(currency_id);
 
+CREATE INDEX idx_account_lifecycle_sort
+ON account(lifecycle, sort_order ASC, normalized_name ASC, account_id ASC);
+
+CREATE INDEX idx_account_selectable_sort
+ON account(lifecycle, visible_in_selectors, sort_order ASC, normalized_name ASC, account_id ASC);
+
+CREATE INDEX idx_account_totals_sort
+ON account(include_in_totals, sort_order ASC, normalized_name ASC, account_id ASC);
+
 selectAccountById:
 SELECT
     account_id,
@@ -31,6 +43,9 @@ SELECT
     classification,
     behavior,
     sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
     created_at_epoch_ms,
     updated_at_epoch_ms
 FROM account
@@ -46,6 +61,9 @@ SELECT
     classification,
     behavior,
     sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
     created_at_epoch_ms,
     updated_at_epoch_ms
 FROM account
@@ -62,9 +80,88 @@ SELECT
     classification,
     behavior,
     sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
     created_at_epoch_ms,
     updated_at_epoch_ms
 FROM account
+ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+
+selectActiveAccountsOrdered:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    classification,
+    behavior,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+WHERE lifecycle = 'ACTIVE'
+ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+
+selectSelectableAccountsOrdered:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    classification,
+    behavior,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+WHERE lifecycle = 'ACTIVE' AND visible_in_selectors = 1
+ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+
+selectAccountsIncludedInTotals:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    classification,
+    behavior,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+WHERE include_in_totals = 1
+ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+
+selectArchivedAccountsOrdered:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    classification,
+    behavior,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+WHERE lifecycle = 'ARCHIVED'
 ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
 
 insertAccount:
@@ -77,6 +174,9 @@ INSERT INTO account(
     classification,
     behavior,
     sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
     created_at_epoch_ms,
     updated_at_epoch_ms
 )
@@ -89,6 +189,9 @@ VALUES (
     :classification,
     :behavior,
     :sortOrder,
+    :lifecycle,
+    :visibleInSelectors,
+    :includeInTotals,
     :createdAtEpochMs,
     :updatedAtEpochMs
 );
@@ -112,5 +215,33 @@ reorderAccount:
 UPDATE account
 SET
     sort_order = :sortOrder,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE account_id = :accountId;
+
+setAccountSelectorVisibility:
+UPDATE account
+SET
+    visible_in_selectors = :visibleInSelectors,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE account_id = :accountId;
+
+setAccountIncludeInTotals:
+UPDATE account
+SET
+    include_in_totals = :includeInTotals,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE account_id = :accountId;
+
+archiveAccount:
+UPDATE account
+SET
+    lifecycle = 'ARCHIVED',
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE account_id = :accountId;
+
+restoreAccount:
+UPDATE account
+SET
+    lifecycle = 'ACTIVE',
     updated_at_epoch_ms = :updatedAtEpochMs
 WHERE account_id = :accountId;
