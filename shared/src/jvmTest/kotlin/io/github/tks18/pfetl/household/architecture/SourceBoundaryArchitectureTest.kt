@@ -10,6 +10,8 @@ import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountIn
 import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountSelectorVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
+import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryReadRepository
+import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryRepository
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -561,6 +563,60 @@ class SourceBoundaryArchitectureTest {
         }
     }
 
+    @Test
+    fun category_aggregate_has_no_kind_split_source_taxonomy_or_hard_delete() {
+        val repoRoot = findRepositoryRoot()
+        val categoriesRoot =
+            File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/categories")
+        assertTrue(categoriesRoot.exists(), "Expected feature/categories directory.")
+
+        val categoryKtFiles =
+            categoriesRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(categoryKtFiles.isNotEmpty(), "Expected category Kotlin files.")
+        for (file in categoryKtFiles) {
+            val codeWithoutCommentsOrStrings =
+                file
+                    .readText()
+                    .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                    .replace(Regex("//.*"), " ")
+                    .replace(Regex("\"([^\"\\\\]|\\\\.)*\""), "\"\"")
+            assertFalse(
+                Regex("\\b(IncomeCategory|ExpenseCategory|ZCATEGORY|pUid)\\b")
+                    .containsMatchIn(codeWithoutCommentsOrStrings),
+                "${file.name} must use unified Category aggregate without source taxonomy tokens.",
+            )
+            if (file.parentFile?.name == "domain") {
+                assertFalse(
+                    Regex("\\b(icon|color|MoneyAmount|CurrencyCode|sqldelight)\\b", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(codeWithoutCommentsOrStrings),
+                    "Category domain file ${file.name} must not embed UI/money/SQLDelight concepts.",
+                )
+            }
+        }
+
+        val categorySq =
+            File(
+                repoRoot,
+                "shared/src/commonMain/sqldelight/household/io/github/tks18/pfetl/household/infrastructure/" +
+                    "database/household/Category.sq",
+            ).readText()
+                .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                .replace(Regex("--.*"), " ")
+        assertFalse(
+            Regex("\\bDELETE\\s+FROM\\s+category\\b", RegexOption.IGNORE_CASE).containsMatchIn(categorySq),
+            "Category.sq must never expose hard DELETE statements.",
+        )
+
+        val repoMethods =
+            (CategoryRepository::class.java.methods + CategoryReadRepository::class.java.methods)
+                .map { it.name.lowercase() }
+        val deleteMethods =
+            repoMethods.filter { name ->
+                name.contains("delete") || name.contains("remove") || name.contains("purge")
+            }
+        assertEquals(emptyList(), deleteMethods, "Category repositories must expose no delete methods.")
+    }
+
     private fun accountSqFile(): File =
         File(
             findRepositoryRoot(),
@@ -691,6 +747,16 @@ internal object SourceBoundaryValidator {
             "openTransactionWriteSession",
             "SetOpeningBalanceUseCase",
             "EditOpeningBalanceUseCase",
+            "CategoryRepository",
+            "SqlDelightCategoryRepository",
+            "CategoryWriteSession",
+            "openCategoryWriteSession",
+            "CreateIncomeCategoryUseCase",
+            "RenameCategoryUseCase",
+            "MoveCategoryUseCase",
+            "ReorderCategoriesUseCase",
+            "SetCategoryVisibilityUseCase",
+            "ArchiveCategoryUseCase",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",

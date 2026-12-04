@@ -8,6 +8,9 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroup
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountPosition
+import io.github.tks18.pfetl.household.feature.categories.domain.Category
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
@@ -90,6 +93,10 @@ class AndroidAppGraphTest {
         val missingTransactionSession = graph.openTransactionSession()
         assertTrue(missingTransactionSession is AppResult.Failure)
         assertTrue((missingTransactionSession as AppResult.Failure).error is AppError.PlatformFailure)
+
+        val missingCategorySession = graph.openCategorySession()
+        assertTrue(missingCategorySession is AppResult.Failure)
+        assertTrue((missingCategorySession as AppResult.Failure).error is AppError.PlatformFailure)
     }
 
     @Test
@@ -299,6 +306,41 @@ class AndroidAppGraphTest {
                 val allPositions =
                     (balanceService.getAllPositions() as AppResult.Success<List<AccountPosition>>).value
                 assertEquals(listOf(position), allPositions)
+            }
+        }
+
+        val categorySessionResult = graph.openCategorySession()
+        assertTrue(categorySessionResult is AppResult.Success)
+        val categorySession = (categorySessionResult as AppResult.Success).value
+        categorySession.use {
+            runBlocking {
+                val salary =
+                    (it.createIncomeCategory(name = "Salary", sortOrder = 0) as AppResult.Success<Category>).value
+                val bonus =
+                    (
+                        it.createIncomeCategory(
+                            name = "Bonus",
+                            parentId = salary.id,
+                            sortOrder = 0,
+                        ) as AppResult.Success<Category>
+                    ).value
+                val renamed =
+                    (it.renameCategory(bonus.id, "Annual Bonus") as AppResult.Success<Category>).value
+                assertEquals(bonus.id, renamed.id)
+                val hidden =
+                    (it.setCategoryVisibility(renamed.id, false) as AppResult.Success<Category>).value
+                assertFalse(hidden.visibleInSelectors)
+                val archived =
+                    (it.archiveCategory(hidden.id) as AppResult.Success<Category>).value
+                assertEquals(CategoryLifecycle.ARCHIVED, archived.lifecycle)
+                assertEquals(
+                    archived,
+                    (it.categories.get(bonus.id) as AppResult.Success<Category?>).value,
+                )
+                assertEquals(
+                    listOf(salary),
+                    (it.categories.listRoots(CategoryKind.INCOME) as AppResult.Success<List<Category>>).value,
+                )
             }
         }
     }
