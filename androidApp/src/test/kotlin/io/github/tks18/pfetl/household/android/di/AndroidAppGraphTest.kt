@@ -4,6 +4,11 @@ import io.github.tks18.pfetl.household.android.BuildConfig
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateFact
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateId
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSource
+import io.github.tks18.pfetl.household.feature.currency.domain.MoneyConversion
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -13,6 +18,9 @@ import io.github.tks18.pfetl.household.foundation.logging.LogTag
 import io.github.tks18.pfetl.household.foundation.logging.NoOpAppLogger
 import io.github.tks18.pfetl.household.foundation.logging.error
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
+import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
@@ -55,6 +63,10 @@ class AndroidAppGraphTest {
         val missingContextSession = graph.openCurrencySession()
         assertTrue(missingContextSession is AppResult.Failure)
         assertTrue((missingContextSession as AppResult.Failure).error is AppError.PlatformFailure)
+
+        val missingFxSession = graph.openExchangeRateSession()
+        assertTrue(missingFxSession is AppResult.Failure)
+        assertTrue((missingFxSession as AppResult.Failure).error is AppError.PlatformFailure)
     }
 
     @Test
@@ -91,6 +103,49 @@ class AndroidAppGraphTest {
                     )
                 assertTrue(it.currencies.insert(inr) is AppResult.Success)
                 assertEquals(inr, (it.currencies.getByCode(inr.code) as AppResult.Success).value)
+            }
+        }
+
+        val fxSessionResult = graph.openExchangeRateSession()
+        assertTrue(fxSessionResult is AppResult.Success)
+        val fxSession = (fxSessionResult as AppResult.Success).value
+        fxSession.use {
+            runBlocking {
+                val usd =
+                    Currency(
+                        id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002"),
+                        code = CurrencyCode.fromTrusted("USD"),
+                        name = "US Dollar",
+                        symbol = "$",
+                        decimalScale = 2,
+                        symbolPosition = SymbolPosition.BEFORE,
+                        lifecycle = CurrencyLifecycle.ACTIVE,
+                        sortOrder = 2,
+                    )
+                val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+                assertTrue(it.currencies.insert(usd) is AppResult.Success)
+
+                val fact =
+                    ExchangeRateFact(
+                        id = ExchangeRateId.fromTrusted("10000000-0000-0000-0000-000000000001"),
+                        baseCurrencyId = usd.id,
+                        quoteCurrencyId = inrId,
+                        effectiveDate = HouseholdDate(2025, 1, 1),
+                        rate = (ExactRate.parse("86.58475") as AppResult.Success).value,
+                        source = ExchangeRateSource.MANUAL,
+                        createdAt = EpochMillis(1_000L),
+                    )
+                assertTrue(it.exchangeRates.insert(fact) is AppResult.Success)
+                val converter = graph.createCurrencyConverter(it.currencies, it.exchangeRates)
+                val conversion =
+                    converter.convertWithLatestRate(
+                        sourceMoney = MoneyAmount(100_00L, usd.code),
+                        targetCurrencyId = inrId,
+                        asOfDate = HouseholdDate(2025, 1, 5),
+                        roundingMode = ExactRoundingMode.HALF_UP,
+                    ) as AppResult.Success<MoneyConversion>
+                assertEquals(865_848L, conversion.value.target.minorUnits)
+                assertEquals(RateDirection.DIRECT, conversion.value.rateDirection)
             }
         }
     }

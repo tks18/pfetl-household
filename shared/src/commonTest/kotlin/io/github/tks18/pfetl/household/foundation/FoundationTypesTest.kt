@@ -188,14 +188,19 @@ class FoundationTypesTest {
         val exactRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("1.005")).value
         assertEquals(100_50L, exactRate.multiplyExact(100_00L, ExactRoundingMode.UNNECESSARY))
 
-        // Rounding modes on exact tie (remainder == divisor / 2)
+        // Rounding modes on exact tie (remainder == divisor / 2) and UP away from zero
         val halfRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("0.5")).value
         assertEquals(53L, halfRate.multiplyExact(105L, ExactRoundingMode.HALF_UP))
         assertEquals(52L, halfRate.multiplyExact(105L, ExactRoundingMode.HALF_EVEN))
         assertEquals(54L, halfRate.multiplyExact(107L, ExactRoundingMode.HALF_EVEN))
         assertEquals(52L, halfRate.multiplyExact(105L, ExactRoundingMode.DOWN))
+        assertEquals(53L, halfRate.multiplyExact(105L, ExactRoundingMode.UP))
         assertEquals(-53L, halfRate.multiplyExact(-105L, ExactRoundingMode.HALF_UP))
         assertEquals(-52L, halfRate.multiplyExact(-105L, ExactRoundingMode.DOWN))
+        assertEquals(-53L, halfRate.multiplyExact(-105L, ExactRoundingMode.UP))
+        val tinyFractionRate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("0.1")).value
+        assertEquals(11L, tinyFractionRate.multiplyExact(101L, ExactRoundingMode.UP))
+        assertEquals(-11L, tinyFractionRate.multiplyExact(-101L, ExactRoundingMode.UP))
         assertFailsWith<ArithmeticException> {
             halfRate.multiplyExact(105L, ExactRoundingMode.UNNECESSARY)
         }
