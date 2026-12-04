@@ -85,4 +85,16 @@ class DesktopAppGraphTest {
             )
         }
     }
+
+    @Test
+    fun desktopAppGraphExposesNoMutationMembers() {
+        val memberNames = DesktopAppGraph::class.java.declaredMethods.map { it.name.lowercase() }
+        val forbiddenTokens = listOf("write", "mutation", "mutate", "delete", "insert", "update")
+        val offendingMembers =
+            memberNames.filter { name ->
+                forbiddenTokens.any { token -> name.contains(token) }
+            }
+
+        assertEquals(emptyList<String>(), offendingMembers)
+    }
 }
