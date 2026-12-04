@@ -11,6 +11,8 @@ import io.github.tks18.pfetl.household.feature.currency.data.CurrencyReadSession
 import io.github.tks18.pfetl.household.feature.currency.data.ExchangeRateReadSession
 import io.github.tks18.pfetl.household.feature.currency.data.openCurrencyReadSession
 import io.github.tks18.pfetl.household.feature.currency.data.openExchangeRateReadSession
+import io.github.tks18.pfetl.household.feature.transactions.data.TransactionReadSession
+import io.github.tks18.pfetl.household.feature.transactions.data.openTransactionReadSession
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -81,6 +83,13 @@ class DesktopAppGraph(
 
     fun openAccountReadSession(databasePath: String): AppResult<AccountReadSession> =
         openAccountReadSession(
+            driverFactory = readOnlyDatabaseFactory,
+            databasePath = databasePath,
+            dispatchers = dispatchers,
+        )
+
+    fun openTransactionReadSession(databasePath: String): AppResult<TransactionReadSession> =
+        openTransactionReadSession(
             driverFactory = readOnlyDatabaseFactory,
             databasePath = databasePath,
             dispatchers = dispatchers,

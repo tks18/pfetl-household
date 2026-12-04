@@ -16,6 +16,9 @@ import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSourc
 import io.github.tks18.pfetl.household.feature.currency.domain.MoneyConversion
 import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
+import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
@@ -82,6 +85,10 @@ class AndroidAppGraphTest {
         val missingAccountSession = graph.openAccountSession()
         assertTrue(missingAccountSession is AppResult.Failure)
         assertTrue((missingAccountSession as AppResult.Failure).error is AppError.PlatformFailure)
+
+        val missingTransactionSession = graph.openTransactionSession()
+        assertTrue(missingTransactionSession is AppResult.Failure)
+        assertTrue((missingTransactionSession as AppResult.Failure).error is AppError.PlatformFailure)
     }
 
     @Test
@@ -245,6 +252,41 @@ class AndroidAppGraphTest {
                 assertEquals(AccountLifecycle.ACTIVE, restoredAccount.lifecycle)
                 assertFalse(restoredAccount.visibleInSelectors)
                 assertFalse(restoredAccount.includeInTotals)
+            }
+        }
+
+        val txSessionResult = graph.openTransactionSession()
+        assertTrue(txSessionResult is AppResult.Success)
+        val txSession = (txSessionResult as AppResult.Success).value
+        txSession.use {
+            runBlocking {
+                val activeAccount =
+                    (it.accounts.listActive() as AppResult.Success<List<Account>>).value.first()
+                val opening =
+                    (
+                        it.setOpeningBalance(
+                            SetOpeningBalanceCommand(
+                                accountId = activeAccount.id,
+                                financialDate = HouseholdDate(2025, 1, 1),
+                                rawBookBalance = MoneyAmount(10_000L, CurrencyCode.fromTrusted("INR")),
+                            ),
+                        ) as AppResult.Success<TransactionRecord>
+                    ).value
+                assertEquals(10_000L, opening.accountDeltaMinor)
+
+                val edited =
+                    (
+                        it.editOpeningBalance(
+                            EditOpeningBalanceCommand(
+                                accountId = activeAccount.id,
+                                transactionId = opening.id,
+                                financialDate = HouseholdDate(2025, 1, 2),
+                                rawBookBalance = MoneyAmount(12_500L, CurrencyCode.fromTrusted("INR")),
+                            ),
+                        ) as AppResult.Success<TransactionRecord>
+                    ).value
+                assertEquals(opening.id, edited.id)
+                assertEquals(12_500L, edited.accountDeltaMinor)
             }
         }
     }

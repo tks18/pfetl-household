@@ -1268,7 +1268,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **019** | [Account Domain and Persistence](phases/019-account-domain-and-persistence.md) | `v0.2.0` |
 | [x] | **020** | [Asset/Liability Classification and Account Behavior](phases/020-asset-liability-classification-and-account-behavior.md) | `v0.2.0` |
 | [x] | **021** | [Account Visibility, Include-in-Totals and Historical Lifecycle](phases/021-account-visibility-include-in-totals-and-historical-lifecycle.md) | `v0.2.0` |
-| [ ] | **022** | [Opening Balance Persistence and Semantics](phases/022-opening-balance-persistence-and-semantics.md) | `v0.2.0` |
+| [x] | **022** | [Opening Balance Persistence and Semantics](phases/022-opening-balance-persistence-and-semantics.md) | `v0.2.0` |
 | [ ] | **023** | [Account Balance Engine](phases/023-account-balance-engine.md) | `v0.2.0` |
 | [ ] | **024** | [Income Category Tree](phases/024-income-category-tree.md) | `v0.2.0` |
 | [ ] | **025** | [Expense Category Tree](phases/025-expense-category-tree.md) | `v0.2.0` |

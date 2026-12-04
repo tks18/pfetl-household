@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.7](https://github.com/tks18/pfetl-household/compare/v0.1.6...v0.1.7) (2026-12-04)
+
+
+### Features 🔥
+
+* **database:** add transaction_record v9 schema and repository ([ee32c42](https://github.com/tks18/pfetl-household/commit/ee32c42d556ce8e6f351b2f90e7ef0a1b89dad51))
+* **transactions:** persist canonical opening-balance ledger records ([43e7311](https://github.com/tks18/pfetl-household/commit/43e7311232961dbf37e49a4b04c3767943bd6762))
+
+
+### Tests 🧪
+
+* **transactions:** add opening balance and v9 migration tests ([105da83](https://github.com/tks18/pfetl-household/commit/105da83fa89829bc7ca06e309981de310ff116fc))
+
+
+### Docs 📃
+
+* **plan:** mark phase 022 complete ([5c4a0bf](https://github.com/tks18/pfetl-household/commit/5c4a0bffec69c3e584574aa800553e76b4aa05f6))
+
 ### [0.1.6](https://github.com/tks18/pfetl-household/compare/v0.1.5...v0.1.6) (2026-12-04)
 
 
