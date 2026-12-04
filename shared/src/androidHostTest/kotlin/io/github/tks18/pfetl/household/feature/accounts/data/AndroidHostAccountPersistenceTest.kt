@@ -8,6 +8,8 @@ import io.github.tks18.pfetl.household.feature.accounts.application.MoveAccountT
 import io.github.tks18.pfetl.household.feature.accounts.application.RenameAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.ReorderAccountsUseCase
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroup
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
@@ -19,6 +21,7 @@ import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
@@ -43,7 +46,7 @@ class AndroidHostAccountPersistenceTest {
         )
 
     @Test
-    fun accountCrudAndV5ToV6MigrationWorkOnAndroidHost() {
+    fun accountCrudAndV6ToV7MigrationWorkOnAndroidHost() {
         runBlocking {
             openInMemoryDriver().use { driver ->
                 driver.execute(
@@ -51,8 +54,75 @@ class AndroidHostAccountPersistenceTest {
                     "CREATE TABLE household_platform_probe(probe_id TEXT NOT NULL PRIMARY KEY, text_value TEXT NOT NULL);",
                     0,
                 )
-                HouseholdDatabase.Schema.migrate(driver, 1L, 5L)
-                HouseholdDatabase.Schema.migrate(driver, 5L, HouseholdDatabase.Schema.version)
+                HouseholdDatabase.Schema.migrate(driver, 1L, 6L)
+
+                val clock = MutableFakeClock(EpochMillis(1_000L))
+                val groupRepo = SqlDelightAccountGroupRepository(driver, dispatchers)
+                val currencyRepo = SqlDelightCurrencyRepository(driver, dispatchers, clock)
+
+                val cashGroup =
+                    AccountGroup(
+                        id = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001"),
+                        name = "Daily Cash",
+                        sortOrder = 0,
+                        lifecycle = AccountGroupLifecycle.ACTIVE,
+                        createdAt = EpochMillis(500L),
+                        updatedAt = EpochMillis(500L),
+                    )
+                val cardsGroup =
+                    AccountGroup(
+                        id = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000002"),
+                        name = "Cards",
+                        sortOrder = 1,
+                        lifecycle = AccountGroupLifecycle.ACTIVE,
+                        createdAt = EpochMillis(500L),
+                        updatedAt = EpochMillis(500L),
+                    )
+                val inr =
+                    Currency(
+                        id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001"),
+                        code = CurrencyCode.fromTrusted("INR"),
+                        name = "Indian Rupee",
+                        symbol = "₹",
+                        decimalScale = 2,
+                        symbolPosition = SymbolPosition.BEFORE,
+                        lifecycle = CurrencyLifecycle.ACTIVE,
+                        sortOrder = 1,
+                    )
+                assertIs<AppResult.Success<Unit>>(groupRepo.insert(cashGroup))
+                assertIs<AppResult.Success<Unit>>(groupRepo.insert(cardsGroup))
+                assertIs<AppResult.Success<Unit>>(currencyRepo.insert(inr))
+
+                // Seed a synthetic preexisting v6 row before migrating to v7
+                driver.execute(
+                    identifier = null,
+                    sql =
+                        """
+                        INSERT INTO account(
+                            account_id,
+                            name,
+                            normalized_name,
+                            account_group_id,
+                            currency_id,
+                            sort_order,
+                            created_at_epoch_ms,
+                            updated_at_epoch_ms
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                        """.trimIndent(),
+                    parameters = 8,
+                ) {
+                    bindString(0, "30000000-0000-0000-0000-000000000099")
+                    bindString(1, "Legacy Cash")
+                    bindString(2, "legacy cash")
+                    bindString(3, cashGroup.id.value)
+                    bindString(4, inr.id.value)
+                    bindLong(5, 9L)
+                    bindLong(6, 500L)
+                    bindLong(7, 500L)
+                }
+
+                HouseholdDatabase.Schema.migrate(driver, 6L, HouseholdDatabase.Schema.version)
 
                 val cols =
                     driver
@@ -75,6 +145,8 @@ class AndroidHostAccountPersistenceTest {
                         "normalized_name",
                         "account_group_id",
                         "currency_id",
+                        "classification",
+                        "behavior",
                         "sort_order",
                         "created_at_epoch_ms",
                         "updated_at_epoch_ms",
@@ -82,43 +154,18 @@ class AndroidHostAccountPersistenceTest {
                     cols,
                 )
 
-                val clock = MutableFakeClock(EpochMillis(1_000L))
-                val groupRepo = SqlDelightAccountGroupRepository(driver, dispatchers)
-                val currencyRepo = SqlDelightCurrencyRepository(driver, dispatchers, clock)
                 val accountRepo = SqlDelightAccountRepository(driver, dispatchers)
 
-                val cashGroup =
-                    AccountGroup(
-                        id = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001"),
-                        name = "Daily Cash",
-                        sortOrder = 0,
-                        lifecycle = AccountGroupLifecycle.ACTIVE,
-                        createdAt = EpochMillis(500L),
-                        updatedAt = EpochMillis(500L),
-                    )
-                val bankGroup =
-                    AccountGroup(
-                        id = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000002"),
-                        name = "Bank Accounts",
-                        sortOrder = 1,
-                        lifecycle = AccountGroupLifecycle.ACTIVE,
-                        createdAt = EpochMillis(500L),
-                        updatedAt = EpochMillis(500L),
-                    )
-                val inr =
-                    Currency(
-                        id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001"),
-                        code = CurrencyCode.fromTrusted("INR"),
-                        name = "Indian Rupee",
-                        symbol = "₹",
-                        decimalScale = 2,
-                        symbolPosition = SymbolPosition.BEFORE,
-                        lifecycle = CurrencyLifecycle.ACTIVE,
-                        sortOrder = 1,
-                    )
-                assertIs<AppResult.Success<Unit>>(groupRepo.insert(cashGroup))
-                assertIs<AppResult.Success<Unit>>(groupRepo.insert(bankGroup))
-                assertIs<AppResult.Success<Unit>>(currencyRepo.insert(inr))
+                val backfilled =
+                    assertIs<AppResult.Success<Account?>>(
+                        accountRepo.get(
+                            io.github.tks18.pfetl.household.feature.accounts.domain.AccountId.fromTrusted(
+                                "30000000-0000-0000-0000-000000000099",
+                            ),
+                        ),
+                    ).value
+                assertEquals(AccountClassification.ASSET, backfilled?.classification)
+                assertEquals(AccountBehavior.STANDARD, backfilled?.behavior)
 
                 var nextIdCounter = 1
                 val idGen =
@@ -132,23 +179,57 @@ class AndroidHostAccountPersistenceTest {
                 val move = MoveAccountToGroupUseCase(accountRepo, groupRepo, clock)
                 val reorder = ReorderAccountsUseCase(accountRepo, clock)
 
-                val a1 = assertIs<AppResult.Success<Account>>(create("Wallet", cashGroup.id, inr.id, 0)).value
-                val a2 = assertIs<AppResult.Success<Account>>(create("Checking", bankGroup.id, inr.id, 1)).value
+                val a1 =
+                    assertIs<AppResult.Success<Account>>(
+                        create(
+                            name = "Wallet",
+                            groupId = cashGroup.id,
+                            currencyId = inr.id,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.DEBIT_CARD,
+                            sortOrder = 0,
+                        ),
+                    ).value
+                val a2 =
+                    assertIs<AppResult.Success<Account>>(
+                        create(
+                            name = "Platinum Card",
+                            groupId = cardsGroup.id,
+                            currencyId = inr.id,
+                            classification = AccountClassification.LIABILITY,
+                            behavior = AccountBehavior.CREDIT_CARD,
+                            sortOrder = 1,
+                        ),
+                    ).value
+
+                assertIs<AppError.Validation>(
+                    assertIs<AppResult.Failure>(
+                        create(
+                            name = "Rejected Combo",
+                            groupId = cardsGroup.id,
+                            currencyId = inr.id,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.CREDIT_CARD,
+                        ),
+                    ).error,
+                )
 
                 clock.nowMillis = EpochMillis(2_000L)
-                val renamed = assertIs<AppResult.Success<Account>>(rename(a1.id, "Pocket Cash")).value
+                val renamed = assertIs<AppResult.Success<Account>>(rename(a1.id, "Pocket Debit")).value
                 assertEquals(a1.id, renamed.id)
+                assertEquals(AccountClassification.ASSET, renamed.classification)
+                assertEquals(AccountBehavior.DEBIT_CARD, renamed.behavior)
 
                 clock.nowMillis = EpochMillis(3_000L)
-                val moved = assertIs<AppResult.Success<Account>>(move(renamed.id, bankGroup.id)).value
-                assertEquals(bankGroup.id, moved.groupId)
+                val moved = assertIs<AppResult.Success<Account>>(move(renamed.id, cardsGroup.id)).value
+                assertEquals(cardsGroup.id, moved.groupId)
                 assertEquals(inr.id, moved.currencyId)
 
                 clock.nowMillis = EpochMillis(4_000L)
                 assertIs<AppResult.Success<Unit>>(reorder(listOf(a2.id, a1.id)))
                 assertEquals(
                     listOf(a2.id, a1.id),
-                    assertIs<AppResult.Success<List<Account>>>(accountRepo.listAll()).value.map { it.id },
+                    assertIs<AppResult.Success<List<Account>>>(accountRepo.listAll()).value.take(2).map { it.id },
                 )
 
                 assertFailsWith<SQLException> {
@@ -158,7 +239,7 @@ class AndroidHostAccountPersistenceTest {
                 }
                 assertFailsWith<SQLException> {
                     driver.execute(null, "DELETE FROM account_group WHERE account_group_id = ?;", 1) {
-                        bindString(0, bankGroup.id.value)
+                        bindString(0, cardsGroup.id.value)
                     }
                 }
             }

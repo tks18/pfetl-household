@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.5](https://github.com/tks18/pfetl-household/compare/v0.1.4...v0.1.5) (2026-12-04)
+
+
+### Features 🔥
+
+* **accounts:** freeze classification, behavior, and sign semantics ([ecfd6aa](https://github.com/tks18/pfetl-household/commit/ecfd6aa16c8ac512bbe066ae7e7b7e081b9d1f0f))
+* **database:** add account classification and behavior v7 schema ([3cdb583](https://github.com/tks18/pfetl-household/commit/3cdb583479f65c1decaaeb22702cfd915212af63))
+
+
+### Tests 🧪
+
+* **accounts:** add matrix, ledger sign, and migration tests ([953fad7](https://github.com/tks18/pfetl-household/commit/953fad7bd2e887b0df9e3b183ec35a1cfaf5b7f2))
+
+
+### Docs 📃
+
+* **plan:** document sign authority and mark phase 020 complete ([6457139](https://github.com/tks18/pfetl-household/commit/64571399046273be55df902aa248bede2b979c7b))
+
 ### [0.1.4](https://github.com/tks18/pfetl-household/compare/v0.1.3...v0.1.4) (2026-12-04)
 
 

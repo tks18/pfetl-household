@@ -2,6 +2,8 @@ package io.github.tks18.pfetl.household.android.di
 
 import io.github.tks18.pfetl.household.android.BuildConfig
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroup
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
@@ -197,6 +199,8 @@ class AndroidAppGraphTest {
                             name = "Primary Cash",
                             groupId = targetGroupId,
                             currencyId = inrId,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.STANDARD,
                             sortOrder = 0,
                         ) as AppResult.Success<Account>
                     ).value

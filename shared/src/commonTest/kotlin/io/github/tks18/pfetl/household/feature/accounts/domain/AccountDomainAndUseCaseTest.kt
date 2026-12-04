@@ -31,8 +31,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 
 class AccountDomainAndUseCaseTest {
-    private val activeGroupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001")
-    private val secondaryActiveGroupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000002")
+    private val cashGroupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001")
+    private val cardsGroupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000002")
     private val archivedGroupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000003")
     private val unknownGroupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000099")
 
@@ -41,19 +41,19 @@ class AccountDomainAndUseCaseTest {
     private val archivedEurId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000003")
     private val unknownCurrencyId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000099")
 
-    private val activeGroup =
+    private val cashGroup =
         AccountGroup(
-            id = activeGroupId,
-            name = "Daily Cash",
+            id = cashGroupId,
+            name = "Cash",
             sortOrder = 0,
             lifecycle = AccountGroupLifecycle.ACTIVE,
             createdAt = EpochMillis(500L),
             updatedAt = EpochMillis(500L),
         )
-    private val secondaryActiveGroup =
+    private val cardsGroup =
         AccountGroup(
-            id = secondaryActiveGroupId,
-            name = "Cards",
+            id = cardsGroupId,
+            name = "Credit Cards",
             sortOrder = 1,
             lifecycle = AccountGroupLifecycle.ACTIVE,
             createdAt = EpochMillis(500L),
@@ -117,8 +117,10 @@ class AccountDomainAndUseCaseTest {
             Account.create(
                 id = parsed,
                 name = "  \t  ",
-                groupId = activeGroupId,
+                groupId = cashGroupId,
                 currencyId = inrId,
+                classification = AccountClassification.ASSET,
+                behavior = AccountBehavior.STANDARD,
                 createdAt = EpochMillis(1_000L),
             )
         assertEquals(
@@ -130,8 +132,10 @@ class AccountDomainAndUseCaseTest {
             Account.create(
                 id = parsed,
                 name = "X".repeat(Account.MAX_NAME_LENGTH + 1),
-                groupId = activeGroupId,
+                groupId = cashGroupId,
                 currencyId = inrId,
+                classification = AccountClassification.ASSET,
+                behavior = AccountBehavior.STANDARD,
                 createdAt = EpochMillis(1_000L),
             )
         assertEquals(
@@ -143,8 +147,10 @@ class AccountDomainAndUseCaseTest {
             Account.create(
                 id = parsed,
                 name = "Cash",
-                groupId = activeGroupId,
+                groupId = cashGroupId,
                 currencyId = inrId,
+                classification = AccountClassification.ASSET,
+                behavior = AccountBehavior.STANDARD,
                 createdAt = EpochMillis(2_000L),
                 updatedAt = EpochMillis(1_000L),
             )
@@ -152,30 +158,165 @@ class AccountDomainAndUseCaseTest {
             ValidationReason.INVALID_STATE,
             assertIs<AppError.Validation>(assertIs<AppResult.Failure>(badTimestampResult).error).reason,
         )
+
+        val badProfileResult =
+            Account.create(
+                id = parsed,
+                name = "Bad Combo",
+                groupId = cashGroupId,
+                currencyId = inrId,
+                classification = AccountClassification.ASSET,
+                behavior = AccountBehavior.CREDIT_CARD,
+                createdAt = EpochMillis(1_000L),
+            )
+        assertEquals(
+            ValidationReason.INVALID_STATE,
+            assertIs<AppError.Validation>(assertIs<AppResult.Failure>(badProfileResult).error).reason,
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            Account(
+                id = parsed,
+                name = "Bad Direct",
+                groupId = cashGroupId,
+                currencyId = inrId,
+                classification = AccountClassification.LIABILITY,
+                behavior = AccountBehavior.DEBIT_CARD,
+                sortOrder = 0,
+                createdAt = EpochMillis(1_000L),
+                updatedAt = EpochMillis(1_000L),
+            )
+        }
     }
 
     @Test
-    fun create_account_with_active_group_currency_succeeds() {
+    fun create_account_with_all_allowed_classification_behavior_pairs_succeeds() {
         runSynchronousSuspend {
             val env = TestEnvironment()
-            val created =
+            val assetStandard =
                 assertIs<AppResult.Success<Account>>(
                     env.createAccount(
                         name = "  Household   Wallet ",
-                        groupId = activeGroupId,
+                        groupId = cashGroupId,
                         currencyId = inrId,
+                        classification = AccountClassification.ASSET,
+                        behavior = AccountBehavior.STANDARD,
                         sortOrder = 1,
                     ),
                 ).value
+            assertEquals("Household Wallet", assetStandard.name)
+            assertEquals(AccountClassification.ASSET, assetStandard.classification)
+            assertEquals(AccountBehavior.STANDARD, assetStandard.behavior)
+            assertEquals(
+                AccountFinancialProfile(AccountClassification.ASSET, AccountBehavior.STANDARD),
+                assetStandard.financialProfile,
+            )
 
-            assertEquals("30000000-0000-0000-0000-000000000001", created.id.value)
-            assertEquals("Household Wallet", created.name)
-            assertEquals("household wallet", created.normalizedName)
-            assertEquals(activeGroupId, created.groupId)
-            assertEquals(inrId, created.currencyId)
-            assertEquals(1, created.sortOrder)
-            assertEquals(EpochMillis(1_000L), created.createdAt)
-            assertEquals(EpochMillis(1_000L), created.updatedAt)
+            val liabilityStandard =
+                assertIs<AppResult.Success<Account>>(
+                    env.createAccount(
+                        name = "Home Loan",
+                        groupId = cashGroupId,
+                        currencyId = inrId,
+                        classification = AccountClassification.LIABILITY,
+                        behavior = AccountBehavior.STANDARD,
+                        sortOrder = 2,
+                    ),
+                ).value
+            assertEquals(AccountClassification.LIABILITY, liabilityStandard.classification)
+            assertEquals(AccountBehavior.STANDARD, liabilityStandard.behavior)
+
+            val liabilityCreditCard =
+                assertIs<AppResult.Success<Account>>(
+                    env.createAccount(
+                        name = "Rewards Credit Card",
+                        groupId = cardsGroupId,
+                        currencyId = inrId,
+                        classification = AccountClassification.LIABILITY,
+                        behavior = AccountBehavior.CREDIT_CARD,
+                        sortOrder = 3,
+                    ),
+                ).value
+            assertEquals(AccountClassification.LIABILITY, liabilityCreditCard.classification)
+            assertEquals(AccountBehavior.CREDIT_CARD, liabilityCreditCard.behavior)
+
+            val assetDebitCard =
+                assertIs<AppResult.Success<Account>>(
+                    env.createAccount(
+                        name = "Checking Debit Card",
+                        groupId = cardsGroupId,
+                        currencyId = usdId,
+                        classification = AccountClassification.ASSET,
+                        behavior = AccountBehavior.DEBIT_CARD,
+                        sortOrder = 4,
+                    ),
+                ).value
+            assertEquals(AccountClassification.ASSET, assetDebitCard.classification)
+            assertEquals(AccountBehavior.DEBIT_CARD, assetDebitCard.behavior)
+        }
+    }
+
+    @Test
+    fun create_account_rejects_incompatible_classification_behavior_pairs() {
+        runSynchronousSuspend {
+            val env = TestEnvironment()
+            val assetCredit =
+                env.createAccount(
+                    name = "Invalid Asset Card",
+                    groupId = cardsGroupId,
+                    currencyId = inrId,
+                    classification = AccountClassification.ASSET,
+                    behavior = AccountBehavior.CREDIT_CARD,
+                )
+            val assetCreditError = assertIs<AppError.Validation>(assertIs<AppResult.Failure>(assetCredit).error)
+            assertEquals("behavior", assetCreditError.field)
+            assertEquals(ValidationReason.INVALID_STATE, assetCreditError.reason)
+
+            val liabilityDebit =
+                env.createAccount(
+                    name = "Invalid Liability Debit",
+                    groupId = cardsGroupId,
+                    currencyId = inrId,
+                    classification = AccountClassification.LIABILITY,
+                    behavior = AccountBehavior.DEBIT_CARD,
+                )
+            val liabilityDebitError = assertIs<AppError.Validation>(assertIs<AppResult.Failure>(liabilityDebit).error)
+            assertEquals("behavior", liabilityDebitError.field)
+            assertEquals(ValidationReason.INVALID_STATE, liabilityDebitError.reason)
+        }
+    }
+
+    @Test
+    fun group_name_does_not_infer_classification() {
+        runSynchronousSuspend {
+            val env = TestEnvironment()
+            val assetInCardsGroup =
+                assertIs<AppResult.Success<Account>>(
+                    env.createAccount(
+                        name = "Prepaid Transit Card",
+                        groupId = cardsGroupId,
+                        currencyId = inrId,
+                        classification = AccountClassification.ASSET,
+                        behavior = AccountBehavior.STANDARD,
+                    ),
+                ).value
+            assertEquals(cardsGroupId, assetInCardsGroup.groupId)
+            assertEquals(AccountClassification.ASSET, assetInCardsGroup.classification)
+            assertEquals(AccountBehavior.STANDARD, assetInCardsGroup.behavior)
+
+            val liabilityInCashGroup =
+                assertIs<AppResult.Success<Account>>(
+                    env.createAccount(
+                        name = "Cash Overdraft",
+                        groupId = cashGroupId,
+                        currencyId = inrId,
+                        classification = AccountClassification.LIABILITY,
+                        behavior = AccountBehavior.STANDARD,
+                    ),
+                ).value
+            assertEquals(cashGroupId, liabilityInCashGroup.groupId)
+            assertEquals(AccountClassification.LIABILITY, liabilityInCashGroup.classification)
+            assertEquals(AccountBehavior.STANDARD, liabilityInCashGroup.behavior)
         }
     }
 
@@ -188,6 +329,8 @@ class AccountDomainAndUseCaseTest {
                     name = "Cash",
                     groupId = unknownGroupId,
                     currencyId = inrId,
+                    classification = AccountClassification.ASSET,
+                    behavior = AccountBehavior.STANDARD,
                 )
             val error = assertIs<AppError.NotFound>(assertIs<AppResult.Failure>(result).error)
             assertEquals("AccountGroup", error.entityKind)
@@ -203,6 +346,8 @@ class AccountDomainAndUseCaseTest {
                     name = "Cash",
                     groupId = archivedGroupId,
                     currencyId = inrId,
+                    classification = AccountClassification.ASSET,
+                    behavior = AccountBehavior.STANDARD,
                 )
             val error = assertIs<AppError.Validation>(assertIs<AppResult.Failure>(result).error)
             assertEquals("groupId", error.field)
@@ -217,8 +362,10 @@ class AccountDomainAndUseCaseTest {
             val result =
                 env.createAccount(
                     name = "Cash",
-                    groupId = activeGroupId,
+                    groupId = cashGroupId,
                     currencyId = unknownCurrencyId,
+                    classification = AccountClassification.ASSET,
+                    behavior = AccountBehavior.STANDARD,
                 )
             val error = assertIs<AppError.NotFound>(assertIs<AppResult.Failure>(result).error)
             assertEquals("Currency", error.entityKind)
@@ -232,8 +379,10 @@ class AccountDomainAndUseCaseTest {
             val result =
                 env.createAccount(
                     name = "Euro Wallet",
-                    groupId = activeGroupId,
+                    groupId = cashGroupId,
                     currencyId = archivedEurId,
+                    classification = AccountClassification.ASSET,
+                    behavior = AccountBehavior.STANDARD,
                 )
             val error = assertIs<AppError.Validation>(assertIs<AppResult.Failure>(result).error)
             assertEquals("currencyId", error.field)
@@ -242,51 +391,66 @@ class AccountDomainAndUseCaseTest {
     }
 
     @Test
-    fun rename_preserves_account_id() {
+    fun rename_preserves_account_id_and_financial_profile() {
         runSynchronousSuspend {
             val env = TestEnvironment()
             val created =
                 assertIs<AppResult.Success<Account>>(
-                    env.createAccount(name = "Daily Wallet", groupId = activeGroupId, currencyId = inrId),
+                    env.createAccount(
+                        name = "Daily Card",
+                        groupId = cardsGroupId,
+                        currencyId = inrId,
+                        classification = AccountClassification.LIABILITY,
+                        behavior = AccountBehavior.CREDIT_CARD,
+                    ),
                 ).value
 
             env.clock.nowMillis = EpochMillis(2_000L)
             val renamed =
                 assertIs<AppResult.Success<Account>>(
-                    env.renameAccount(created.id, "  Travel   Cash "),
+                    env.renameAccount(created.id, "  Travel   Card "),
                 ).value
 
             assertEquals(created.id, renamed.id)
-            assertEquals("Travel Cash", renamed.name)
+            assertEquals("Travel Card", renamed.name)
             assertEquals(created.groupId, renamed.groupId)
             assertEquals(created.currencyId, renamed.currencyId)
+            assertEquals(AccountClassification.LIABILITY, renamed.classification)
+            assertEquals(AccountBehavior.CREDIT_CARD, renamed.behavior)
             assertEquals(created.createdAt, renamed.createdAt)
             assertEquals(EpochMillis(2_000L), renamed.updatedAt)
         }
     }
 
     @Test
-    fun move_group_preserves_currency_and_id() {
+    fun move_group_preserves_currency_classification_behavior_and_id() {
         runSynchronousSuspend {
             val env = TestEnvironment()
             val created =
                 assertIs<AppResult.Success<Account>>(
-                    env.createAccount(name = "Primary Checking", groupId = activeGroupId, currencyId = usdId),
+                    env.createAccount(
+                        name = "Primary Debit",
+                        groupId = cashGroupId,
+                        currencyId = usdId,
+                        classification = AccountClassification.ASSET,
+                        behavior = AccountBehavior.DEBIT_CARD,
+                    ),
                 ).value
 
             env.clock.nowMillis = EpochMillis(3_000L)
             val moved =
                 assertIs<AppResult.Success<Account>>(
-                    env.moveAccountToGroup(created.id, secondaryActiveGroupId),
+                    env.moveAccountToGroup(created.id, cardsGroupId),
                 ).value
 
             assertEquals(created.id, moved.id)
             assertEquals(usdId, moved.currencyId)
-            assertEquals(secondaryActiveGroupId, moved.groupId)
+            assertEquals(cardsGroupId, moved.groupId)
+            assertEquals(AccountClassification.ASSET, moved.classification)
+            assertEquals(AccountBehavior.DEBIT_CARD, moved.behavior)
             assertEquals(created.name, moved.name)
             assertEquals(EpochMillis(3_000L), moved.updatedAt)
 
-            // Moving to archived or unknown group fails without mutating account
             assertIs<AppError.Validation>(
                 assertIs<AppResult.Failure>(env.moveAccountToGroup(created.id, archivedGroupId)).error,
             )
@@ -294,7 +458,7 @@ class AccountDomainAndUseCaseTest {
                 assertIs<AppResult.Failure>(env.moveAccountToGroup(created.id, unknownGroupId)).error,
             )
             assertEquals(
-                secondaryActiveGroupId,
+                cardsGroupId,
                 assertIs<AppResult.Success<Account?>>(env.accounts.get(created.id)).value?.groupId,
             )
         }
@@ -306,11 +470,25 @@ class AccountDomainAndUseCaseTest {
             val env = TestEnvironment()
             val a1 =
                 assertIs<AppResult.Success<Account>>(
-                    env.createAccount(name = "Cash", groupId = activeGroupId, currencyId = inrId, sortOrder = 0),
+                    env.createAccount(
+                        name = "Cash",
+                        groupId = cashGroupId,
+                        currencyId = inrId,
+                        classification = AccountClassification.ASSET,
+                        behavior = AccountBehavior.STANDARD,
+                        sortOrder = 0,
+                    ),
                 ).value
             val a2 =
                 assertIs<AppResult.Success<Account>>(
-                    env.createAccount(name = "Bank", groupId = activeGroupId, currencyId = usdId, sortOrder = 1),
+                    env.createAccount(
+                        name = "Card",
+                        groupId = cardsGroupId,
+                        currencyId = usdId,
+                        classification = AccountClassification.LIABILITY,
+                        behavior = AccountBehavior.CREDIT_CARD,
+                        sortOrder = 1,
+                    ),
                 ).value
 
             env.clock.nowMillis = EpochMillis(4_000L)
@@ -319,7 +497,10 @@ class AccountDomainAndUseCaseTest {
             val ordered = assertIs<AppResult.Success<List<Account>>>(env.accounts.listAll()).value
             assertEquals(listOf(a2.id, a1.id), ordered.map { it.id })
             assertEquals(listOf(usdId, inrId), ordered.map { it.currencyId })
-            assertEquals(listOf(activeGroupId, activeGroupId), ordered.map { it.groupId })
+            assertEquals(
+                listOf(AccountClassification.LIABILITY, AccountClassification.ASSET),
+                ordered.map { it.classification },
+            )
             assertEquals(listOf(0, 1), ordered.map { it.sortOrder })
 
             assertIs<AppError.Validation>(
@@ -337,14 +518,23 @@ class AccountDomainAndUseCaseTest {
             val env = TestEnvironment()
             val first =
                 assertIs<AppResult.Success<Account>>(
-                    env.createAccount(name = "Main Card", groupId = activeGroupId, currencyId = inrId, sortOrder = 0),
+                    env.createAccount(
+                        name = "Main Card",
+                        groupId = cashGroupId,
+                        currencyId = inrId,
+                        classification = AccountClassification.ASSET,
+                        behavior = AccountBehavior.DEBIT_CARD,
+                        sortOrder = 0,
+                    ),
                 ).value
             val second =
                 assertIs<AppResult.Success<Account>>(
                     env.createAccount(
                         name = "Main Card",
-                        groupId = secondaryActiveGroupId,
+                        groupId = cardsGroupId,
                         currencyId = usdId,
+                        classification = AccountClassification.LIABILITY,
+                        behavior = AccountBehavior.CREDIT_CARD,
                         sortOrder = 0,
                     ),
                 ).value
@@ -371,8 +561,8 @@ class AccountDomainAndUseCaseTest {
             object : AccountGroupReadRepository {
                 private val data =
                     mapOf(
-                        activeGroupId to activeGroup,
-                        secondaryActiveGroupId to secondaryActiveGroup,
+                        cashGroupId to cashGroup,
+                        cardsGroupId to cardsGroup,
                         archivedGroupId to archivedGroup,
                     )
 

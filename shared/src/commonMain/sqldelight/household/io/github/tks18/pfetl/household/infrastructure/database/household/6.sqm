@@ -1,0 +1,52 @@
+CREATE TABLE account_v7_new (
+    account_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
+    account_group_id TEXT NOT NULL REFERENCES account_group(account_group_id) ON DELETE RESTRICT,
+    currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    classification TEXT NOT NULL CHECK(classification IN ('ASSET', 'LIABILITY')),
+    behavior TEXT NOT NULL CHECK(behavior IN ('STANDARD', 'CREDIT_CARD', 'DEBIT_CARD')),
+    sort_order INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    CHECK(
+        (classification = 'ASSET' AND behavior IN ('STANDARD', 'DEBIT_CARD')) OR
+        (classification = 'LIABILITY' AND behavior IN ('STANDARD', 'CREDIT_CARD'))
+    )
+);
+
+INSERT INTO account_v7_new (
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    classification,
+    behavior,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+)
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    'ASSET',
+    'STANDARD',
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account;
+
+DROP INDEX IF EXISTS idx_account_group_sort;
+DROP INDEX IF EXISTS idx_account_currency;
+DROP TABLE account;
+ALTER TABLE account_v7_new RENAME TO account;
+
+CREATE INDEX idx_account_group_sort
+ON account(account_group_id, sort_order ASC, normalized_name ASC, account_id ASC);
+
+CREATE INDEX idx_account_currency
+ON account(currency_id);
