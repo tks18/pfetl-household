@@ -196,6 +196,51 @@ class SourceBoundaryArchitectureTest {
                     """.trimIndent(),
             )
         assertTrue(desktopExchangeRateWriterViolation.any { it.contains("ExchangeRateRepository") })
+
+        val desktopAccountGroupWriterViolation =
+            SourceBoundaryValidator.validateDesktopMainFile(
+                relativePath =
+                    "desktopApp/src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/BadAccountGroup.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.desktop
+
+                    import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountGroupRepository
+                    """.trimIndent(),
+            )
+        assertTrue(desktopAccountGroupWriterViolation.any { it.contains("AccountGroupRepository") })
+
+        val accountGroupTaxonomyLeak =
+            SourceBoundaryValidator.validateAccountGroupDomainFile(
+                relativePath = "$packageRoot/feature/accounts/domain/BadAccountGroupTaxonomy.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.feature.accounts.domain
+
+                    enum class GroupClassification { ASSET, LIABILITY }
+                    data class BadGroup(val groupType: Int, val behavior: String)
+                    """.trimIndent(),
+            )
+        assertTrue(accountGroupTaxonomyLeak.isNotEmpty())
+    }
+
+    @Test
+    fun account_group_domain_is_organization_only_without_financial_or_numeric_type_semantics() {
+        val repoRoot = findRepositoryRoot()
+        val accountsDomainDir =
+            File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/domain")
+        val domainFiles = accountsDomainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(domainFiles.isNotEmpty(), "Expected Kotlin files inside feature/accounts/domain.")
+
+        val violations =
+            domainFiles.flatMap { file ->
+                val normalizedPath = file.relativeTo(repoRoot).path.replace('\\', '/')
+                SourceBoundaryValidator.validateAccountGroupDomainFile(
+                    relativePath = normalizedPath,
+                    content = file.readText(),
+                )
+            }
+        assertEquals(emptyList(), violations, "Unexpected account group domain violations: $violations")
     }
 
     private fun findCurrencyDomainAndMoneyFiles(): List<Pair<String, String>> {
@@ -287,6 +332,14 @@ internal object SourceBoundaryValidator {
             "SqlDelightExchangeRateRepository",
             "ExchangeRateWriteSession",
             "openExchangeRateWriteSession",
+            "AccountGroupRepository",
+            "SqlDelightAccountGroupRepository",
+            "AccountGroupWriteSession",
+            "openAccountGroupWriteSession",
+            "CreateAccountGroupUseCase",
+            "RenameAccountGroupUseCase",
+            "ReorderAccountGroupsUseCase",
+            "ArchiveAccountGroupUseCase",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",
@@ -401,6 +454,39 @@ internal object SourceBoundaryValidator {
                     )
                 }
             }
+        }
+        return violations
+    }
+
+    private val FORBIDDEN_ACCOUNT_GROUP_DOMAIN_REGEX =
+        Regex(
+            "\\b(ASSETGROUP|GroupType|groupType|AccountClassification|classification|" +
+                "AccountBehavior|behavior|currencyId|CurrencyCode|MoneyAmount|" +
+                "balance|creditCard|cardSettings)\\b",
+        )
+    private val NUMERIC_TYPE_FIELD_REGEX = Regex("\\bval\\s+type\\s*:\\s*(Int|Long|Short|Byte)\\b")
+
+    fun validateAccountGroupDomainFile(
+        relativePath: String,
+        content: String,
+    ): List<String> {
+        val codeWithoutCommentsOrStrings =
+            content
+                .replace(BLOCK_COMMENT_REGEX, " ")
+                .replace(LINE_COMMENT_REGEX, " ")
+                .replace(STRING_LITERAL_REGEX, "\"\"")
+        val violations = mutableListOf<String>()
+        val forbiddenMatch = FORBIDDEN_ACCOUNT_GROUP_DOMAIN_REGEX.find(codeWithoutCommentsOrStrings)
+        if (forbiddenMatch != null) {
+            violations.add(
+                "AccountGroup domain file $relativePath must remain organization-only; found '${forbiddenMatch.value}'.",
+            )
+        }
+        val numericTypeMatch = NUMERIC_TYPE_FIELD_REGEX.find(codeWithoutCommentsOrStrings)
+        if (numericTypeMatch != null) {
+            violations.add(
+                "AccountGroup domain file $relativePath must not model numeric source TYPE; found '${numericTypeMatch.value}'.",
+            )
         }
         return violations
     }
