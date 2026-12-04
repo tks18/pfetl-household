@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.6](https://github.com/tks18/pfetl-household/compare/v0.1.5...v0.1.6) (2026-12-04)
+
+
+### Features 🔥
+
+* **accounts:** add independent lifecycle and presentation policies ([3d4a706](https://github.com/tks18/pfetl-household/commit/3d4a706cc6f924a855cee634d30aa2b8b79e30de))
+* **database:** add account lifecycle and policy v8 migration ([38bad7e](https://github.com/tks18/pfetl-household/commit/38bad7e168c902fa06595e5f5d1278462d02c43a))
+
+
+### Tests 🧪
+
+* **accounts:** add policy independence and v8 migration tests ([859aeee](https://github.com/tks18/pfetl-household/commit/859aeee4cd6291d131cea50b15d97f4f47926812))
+
+
+### Docs 📃
+
+* **plan:** mark phase 021 complete ([b5d1cfa](https://github.com/tks18/pfetl-household/commit/b5d1cfab9c337cf48db0d955755e2ab70075ed18))
+
 ### [0.1.5](https://github.com/tks18/pfetl-household/compare/v0.1.4...v0.1.5) (2026-12-04)
 
 
