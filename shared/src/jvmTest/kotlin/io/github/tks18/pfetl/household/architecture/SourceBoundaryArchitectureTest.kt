@@ -1,5 +1,9 @@
 package io.github.tks18.pfetl.household.architecture
 
+import io.github.tks18.pfetl.household.feature.accounts.application.CreateAccountUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.MoveAccountToGroupUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.RenameAccountUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.ReorderAccountsUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
 import java.io.File
@@ -245,7 +249,7 @@ class SourceBoundaryArchitectureTest {
                     """
                     package io.github.tks18.pfetl.household.feature.accounts.domain
 
-                    data class BadAccount(val classification: String, val creditCardClosingDay: Int)
+                    data class BadAccount(val lifecycle: String, val creditCardClosingDay: Int)
                     """.trimIndent(),
             )
         assertTrue(accountFutureLeak.isNotEmpty())
@@ -328,6 +332,99 @@ class SourceBoundaryArchitectureTest {
             )
         }
     }
+
+    @Test
+    fun routine_classification_update_api_absent() {
+        val accountMethods =
+            (
+                AccountRepository::class.java.methods +
+                    AccountReadRepository::class.java.methods +
+                    CreateAccountUseCase::class.java.declaredMethods +
+                    RenameAccountUseCase::class.java.declaredMethods +
+                    MoveAccountToGroupUseCase::class.java.declaredMethods +
+                    ReorderAccountsUseCase::class.java.declaredMethods
+            ).map { it.name.lowercase() }
+        val offending = accountMethods.filter { it.contains("classification") || it.contains("profile") }
+        assertEquals(emptyList(), offending, "Unexpected routine classification update APIs: $offending")
+
+        val accountSqFile = accountSqFile()
+        val updateStatements = extractUpdateStatements(accountSqFile.readText())
+        for (statement in updateStatements) {
+            assertFalse(
+                statement.contains("classification", ignoreCase = true),
+                "Account.sq routine UPDATE must never mutate classification: $statement",
+            )
+        }
+    }
+
+    @Test
+    fun routine_behavior_update_api_absent() {
+        val accountMethods =
+            (
+                AccountRepository::class.java.methods +
+                    AccountReadRepository::class.java.methods +
+                    CreateAccountUseCase::class.java.declaredMethods +
+                    RenameAccountUseCase::class.java.declaredMethods +
+                    MoveAccountToGroupUseCase::class.java.declaredMethods +
+                    ReorderAccountsUseCase::class.java.declaredMethods
+            ).map { it.name.lowercase() }
+        val offending = accountMethods.filter { it.contains("behavior") || it.contains("profile") }
+        assertEquals(emptyList(), offending, "Unexpected routine behavior update APIs: $offending")
+
+        val accountSqFile = accountSqFile()
+        val updateStatements = extractUpdateStatements(accountSqFile.readText())
+        for (statement in updateStatements) {
+            assertFalse(
+                statement.contains("behavior", ignoreCase = true),
+                "Account.sq routine UPDATE must never mutate behavior: $statement",
+            )
+        }
+    }
+
+    @Test
+    fun account_classification_and_profile_do_not_consult_account_group() {
+        val repoRoot = findRepositoryRoot()
+        val accountsDomainDir =
+            File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/accounts/domain")
+        val profileFiles =
+            listOf(
+                File(accountsDomainDir, "AccountClassification.kt"),
+                File(accountsDomainDir, "AccountBehavior.kt"),
+                File(accountsDomainDir, "AccountFinancialProfile.kt"),
+                File(accountsDomainDir, "AccountLedgerSemantics.kt"),
+            )
+        for (file in profileFiles) {
+            assertTrue(file.exists(), "Expected domain file ${file.name}")
+            val codeWithoutComments =
+                file
+                    .readText()
+                    .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                    .replace(Regex("//.*"), " ")
+            assertFalse(
+                codeWithoutComments.contains("AccountGroup"),
+                "${file.name} must never consult AccountGroup for classification/behavior/ledger math.",
+            )
+            assertFalse(
+                Regex("\\b(Double|Float)\\b").containsMatchIn(codeWithoutComments),
+                "${file.name} must never use Double or Float.",
+            )
+        }
+    }
+
+    private fun accountSqFile(): File =
+        File(
+            findRepositoryRoot(),
+            "shared/src/commonMain/sqldelight/household/io/github/tks18/pfetl/household/infrastructure/" +
+                "database/household/Account.sq",
+        )
+
+    private fun extractUpdateStatements(sqlText: String): List<String> =
+        sqlText
+            .split(';')
+            .filter { statement ->
+                statement.trimStart().startsWith("UPDATE", ignoreCase = true) ||
+                    statement.contains("\nUPDATE ", ignoreCase = true)
+            }
 
     private fun findCurrencyDomainAndMoneyFiles(): List<Pair<String, String>> {
         val repoRoot = findRepositoryRoot()
@@ -562,9 +659,8 @@ internal object SourceBoundaryValidator {
 
     private val FORBIDDEN_ACCOUNT_DOMAIN_REGEX =
         Regex(
-            "\\b(ASSETS|GroupType|groupType|AccountClassification|classification|" +
-                "AccountBehavior|behavior|lifecycle|visibleInSelectors|includeInTotals|" +
-                "openingBalance|balance|creditCard|debitCard|cardSettings|" +
+            "\\b(ASSETS|GroupType|groupType|lifecycle|visibleInSelectors|includeInTotals|" +
+                "openingBalance|creditCard|debitCard|cardSettings|" +
                 "CARD_DAY_FIN|CARD_DAY_PAY|IS_TRANS_EXPENSE|IS_CARD_AUTO_PAY|cardAssetUid|" +
                 "CurrencyCode|MoneyAmount)\\b",
         )
