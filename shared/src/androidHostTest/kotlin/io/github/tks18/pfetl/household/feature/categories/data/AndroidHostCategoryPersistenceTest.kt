@@ -4,7 +4,9 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.github.tks18.pfetl.household.feature.categories.application.ArchiveCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.CreateCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.CreateIncomeCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.MoveCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.SetCategoryVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.categories.domain.Category
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
@@ -102,6 +104,40 @@ class AndroidHostCategoryPersistenceTest {
                 assertEquals(
                     archived,
                     assertIs<AppResult.Success<Category?>>(repo.get(child.id)).value,
+                )
+                assertEquals(
+                    listOf(root),
+                    assertIs<AppResult.Success<List<Category>>>(repo.listRoots(CategoryKind.INCOME)).value,
+                )
+
+                val createCategory = CreateCategoryUseCase(repo, idGen, clock)
+                val moveCategory = MoveCategoryUseCase(repo, clock)
+                val food =
+                    assertIs<AppResult.Success<Category>>(
+                        createCategory(kind = CategoryKind.EXPENSE, name = "Food"),
+                    ).value
+                val dining =
+                    assertIs<AppResult.Success<Category>>(
+                        createCategory(kind = CategoryKind.EXPENSE, name = "Dining", parentId = food.id),
+                    ).value
+                assertIs<AppError.Validation>(
+                    assertIs<AppResult.Failure>(
+                        createCategory(kind = CategoryKind.EXPENSE, name = "Tax", parentId = root.id),
+                    ).error,
+                )
+                assertIs<AppError.Validation>(
+                    assertIs<AppResult.Failure>(moveCategory(dining.id, targetParentId = root.id)).error,
+                )
+
+                clock.nowMillis = EpochMillis(4_000L)
+                val archivedDining = assertIs<AppResult.Success<Category>>(archive(dining.id)).value
+                assertEquals(
+                    archivedDining,
+                    assertIs<AppResult.Success<Category?>>(repo.get(dining.id)).value,
+                )
+                assertEquals(
+                    listOf(food),
+                    assertIs<AppResult.Success<List<Category>>>(repo.listRoots(CategoryKind.EXPENSE)).value,
                 )
                 assertEquals(
                     listOf(root),
