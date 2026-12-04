@@ -1,6 +1,7 @@
 package io.github.tks18.pfetl.household.feature.transactions.data
 
 import app.cash.sqldelight.db.SqlDriver
+import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.SqlDelightAccountReadRepository
@@ -66,6 +67,95 @@ class SqlDelightTransactionReadRepository(
                     ?.toDomain()
             }
         }
+
+    override suspend fun selectRawBalanceMinorForAccount(
+        accountId: AccountId,
+        asOfDate: HouseholdDate?,
+    ): AppResult<Long> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("transaction.selectRawBalanceMinorForAccount") {
+                if (asOfDate == null) {
+                    database.transactionQueries
+                        .selectRawBalanceForAccount(accountId = accountId.value)
+                        .executeAsOne()
+                } else {
+                    database.transactionQueries
+                        .selectRawBalanceForAccountAsOf(
+                            accountId = accountId.value,
+                            financialDate = asOfDate.toIsoString(),
+                        ).executeAsOne()
+                }
+            }
+        }
+
+    override suspend fun selectRawBalancesMinorForAccounts(
+        accountIds: Set<AccountId>,
+        asOfDate: HouseholdDate?,
+    ): AppResult<Map<AccountId, Long>> {
+        if (accountIds.isEmpty()) {
+            return AppResult.Success(emptyMap())
+        }
+        return withContext(dispatchers.io) {
+            runDatabaseCall("transaction.selectRawBalancesMinorForAccounts") {
+                val rawIds = accountIds.map { id -> id.value }
+                val result = linkedMapOf<AccountId, Long>()
+                val asOfIso = asOfDate?.toIsoString()
+                for (chunk in rawIds.chunked(SQLITE_IN_BATCH_SIZE)) {
+                    if (asOfIso == null) {
+                        val rows =
+                            database.transactionQueries
+                                .selectRawBalancesForAccounts(accountIds = chunk)
+                                .executeAsList()
+                        for (row in rows) {
+                            result[parseAccountIdStrict(row.account_id)] = row.raw_balance_minor
+                        }
+                    } else {
+                        val rows =
+                            database.transactionQueries
+                                .selectRawBalancesForAccountsAsOf(
+                                    accountIds = chunk,
+                                    financialDate = asOfIso,
+                                ).executeAsList()
+                        for (row in rows) {
+                            result[parseAccountIdStrict(row.account_id)] = row.raw_balance_minor
+                        }
+                    }
+                }
+                result
+            }
+        }
+    }
+
+    override suspend fun selectRawBalancesMinorForAllAccounts(
+        asOfDate: HouseholdDate?,
+    ): AppResult<Map<AccountId, Long>> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("transaction.selectRawBalancesMinorForAllAccounts") {
+                val result = linkedMapOf<AccountId, Long>()
+                if (asOfDate == null) {
+                    val rows =
+                        database.transactionQueries
+                            .selectRawBalancesForAllAccounts()
+                            .executeAsList()
+                    for (row in rows) {
+                        result[parseAccountIdStrict(row.account_id)] = row.raw_balance_minor
+                    }
+                } else {
+                    val rows =
+                        database.transactionQueries
+                            .selectRawBalancesForAllAccountsAsOf(financialDate = asOfDate.toIsoString())
+                            .executeAsList()
+                    for (row in rows) {
+                        result[parseAccountIdStrict(row.account_id)] = row.raw_balance_minor
+                    }
+                }
+                result
+            }
+        }
+
+    private companion object {
+        const val SQLITE_IN_BATCH_SIZE: Int = 500
+    }
 }
 
 /**
@@ -84,6 +174,21 @@ class SqlDelightTransactionRepository(
 
     override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
         readDelegate.getOpeningBalanceByAccount(accountId)
+
+    override suspend fun selectRawBalanceMinorForAccount(
+        accountId: AccountId,
+        asOfDate: HouseholdDate?,
+    ): AppResult<Long> = readDelegate.selectRawBalanceMinorForAccount(accountId = accountId, asOfDate = asOfDate)
+
+    override suspend fun selectRawBalancesMinorForAccounts(
+        accountIds: Set<AccountId>,
+        asOfDate: HouseholdDate?,
+    ): AppResult<Map<AccountId, Long>> =
+        readDelegate.selectRawBalancesMinorForAccounts(accountIds = accountIds, asOfDate = asOfDate)
+
+    override suspend fun selectRawBalancesMinorForAllAccounts(
+        asOfDate: HouseholdDate?,
+    ): AppResult<Map<AccountId, Long>> = readDelegate.selectRawBalancesMinorForAllAccounts(asOfDate = asOfDate)
 
     override suspend fun insertOpeningBalance(record: TransactionRecord): AppResult<Unit> {
         if (record.kind != TransactionKind.OPENING_BALANCE) {
@@ -306,6 +411,13 @@ class TransactionReadSession internal constructor(
     val accounts: AccountReadRepository,
     val currencies: CurrencyReadRepository,
 ) : AutoCloseable {
+    val accountBalances: AccountBalanceService =
+        AccountBalanceService(
+            accounts = accounts,
+            currencies = currencies,
+            transactions = transactions,
+        )
+
     override fun close() {
         driver.close()
     }
@@ -313,7 +425,7 @@ class TransactionReadSession internal constructor(
 
 /**
  * Encapsulated authoritative read/write session exposing [TransactionRepository], account/currency ports,
- * and explicit opening-balance use cases without leaking SQLDelight types.
+ * [AccountBalanceService], and explicit opening-balance use cases without leaking SQLDelight types.
  */
 class TransactionWriteSession internal constructor(
     private val driver: SqlDriver,
@@ -323,6 +435,13 @@ class TransactionWriteSession internal constructor(
     idGenerator: IdGenerator,
     clock: HouseholdClock,
 ) : AutoCloseable {
+    val accountBalances: AccountBalanceService =
+        AccountBalanceService(
+            accounts = accounts,
+            currencies = currencies,
+            transactions = transactions,
+        )
+
     val setOpeningBalance: SetOpeningBalanceUseCase =
         SetOpeningBalanceUseCase(
             transactions = transactions,
@@ -526,4 +645,11 @@ private fun parseTransactionKind(token: String): TransactionKind =
 private fun TransactionKind.toDatabaseToken(): String =
     when (this) {
         TransactionKind.OPENING_BALANCE -> "OPENING_BALANCE"
+    }
+
+private fun parseAccountIdStrict(raw: String): AccountId =
+    when (val result = AccountId.parse(raw)) {
+        is AppResult.Success -> result.value
+        is AppResult.Failure ->
+            throw IllegalStateException("Corrupt account_id in transaction_record aggregate: ${result.error.message}")
     }

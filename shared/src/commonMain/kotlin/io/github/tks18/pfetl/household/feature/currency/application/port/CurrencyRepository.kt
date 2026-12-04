@@ -16,6 +16,8 @@ interface CurrencyReadRepository {
     suspend fun getByCode(code: CurrencyCode): AppResult<Currency?>
 
     suspend fun listActive(): AppResult<List<Currency>>
+
+    suspend fun listAll(): AppResult<List<Currency>>
 }
 
 /**

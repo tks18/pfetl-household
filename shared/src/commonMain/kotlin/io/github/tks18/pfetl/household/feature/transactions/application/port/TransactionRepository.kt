@@ -9,13 +9,25 @@ import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 
 /**
- * Read-only persistence port for canonical ledger transactions.
+ * Read-only persistence port for canonical ledger transactions and raw delta aggregations.
  * Safe for both Android and the read-only Windows companion.
  */
 interface TransactionReadRepository {
     suspend fun get(id: TransactionId): AppResult<TransactionRecord?>
 
     suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?>
+
+    suspend fun selectRawBalanceMinorForAccount(
+        accountId: AccountId,
+        asOfDate: HouseholdDate? = null,
+    ): AppResult<Long>
+
+    suspend fun selectRawBalancesMinorForAccounts(
+        accountIds: Set<AccountId>,
+        asOfDate: HouseholdDate? = null,
+    ): AppResult<Map<AccountId, Long>>
+
+    suspend fun selectRawBalancesMinorForAllAccounts(asOfDate: HouseholdDate? = null): AppResult<Map<AccountId, Long>>
 }
 
 /**

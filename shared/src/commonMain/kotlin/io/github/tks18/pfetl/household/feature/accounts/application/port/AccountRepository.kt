@@ -18,6 +18,8 @@ data class AccountOrderUpdate(
 interface AccountReadRepository {
     suspend fun get(id: AccountId): AppResult<Account?>
 
+    suspend fun listByIds(ids: Set<AccountId>): AppResult<List<Account>>
+
     suspend fun listByGroup(groupId: AccountGroupId): AppResult<List<Account>>
 
     suspend fun listAll(): AppResult<List<Account>>

@@ -62,6 +62,32 @@ class SqlDelightAccountReadRepository(
             }
         }
 
+    override suspend fun listByIds(ids: Set<AccountId>): AppResult<List<Account>> {
+        if (ids.isEmpty()) {
+            return AppResult.Success(emptyList())
+        }
+        return withContext(dispatchers.io) {
+            runDatabaseCall("account.listByIds") {
+                val rawIds = ids.map { id -> id.value }
+                if (rawIds.size <= SQLITE_IN_BATCH_SIZE) {
+                    database.accountQueries
+                        .selectAccountsByIds(accountIds = rawIds)
+                        .executeAsList()
+                        .map { row -> row.toDomain() }
+                } else {
+                    rawIds
+                        .chunked(SQLITE_IN_BATCH_SIZE)
+                        .flatMap { chunk ->
+                            database.accountQueries
+                                .selectAccountsByIds(accountIds = chunk)
+                                .executeAsList()
+                                .map { row -> row.toDomain() }
+                        }.sortedWith(compareBy<Account>({ it.sortOrder }, { it.normalizedName }, { it.id.value }))
+                }
+            }
+        }
+    }
+
     override suspend fun listByGroup(groupId: AccountGroupId): AppResult<List<Account>> =
         withContext(dispatchers.io) {
             runDatabaseCall("account.listByGroup") {
@@ -121,6 +147,10 @@ class SqlDelightAccountReadRepository(
                     .map { row -> row.toDomain() }
             }
         }
+
+    private companion object {
+        const val SQLITE_IN_BATCH_SIZE: Int = 500
+    }
 }
 
 /**
@@ -136,6 +166,8 @@ class SqlDelightAccountRepository(
         SqlDelightAccountReadRepository(driver = driver, dispatchers = dispatchers)
 
     override suspend fun get(id: AccountId): AppResult<Account?> = readDelegate.get(id)
+
+    override suspend fun listByIds(ids: Set<AccountId>): AppResult<List<Account>> = readDelegate.listByIds(ids)
 
     override suspend fun listByGroup(groupId: AccountGroupId): AppResult<List<Account>> =
         readDelegate.listByGroup(groupId)

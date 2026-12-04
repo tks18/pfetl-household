@@ -86,3 +86,52 @@ SET
     updated_at_epoch_ms = :updatedAtEpochMs
 WHERE transaction_id = :transactionId
   AND kind = 'OPENING_BALANCE';
+
+-- Verified SQLite query plans with idx_transaction_account_date(account_id, financial_date):
+-- - selectRawBalanceForAccount / AsOf: SEARCH transaction_record USING INDEX idx_transaction_account_date
+-- - selectRawBalancesForAllAccounts / AsOf / ForAccounts: SCAN/SEARCH USING INDEX idx_transaction_account_date (no TEMP B-TREE)
+-- Uses CAST(COALESCE(SUM(...), 0) AS INTEGER) rather than TOTAL() so 64-bit integer overflow fails visibly.
+selectRawBalanceForAccount:
+SELECT
+    CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
+FROM transaction_record
+WHERE account_id = :accountId;
+
+selectRawBalanceForAccountAsOf:
+SELECT
+    CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
+FROM transaction_record
+WHERE account_id = :accountId
+  AND financial_date <= :financialDate;
+
+selectRawBalancesForAllAccounts:
+SELECT
+    account_id,
+    CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
+FROM transaction_record
+GROUP BY account_id;
+
+selectRawBalancesForAllAccountsAsOf:
+SELECT
+    account_id,
+    CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
+FROM transaction_record
+WHERE financial_date <= :financialDate
+GROUP BY account_id;
+
+selectRawBalancesForAccounts:
+SELECT
+    account_id,
+    CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
+FROM transaction_record
+WHERE account_id IN :accountIds
+GROUP BY account_id;
+
+selectRawBalancesForAccountsAsOf:
+SELECT
+    account_id,
+    CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
+FROM transaction_record
+WHERE account_id IN :accountIds
+  AND financial_date <= :financialDate
+GROUP BY account_id;

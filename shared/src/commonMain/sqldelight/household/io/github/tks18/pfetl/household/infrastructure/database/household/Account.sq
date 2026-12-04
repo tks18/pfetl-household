@@ -51,6 +51,25 @@ SELECT
 FROM account
 WHERE account_id = :accountId;
 
+selectAccountsByIds:
+SELECT
+    account_id,
+    name,
+    normalized_name,
+    account_group_id,
+    currency_id,
+    classification,
+    behavior,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    include_in_totals,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM account
+WHERE account_id IN :accountIds
+ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+
 selectAccountsByGroup:
 SELECT
     account_id,
