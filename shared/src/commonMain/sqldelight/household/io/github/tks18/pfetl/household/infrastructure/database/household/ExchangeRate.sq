@@ -1,0 +1,89 @@
+CREATE TABLE exchange_rate_fact (
+    exchange_rate_id TEXT NOT NULL PRIMARY KEY,
+    base_currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    quote_currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    effective_date TEXT NOT NULL CHECK(length(effective_date) = 10),
+    rate_unscaled INTEGER NOT NULL CHECK(rate_unscaled > 0),
+    rate_scale INTEGER NOT NULL CHECK(rate_scale BETWEEN 0 AND 12),
+    source TEXT NOT NULL CHECK(source IN ('MANUAL', 'MIGRATED', 'SYSTEM')),
+    created_at_epoch_ms INTEGER NOT NULL,
+    CHECK(base_currency_id <> quote_currency_id)
+);
+
+CREATE INDEX idx_exchange_rate_pair_effective
+ON exchange_rate_fact(
+    base_currency_id,
+    quote_currency_id,
+    effective_date DESC,
+    created_at_epoch_ms DESC,
+    exchange_rate_id DESC
+);
+
+selectRateById:
+SELECT
+    exchange_rate_id,
+    base_currency_id,
+    quote_currency_id,
+    effective_date,
+    rate_unscaled,
+    rate_scale,
+    source,
+    created_at_epoch_ms
+FROM exchange_rate_fact
+WHERE exchange_rate_id = :exchangeRateId;
+
+selectLatestEligibleRate:
+SELECT
+    exchange_rate_id,
+    base_currency_id,
+    quote_currency_id,
+    effective_date,
+    rate_unscaled,
+    rate_scale,
+    source,
+    created_at_epoch_ms
+FROM exchange_rate_fact
+WHERE base_currency_id = :baseCurrencyId
+  AND quote_currency_id = :quoteCurrencyId
+  AND effective_date <= :asOfDate
+ORDER BY effective_date DESC, created_at_epoch_ms DESC, exchange_rate_id DESC
+LIMIT 1;
+
+selectRatesForPair:
+SELECT
+    exchange_rate_id,
+    base_currency_id,
+    quote_currency_id,
+    effective_date,
+    rate_unscaled,
+    rate_scale,
+    source,
+    created_at_epoch_ms
+FROM exchange_rate_fact
+WHERE base_currency_id = :baseCurrencyId
+  AND quote_currency_id = :quoteCurrencyId
+  AND effective_date >= :fromDate
+  AND effective_date <= :toDate
+ORDER BY effective_date DESC, created_at_epoch_ms DESC, exchange_rate_id DESC;
+
+insertRateFact:
+INSERT INTO exchange_rate_fact(
+    exchange_rate_id,
+    base_currency_id,
+    quote_currency_id,
+    effective_date,
+    rate_unscaled,
+    rate_scale,
+    source,
+    created_at_epoch_ms
+)
+VALUES (
+    :exchangeRateId,
+    :baseCurrencyId,
+    :quoteCurrencyId,
+    :effectiveDate,
+    :rateUnscaled,
+    :rateScale,
+    :source,
+    :createdAtEpochMs
+);
