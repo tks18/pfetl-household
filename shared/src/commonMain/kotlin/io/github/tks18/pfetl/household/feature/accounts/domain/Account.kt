@@ -10,10 +10,9 @@ import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 
 /**
  * Canonical identity, organizational grouping, currency denomination, financial classification,
- * and bounded behavior for a household account.
+ * bounded behavior, and independent presentation/lifecycle policies for a household account.
  *
- * Visibility/totals policy, archival lifecycle, opening balance, and card-specific billing/linked
- * profiles are deliberately excluded from this phase and arrive in subsequent phases.
+ * Opening balance and card-specific billing/linked profiles arrive in subsequent phases.
  */
 data class Account(
     val id: AccountId,
@@ -23,6 +22,9 @@ data class Account(
     val classification: AccountClassification,
     val behavior: AccountBehavior,
     val sortOrder: Int,
+    val lifecycle: AccountLifecycle,
+    val visibleInSelectors: Boolean,
+    val includeInTotals: Boolean,
     val createdAt: EpochMillis,
     val updatedAt: EpochMillis,
 ) {
@@ -43,6 +45,32 @@ data class Account(
 
     val financialProfile: AccountFinancialProfile
         get() = AccountFinancialProfile(classification = classification, behavior = behavior)
+
+    val isActive: Boolean
+        get() = lifecycle == AccountLifecycle.ACTIVE
+
+    val isArchived: Boolean
+        get() = lifecycle == AccountLifecycle.ARCHIVED
+
+    val isSelectableForNewActivity: Boolean
+        get() = isActive && visibleInSelectors
+
+    /**
+     * Enforces the historical lifecycle contract for Phase 022+ financial mutations (opening balance,
+     * income, expense, transfer). Visibility and include-in-totals flags never block mutation eligibility.
+     */
+    fun requireActiveForNewFinancialActivity(field: String = "accountId"): AppResult<Account> =
+        if (isActive) {
+            AppResult.Success(this)
+        } else {
+            AppResult.Failure(
+                AppError.Validation(
+                    field = field,
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Archived account '${id.value}' cannot be used for new financial activity.",
+                ),
+            )
+        }
 
     companion object {
         const val MAX_NAME_LENGTH: Int = 60
@@ -91,6 +119,9 @@ data class Account(
             classification: AccountClassification,
             behavior: AccountBehavior,
             sortOrder: Int = 0,
+            lifecycle: AccountLifecycle = AccountLifecycle.ACTIVE,
+            visibleInSelectors: Boolean = true,
+            includeInTotals: Boolean = true,
             createdAt: EpochMillis,
             updatedAt: EpochMillis = createdAt,
         ): AppResult<Account> {
@@ -115,6 +146,9 @@ data class Account(
                             classification = profile.classification,
                             behavior = profile.behavior,
                             sortOrder = sortOrder,
+                            lifecycle = lifecycle,
+                            visibleInSelectors = visibleInSelectors,
+                            includeInTotals = includeInTotals,
                             createdAt = createdAt,
                             updatedAt = updatedAt,
                         )

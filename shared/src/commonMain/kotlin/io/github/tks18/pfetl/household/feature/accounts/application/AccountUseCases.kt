@@ -219,3 +219,71 @@ class ReorderAccountsUseCase(
         )
     }
 }
+
+/**
+ * Explicit use case to toggle [Account.visibleInSelectors] without altering lifecycle,
+ * include-in-totals policy, or financial classification/behavior/currency.
+ */
+class SetAccountSelectorVisibilityUseCase(
+    private val accounts: AccountRepository,
+    private val clock: HouseholdClock,
+) {
+    suspend operator fun invoke(
+        id: AccountId,
+        visible: Boolean,
+    ): AppResult<Account> =
+        accounts.setSelectorVisibility(
+            id = id,
+            visibleInSelectors = visible,
+            updatedAt = clock.now(),
+        )
+}
+
+/**
+ * Explicit use case to toggle [Account.includeInTotals] without altering lifecycle,
+ * selector visibility, or financial classification/behavior/currency.
+ */
+class SetAccountIncludeInTotalsUseCase(
+    private val accounts: AccountRepository,
+    private val clock: HouseholdClock,
+) {
+    suspend operator fun invoke(
+        id: AccountId,
+        include: Boolean,
+    ): AppResult<Account> =
+        accounts.setIncludeInTotals(
+            id = id,
+            includeInTotals = include,
+            updatedAt = clock.now(),
+        )
+}
+
+/**
+ * Explicit use case to archive an [Account] while preserving historical identity, direct reads,
+ * parent group/currency states, and independent presentation policies.
+ */
+class ArchiveAccountUseCase(
+    private val accounts: AccountRepository,
+    private val clock: HouseholdClock,
+) {
+    suspend operator fun invoke(id: AccountId): AppResult<Account> =
+        accounts.archive(
+            id = id,
+            updatedAt = clock.now(),
+        )
+}
+
+/**
+ * Explicit use case to restore an archived [Account] back to ACTIVE while preserving stored
+ * `visibleInSelectors` and `includeInTotals` choices.
+ */
+class RestoreAccountUseCase(
+    private val accounts: AccountRepository,
+    private val clock: HouseholdClock,
+) {
+    suspend operator fun invoke(id: AccountId): AppResult<Account> =
+        accounts.restore(
+            id = id,
+            updatedAt = clock.now(),
+        )
+}

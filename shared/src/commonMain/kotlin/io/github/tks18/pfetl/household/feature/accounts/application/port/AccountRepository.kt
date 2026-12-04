@@ -21,11 +21,20 @@ interface AccountReadRepository {
     suspend fun listByGroup(groupId: AccountGroupId): AppResult<List<Account>>
 
     suspend fun listAll(): AppResult<List<Account>>
+
+    suspend fun listActive(): AppResult<List<Account>>
+
+    suspend fun listSelectable(): AppResult<List<Account>>
+
+    suspend fun listIncludedInTotals(): AppResult<List<Account>>
+
+    suspend fun listArchived(): AppResult<List<Account>>
 }
 
 /**
  * Authoritative read/write persistence port for household accounts.
- * Deliberately exposes explicit identity-preserving mutations without any currency-change API.
+ * Deliberately exposes explicit identity-preserving and single-policy mutations without any
+ * currency-change API or generic patch update.
  * Restricted to the authoritative Android writer platform.
  */
 interface AccountRepository : AccountReadRepository {
@@ -47,4 +56,26 @@ interface AccountRepository : AccountReadRepository {
         updates: List<AccountOrderUpdate>,
         updatedAt: EpochMillis,
     ): AppResult<Unit>
+
+    suspend fun setSelectorVisibility(
+        id: AccountId,
+        visibleInSelectors: Boolean,
+        updatedAt: EpochMillis,
+    ): AppResult<Account>
+
+    suspend fun setIncludeInTotals(
+        id: AccountId,
+        includeInTotals: Boolean,
+        updatedAt: EpochMillis,
+    ): AppResult<Account>
+
+    suspend fun archive(
+        id: AccountId,
+        updatedAt: EpochMillis,
+    ): AppResult<Account>
+
+    suspend fun restore(
+        id: AccountId,
+        updatedAt: EpochMillis,
+    ): AppResult<Account>
 }
