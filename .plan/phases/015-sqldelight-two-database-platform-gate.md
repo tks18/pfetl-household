@@ -1,11 +1,11 @@
 # Phase 015 - SQLDelight Two-Database Platform Gate
 
-**Target release:** v0.1.0  
-**Expected effort:** 2-3 hours; may exceed only to resolve a genuine platform/tooling gate safely  
-**Previous:** Phase 014  
-**Next:** Phase 016 - Currency Model and Exact Money Representation  
-**Risk:** High  
-**Runtime behavior change:** Android and Windows gain technology-proof database access behind platform contracts  
+**Target release:** v0.1.0
+**Expected effort:** 2-3 hours; may exceed only to resolve a genuine platform/tooling gate safely
+**Previous:** Phase 014
+**Next:** Phase 016 - Currency Model and Exact Money Representation
+**Risk:** High
+**Runtime behavior change:** Android and Windows gain technology-proof database access behind platform contracts
 **Schema/persistence change:** Yes - proof schemas only, establishing the two physical database surfaces and migration mechanism
 
 ## 1. Outcome
@@ -321,7 +321,8 @@ Proceed to Phase 016 only if:
 - FK enforcement is proven;
 - transactions rollback correctly;
 - BLOB storage is viable;
-- migration verification is reliable on Shan's Windows development environment.
+- migration verification is reliable on Shan's Windows development environment;
+- explicit B1 persistence-encryption checkpoint is confirmed: proceed with standard OS-sandboxed SQLite (Android app-private storage + M10 Keystore lock + M11 AES-256-GCM snapshots + Windows BitLocker/DPAPI), **or** stop now for an explicit Architecture Amendment if rooted-device or shared-PC threats require SQLCipher live-DB encryption before Phase 016 schemas begin.
 
 ### STOP / architecture amendment required
 
@@ -369,6 +370,7 @@ Do not:
 - [ ] SQLDelight migration verification is enabled/reliable.
 - [ ] Driver/platform dependencies respect Phase-003 boundaries.
 - [ ] No real finance/evidence schema was prematurely invented.
+- [ ] B1 live-DB security choice confirmed (OS-sandboxed standard SQLite vs. explicit SQLCipher amendment before Phase 016).
 - [ ] Phase handoff records the explicit GO decision and any observed platform caveats.
 
 ## 21. Commit

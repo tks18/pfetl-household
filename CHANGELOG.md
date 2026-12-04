@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.14](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.13...v0.1.0-dev.14) (2026-12-04)
+
+
+### Build System 🏗
+
+* **android:** configure baseline profile plugin and benchmark gates ([68bfc61](https://github.com/tks18/pfetl-household/commit/68bfc61f1adb03a6a782ff6cf36d9a2ab33701d3))
+
+
+### Performance Improvements 🏎
+
+* **android:** add benchmark landmarks and startup baseline profile ([95fbe7e](https://github.com/tks18/pfetl-household/commit/95fbe7eb27d2ffffc4c01356bf522af6efa90eef))
+
+
+### Tests 🧪
+
+* **benchmark:** add startup macrobenchmarks and profile generator ([c2f9278](https://github.com/tks18/pfetl-household/commit/c2f927884d88e89ed9df08d583d9ff6071a835ff))
+
+
+### Docs 📃
+
+* document performance tasks and mark phase 013 complete ([8d68ece](https://github.com/tks18/pfetl-household/commit/8d68ece1c36f68afe9d7b1220e8855a72c691e63))
+* **plan:** document R8, signing, and DB security checkpoints ([a7cd9f5](https://github.com/tks18/pfetl-household/commit/a7cd9f5fe2d01d74be31e9895a890c5c491f374e))
+
 ## [0.1.0-dev.13](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.12...v0.1.0-dev.13) (2026-12-03)
 
 

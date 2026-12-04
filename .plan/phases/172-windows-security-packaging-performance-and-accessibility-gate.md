@@ -1,10 +1,10 @@
 # Phase 172 - Windows Security, Packaging, Performance and Accessibility Gate
 
-**Target release:** `v0.14.0`  
-**Expected effort:** 16-22 focused hours  
-**Previous:** Phase 171 - Windows Evidence Browser  
-**Next:** Phase 173 - MMBAK Reader, Fingerprint and Safety Boundary  
-**Risk:** Milestone release/security certification gate  
+**Target release:** `v0.14.0`
+**Expected effort:** 16-22 focused hours
+**Previous:** Phase 171 - Windows Evidence Browser
+**Next:** Phase 173 - MMBAK Reader, Fingerprint and Safety Boundary
+**Risk:** Milestone release/security certification gate
 **Release result:** `v0.14.0` ships only after Windows proves structural read-only behavior, snapshot confidentiality, desktop usability, evidence safety, packaging correctness and representative-scale performance.
 
 ## 1. Outcome
@@ -329,12 +329,15 @@ Uninstall must not delete user-selected `.pfhhsnapshot` files or user-saved Evid
 
 Define whether app-private cached secrets/staging are removed by uninstall according to installer capabilities; no sensitive plaintext should remain regardless.
 
-## 25. Code signing
+## 25. Code signing and binary posture
 If an official Windows signing certificate is available, sign release artifacts and verify signature during gate.
 
 Do not invent or self-provision a production certificate in this phase.
 
-If unavailable for the personal B1 release, document the limitation honestly rather than pretending unsigned binaries are signed.
+For personal single-user B1 builds without a commercial Authenticode certificate:
+
+- keep the Windows package unsigned and document that limitation honestly rather than pretending unsigned binaries are signed;
+- do not add JVM `.jar` obfuscation for B1 (rely on `PRAGMA query_only=ON`, Windows DPAPI, BitLocker full-disk encryption, AES-256-GCM snapshots, and zero secrets/PII in binaries or logs rather than binary secrecy).
 
 ## 26. Taskbar/window privacy
 Inspect:
