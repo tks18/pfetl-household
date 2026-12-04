@@ -1,0 +1,88 @@
+CREATE TABLE transaction_record (
+    transaction_id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('OPENING_BALANCE')),
+    financial_date TEXT NOT NULL CHECK(length(financial_date) = 10),
+    occurred_at_epoch_ms INTEGER,
+    account_id TEXT NOT NULL REFERENCES account(account_id) ON DELETE RESTRICT,
+    currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    entered_minor_units INTEGER NOT NULL,
+    account_delta_minor INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    CHECK(kind <> 'OPENING_BALANCE' OR entered_minor_units = account_delta_minor)
+);
+
+CREATE UNIQUE INDEX idx_transaction_one_opening_per_account
+ON transaction_record(account_id)
+WHERE kind = 'OPENING_BALANCE';
+
+CREATE INDEX idx_transaction_account_date
+ON transaction_record(account_id, financial_date);
+
+selectTransactionById:
+SELECT
+    transaction_id,
+    kind,
+    financial_date,
+    occurred_at_epoch_ms,
+    account_id,
+    currency_id,
+    entered_minor_units,
+    account_delta_minor,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM transaction_record
+WHERE transaction_id = :transactionId;
+
+selectOpeningBalanceByAccount:
+SELECT
+    transaction_id,
+    kind,
+    financial_date,
+    occurred_at_epoch_ms,
+    account_id,
+    currency_id,
+    entered_minor_units,
+    account_delta_minor,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM transaction_record
+WHERE account_id = :accountId
+  AND kind = 'OPENING_BALANCE';
+
+insertOpeningBalance:
+INSERT INTO transaction_record(
+    transaction_id,
+    kind,
+    financial_date,
+    occurred_at_epoch_ms,
+    account_id,
+    currency_id,
+    entered_minor_units,
+    account_delta_minor,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+)
+VALUES (
+    :transactionId,
+    :kind,
+    :financialDate,
+    :occurredAtEpochMs,
+    :accountId,
+    :currencyId,
+    :enteredMinorUnits,
+    :accountDeltaMinor,
+    :createdAtEpochMs,
+    :updatedAtEpochMs
+);
+
+updateOpeningBalancePreservingId:
+UPDATE transaction_record
+SET
+    financial_date = :financialDate,
+    occurred_at_epoch_ms = :occurredAtEpochMs,
+    entered_minor_units = :enteredMinorUnits,
+    account_delta_minor = :accountDeltaMinor,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE transaction_id = :transactionId
+  AND kind = 'OPENING_BALANCE';

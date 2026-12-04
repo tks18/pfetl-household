@@ -1,0 +1,20 @@
+CREATE TABLE transaction_record (
+    transaction_id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('OPENING_BALANCE')),
+    financial_date TEXT NOT NULL CHECK(length(financial_date) = 10),
+    occurred_at_epoch_ms INTEGER,
+    account_id TEXT NOT NULL REFERENCES account(account_id) ON DELETE RESTRICT,
+    currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    entered_minor_units INTEGER NOT NULL,
+    account_delta_minor INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    CHECK(kind <> 'OPENING_BALANCE' OR entered_minor_units = account_delta_minor)
+);
+
+CREATE UNIQUE INDEX idx_transaction_one_opening_per_account
+ON transaction_record(account_id)
+WHERE kind = 'OPENING_BALANCE';
+
+CREATE INDEX idx_transaction_account_date
+ON transaction_record(account_id, financial_date);
