@@ -1,7 +1,12 @@
 package io.github.tks18.pfetl.household.desktop.di
 
+import io.github.tks18.pfetl.household.feature.currency.application.CurrencyConverter
+import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
+import io.github.tks18.pfetl.household.feature.currency.application.port.ExchangeRateReadRepository
 import io.github.tks18.pfetl.household.feature.currency.data.CurrencyReadSession
+import io.github.tks18.pfetl.household.feature.currency.data.ExchangeRateReadSession
 import io.github.tks18.pfetl.household.feature.currency.data.openCurrencyReadSession
+import io.github.tks18.pfetl.household.feature.currency.data.openExchangeRateReadSession
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -54,6 +59,22 @@ class DesktopAppGraph(
             driverFactory = readOnlyDatabaseFactory,
             databasePath = databasePath,
             dispatchers = dispatchers,
+        )
+
+    fun openExchangeRateReadSession(databasePath: String): AppResult<ExchangeRateReadSession> =
+        openExchangeRateReadSession(
+            driverFactory = readOnlyDatabaseFactory,
+            databasePath = databasePath,
+            dispatchers = dispatchers,
+        )
+
+    fun createCurrencyConverter(
+        currencies: CurrencyReadRepository,
+        exchangeRates: ExchangeRateReadRepository,
+    ): CurrencyConverter =
+        CurrencyConverter(
+            currencies = currencies,
+            exchangeRates = exchangeRates,
         )
 
     companion object {

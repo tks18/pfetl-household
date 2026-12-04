@@ -184,6 +184,18 @@ class SourceBoundaryArchitectureTest {
                     """.trimIndent(),
             )
         assertTrue(desktopCurrencyWriterViolation.any { it.contains("CurrencyRepository") })
+
+        val desktopExchangeRateWriterViolation =
+            SourceBoundaryValidator.validateDesktopMainFile(
+                relativePath = "desktopApp/src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/BadFx.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.desktop
+
+                    import io.github.tks18.pfetl.household.feature.currency.application.port.ExchangeRateRepository
+                    """.trimIndent(),
+            )
+        assertTrue(desktopExchangeRateWriterViolation.any { it.contains("ExchangeRateRepository") })
     }
 
     private fun findCurrencyDomainAndMoneyFiles(): List<Pair<String, String>> {
@@ -192,6 +204,10 @@ class SourceBoundaryArchitectureTest {
             listOf(
                 File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/money"),
                 File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/currency/domain"),
+                File(
+                    repoRoot,
+                    "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/currency/application",
+                ),
             )
         val files =
             targets
@@ -267,6 +283,10 @@ internal object SourceBoundaryValidator {
             "SqlDelightCurrencyRepository",
             "CurrencyWriteSession",
             "openCurrencyWriteSession",
+            "ExchangeRateRepository",
+            "SqlDelightExchangeRateRepository",
+            "ExchangeRateWriteSession",
+            "openExchangeRateWriteSession",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",
@@ -318,7 +338,11 @@ internal object SourceBoundaryValidator {
                 }
             }
         }
-        if (relativePath.contains("/foundation/money/") || relativePath.contains("/feature/currency/domain/")) {
+        if (
+            relativePath.contains("/foundation/money/") ||
+            relativePath.contains("/feature/currency/domain/") ||
+            relativePath.contains("/feature/currency/application/")
+        ) {
             val codeWithoutCommentsOrStrings =
                 content
                     .replace(BLOCK_COMMENT_REGEX, " ")

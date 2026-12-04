@@ -1,8 +1,13 @@
 package io.github.tks18.pfetl.household.android.di
 
 import android.content.Context
+import io.github.tks18.pfetl.household.feature.currency.application.CurrencyConverter
+import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
+import io.github.tks18.pfetl.household.feature.currency.application.port.ExchangeRateReadRepository
 import io.github.tks18.pfetl.household.feature.currency.data.CurrencyWriteSession
+import io.github.tks18.pfetl.household.feature.currency.data.ExchangeRateWriteSession
 import io.github.tks18.pfetl.household.feature.currency.data.openCurrencyWriteSession
+import io.github.tks18.pfetl.household.feature.currency.data.openExchangeRateWriteSession
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -67,6 +72,31 @@ class AndroidAppGraph(
             clock = clock,
         )
     }
+
+    fun openExchangeRateSession(): AppResult<ExchangeRateWriteSession> {
+        val driverFactory =
+            databaseDriverFactory
+                ?: return AppResult.Failure(
+                    AppError.PlatformFailure(
+                        capability = "householdDatabase",
+                        message = "Android application context is required to open household.db.",
+                    ),
+                )
+        return openExchangeRateWriteSession(
+            driverFactory = driverFactory,
+            dispatchers = dispatchers,
+            clock = clock,
+        )
+    }
+
+    fun createCurrencyConverter(
+        currencies: CurrencyReadRepository,
+        exchangeRates: ExchangeRateReadRepository,
+    ): CurrencyConverter =
+        CurrencyConverter(
+            currencies = currencies,
+            exchangeRates = exchangeRates,
+        )
 
     companion object {
         fun create(

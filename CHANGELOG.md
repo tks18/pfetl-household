@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.2](https://github.com/tks18/pfetl-household/compare/v0.1.1...v0.1.2) (2026-12-04)
+
+
+### Features 🔥
+
+* **currency:** add exact fx arithmetic, facts, and converter ([fae7927](https://github.com/tks18/pfetl-household/commit/fae792794600865d09fd2e1a1b3e470d6bcf8c3b))
+* **currency:** wire sqldelight exchange-rate repos and graphs ([0e5be3e](https://github.com/tks18/pfetl-household/commit/0e5be3e70c782c0f83ca430c5564f428261850af))
+* **database:** add exchange rate schema and v4 migration ([12db5e6](https://github.com/tks18/pfetl-household/commit/12db5e66e9e7b9faeea3d48b7787f25e41957952))
+
+
+### Tests 🧪
+
+* **currency:** add fx domain, persistence, and boundary tests ([f728471](https://github.com/tks18/pfetl-household/commit/f72847113d97685e58e11836164d85cafadc02a5))
+
+
+### Docs 📃
+
+* **plan:** mark phase 017 complete in roadmap ([6bc716a](https://github.com/tks18/pfetl-household/commit/6bc716a00f9d9d020b6065340e1225610d1da03e))
+
 ### [0.1.1](https://github.com/tks18/pfetl-household/compare/v0.1.0...v0.1.1) (2026-12-04)
 
 
