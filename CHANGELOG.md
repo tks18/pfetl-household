@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.9](https://github.com/tks18/pfetl-household/compare/v0.1.8...v0.1.9) (2026-12-04)
+
+
+### Features 🔥
+
+* **categories:** add canonical category contracts ([8cef471](https://github.com/tks18/pfetl-household/commit/8cef471fdbfa34192f319976abb35c2de2561a54))
+* **categories:** persist income category hierarchy ([56fce7f](https://github.com/tks18/pfetl-household/commit/56fce7f4b481b318664350754e41587dd0f27d5b))
+
+
+### Tests 🧪
+
+* **categories:** verify income tree, v10 migration, and guards ([7668b5b](https://github.com/tks18/pfetl-household/commit/7668b5ba4f71be4bfa2bf9df23b644eb8e499131))
+
+
+### Docs 📃
+
+* **plan:** mark phase 024 complete ([e75c13e](https://github.com/tks18/pfetl-household/commit/e75c13e689ce318a65d04a30c06c73cb9f037076))
+
 ### [0.1.8](https://github.com/tks18/pfetl-household/compare/v0.1.7...v0.1.8) (2026-12-04)
 
 
