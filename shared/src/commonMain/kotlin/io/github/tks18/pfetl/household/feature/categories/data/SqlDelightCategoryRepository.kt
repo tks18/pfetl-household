@@ -2,6 +2,7 @@ package io.github.tks18.pfetl.household.feature.categories.data
 
 import app.cash.sqldelight.db.SqlDriver
 import io.github.tks18.pfetl.household.feature.categories.application.ArchiveCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.CreateCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.CreateIncomeCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.MoveCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.RenameCategoryUseCase
@@ -686,7 +687,7 @@ class CategoryReadSession internal constructor(
 
 /**
  * Encapsulated authoritative read/write session exposing [CategoryRepository] and explicit
- * Phase 024 category use cases without leaking SQLDelight types.
+ * category use cases without leaking SQLDelight types.
  */
 class CategoryWriteSession internal constructor(
     private val driver: SqlDriver,
@@ -694,6 +695,13 @@ class CategoryWriteSession internal constructor(
     idGenerator: IdGenerator,
     clock: HouseholdClock,
 ) : AutoCloseable {
+    val createCategory: CreateCategoryUseCase =
+        CreateCategoryUseCase(
+            categories = categories,
+            idGenerator = idGenerator,
+            clock = clock,
+        )
+
     val createIncomeCategory: CreateIncomeCategoryUseCase =
         CreateIncomeCategoryUseCase(
             categories = categories,
