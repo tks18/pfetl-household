@@ -62,6 +62,16 @@ class SqlDelightCurrencyReadRepository(
                     .map { row -> row.toDomain() }
             }
         }
+
+    override suspend fun listAll(): AppResult<List<Currency>> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("currency.listAll") {
+                database.currencyQueries
+                    .selectAllCurrenciesOrdered()
+                    .executeAsList()
+                    .map { row -> row.toDomain() }
+            }
+        }
 }
 
 /**
@@ -82,6 +92,8 @@ class SqlDelightCurrencyRepository(
     override suspend fun getByCode(code: CurrencyCode): AppResult<Currency?> = readDelegate.getByCode(code)
 
     override suspend fun listActive(): AppResult<List<Currency>> = readDelegate.listActive()
+
+    override suspend fun listAll(): AppResult<List<Currency>> = readDelegate.listAll()
 
     override suspend fun insert(currency: Currency): AppResult<Unit> =
         withContext(dispatchers.io) {

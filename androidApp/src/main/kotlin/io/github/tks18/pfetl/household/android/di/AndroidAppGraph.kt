@@ -1,6 +1,8 @@
 package io.github.tks18.pfetl.household.android.di
 
 import android.content.Context
+import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
+import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountGroupWriteSession
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountWriteSession
 import io.github.tks18.pfetl.household.feature.accounts.data.openAccountGroupWriteSession
@@ -12,6 +14,7 @@ import io.github.tks18.pfetl.household.feature.currency.data.CurrencyWriteSessio
 import io.github.tks18.pfetl.household.feature.currency.data.ExchangeRateWriteSession
 import io.github.tks18.pfetl.household.feature.currency.data.openCurrencyWriteSession
 import io.github.tks18.pfetl.household.feature.currency.data.openExchangeRateWriteSession
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.data.TransactionWriteSession
 import io.github.tks18.pfetl.household.feature.transactions.data.openTransactionWriteSession
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
@@ -153,6 +156,17 @@ class AndroidAppGraph(
         CurrencyConverter(
             currencies = currencies,
             exchangeRates = exchangeRates,
+        )
+
+    fun createAccountBalanceService(
+        accounts: AccountReadRepository,
+        currencies: CurrencyReadRepository,
+        transactions: TransactionReadRepository,
+    ): AccountBalanceService =
+        AccountBalanceService(
+            accounts = accounts,
+            currencies = currencies,
+            transactions = transactions,
         )
 
     companion object {

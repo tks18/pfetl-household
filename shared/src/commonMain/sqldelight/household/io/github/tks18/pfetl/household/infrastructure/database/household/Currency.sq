@@ -60,6 +60,21 @@ FROM currency
 WHERE lifecycle = 'ACTIVE'
 ORDER BY sort_order ASC, code ASC, currency_id ASC;
 
+selectAllCurrenciesOrdered:
+SELECT
+    currency_id,
+    code,
+    name,
+    symbol,
+    decimal_scale,
+    symbol_position,
+    lifecycle,
+    sort_order,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM currency
+ORDER BY sort_order ASC, code ASC, currency_id ASC;
+
 insertCurrency:
 INSERT INTO currency(
     currency_id,

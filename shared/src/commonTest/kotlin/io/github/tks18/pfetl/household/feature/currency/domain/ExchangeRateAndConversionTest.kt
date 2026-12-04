@@ -483,6 +483,8 @@ class ExchangeRateAndConversionTest {
 
         override suspend fun listActive(): AppResult<List<Currency>> =
             AppResult.Success(byId.values.filter { it.isActive })
+
+        override suspend fun listAll(): AppResult<List<Currency>> = AppResult.Success(byId.values.toList())
     }
 
     private class FakeExchangeRateReadRepo(

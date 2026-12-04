@@ -496,6 +496,9 @@ class OpeningBalanceDomainAndUseCaseTest {
 
                 override suspend fun get(id: AccountId): AppResult<Account?> = AppResult.Success(data[id])
 
+                override suspend fun listByIds(ids: Set<AccountId>): AppResult<List<Account>> =
+                    AppResult.Success(data.values.filter { it.id in ids })
+
                 override suspend fun listByGroup(groupId: AccountGroupId): AppResult<List<Account>> =
                     AppResult.Success(data.values.filter { it.groupId == groupId })
 
@@ -523,6 +526,8 @@ class OpeningBalanceDomainAndUseCaseTest {
                     AppResult.Success(data.values.firstOrNull { it.code == code })
 
                 override suspend fun listActive(): AppResult<List<Currency>> = AppResult.Success(data.values.toList())
+
+                override suspend fun listAll(): AppResult<List<Currency>> = AppResult.Success(data.values.toList())
             }
 
         val setOpeningBalance = SetOpeningBalanceUseCase(transactions, accounts, currencies, idGen, clock)
@@ -559,6 +564,41 @@ class OpeningBalanceDomainAndUseCaseTest {
                 byId.values.firstOrNull {
                     it.accountId == accountId && it.kind == TransactionKind.OPENING_BALANCE
                 },
+            )
+
+        override suspend fun selectRawBalanceMinorForAccount(
+            accountId: AccountId,
+            asOfDate: HouseholdDate?,
+        ): AppResult<Long> =
+            AppResult.Success(
+                byId.values
+                    .filter {
+                        it.accountId == accountId &&
+                            (asOfDate == null || it.financialDate <= asOfDate)
+                    }.sumOf { it.accountDeltaMinor },
+            )
+
+        override suspend fun selectRawBalancesMinorForAccounts(
+            accountIds: Set<AccountId>,
+            asOfDate: HouseholdDate?,
+        ): AppResult<Map<AccountId, Long>> =
+            AppResult.Success(
+                byId.values
+                    .filter {
+                        it.accountId in accountIds &&
+                            (asOfDate == null || it.financialDate <= asOfDate)
+                    }.groupBy { it.accountId }
+                    .mapValues { (_, records) -> records.sumOf { it.accountDeltaMinor } },
+            )
+
+        override suspend fun selectRawBalancesMinorForAllAccounts(
+            asOfDate: HouseholdDate?,
+        ): AppResult<Map<AccountId, Long>> =
+            AppResult.Success(
+                byId.values
+                    .filter { asOfDate == null || it.financialDate <= asOfDate }
+                    .groupBy { it.accountId }
+                    .mapValues { (_, records) -> records.sumOf { it.accountDeltaMinor } },
             )
 
         override suspend fun insertOpeningBalance(record: TransactionRecord): AppResult<Unit> {

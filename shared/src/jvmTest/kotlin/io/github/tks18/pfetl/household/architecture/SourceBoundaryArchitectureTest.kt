@@ -466,6 +466,72 @@ class SourceBoundaryArchitectureTest {
     }
 
     @Test
+    fun account_balance_engine_has_no_kind_branching_abs_group_fx_or_float() {
+        val repoRoot = findRepositoryRoot()
+        val balanceFiles =
+            listOf(
+                File(
+                    repoRoot,
+                    "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/" +
+                        "feature/accounts/domain/AccountBalance.kt",
+                ),
+                File(
+                    repoRoot,
+                    "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/" +
+                        "feature/accounts/domain/AccountLedgerSemantics.kt",
+                ),
+                File(
+                    repoRoot,
+                    "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/" +
+                        "feature/accounts/application/AccountBalanceService.kt",
+                ),
+            )
+        for (file in balanceFiles) {
+            assertTrue(file.exists(), "Expected balance file ${file.name}")
+            val codeWithoutCommentsOrStrings =
+                file
+                    .readText()
+                    .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                    .replace(Regex("//.*"), " ")
+                    .replace(Regex("\"([^\"\\\\]|\\\\.)*\""), "\"\"")
+            assertFalse(
+                codeWithoutCommentsOrStrings.contains("TransactionKind"),
+                "${file.name} must never branch on TransactionKind.",
+            )
+            assertFalse(
+                codeWithoutCommentsOrStrings.contains("AccountGroup"),
+                "${file.name} must never consult AccountGroup.",
+            )
+            assertFalse(
+                Regex("\\b(abs|absoluteValue)\\s*\\(").containsMatchIn(codeWithoutCommentsOrStrings),
+                "${file.name} must never use abs() to derive liability positions.",
+            )
+            assertFalse(
+                Regex("\\b(CurrencyConverter|ExchangeRate|MoneyConversion)\\b")
+                    .containsMatchIn(codeWithoutCommentsOrStrings),
+                "${file.name} must never perform cross-currency FX aggregation.",
+            )
+            assertFalse(
+                Regex("\\b(Double|Float)\\b").containsMatchIn(codeWithoutCommentsOrStrings),
+                "${file.name} must never use Double or Float.",
+            )
+        }
+
+        val txSqWithoutComments =
+            File(
+                repoRoot,
+                "shared/src/commonMain/sqldelight/household/io/github/tks18/pfetl/household/infrastructure/" +
+                    "database/household/Transaction.sq",
+            ).readText()
+                .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                .replace(Regex("--.*"), " ")
+        assertFalse(
+            Regex("\\bTOTAL\\s*\\(", RegexOption.IGNORE_CASE).containsMatchIn(txSqWithoutComments),
+            "Transaction.sq must use SUM() instead of TOTAL() so integer overflow cannot coerce to Double.",
+        )
+    }
+
+    @Test
     fun account_classification_and_profile_do_not_consult_account_group() {
         val repoRoot = findRepositoryRoot()
         val accountsDomainDir =
@@ -755,9 +821,10 @@ internal object SourceBoundaryValidator {
         Regex(
             "\\b(ASSETS|GroupType|groupType|" +
                 "openingBalance|creditCard|debitCard|cardSettings|" +
-                "CARD_DAY_FIN|CARD_DAY_PAY|IS_TRANS_EXPENSE|IS_CARD_AUTO_PAY|cardAssetUid|" +
-                "CurrencyCode|MoneyAmount)\\b",
+                "CARD_DAY_FIN|CARD_DAY_PAY|IS_TRANS_EXPENSE|IS_CARD_AUTO_PAY|cardAssetUid)\\b",
         )
+
+    private val FORBIDDEN_ACCOUNT_ENTITY_MONEY_REGEX = Regex("\\b(CurrencyCode|MoneyAmount)\\b")
 
     fun validateAccountGroupDomainFile(
         relativePath: String,
@@ -799,6 +866,14 @@ internal object SourceBoundaryValidator {
             violations.add(
                 "Account base domain file $relativePath must not include future/card fields; found '${forbiddenMatch.value}'.",
             )
+        }
+        if (!relativePath.endsWith("/AccountBalance.kt")) {
+            val moneyMatch = FORBIDDEN_ACCOUNT_ENTITY_MONEY_REGEX.find(codeWithoutCommentsOrStrings)
+            if (moneyMatch != null) {
+                violations.add(
+                    "Account entity file $relativePath must not embed money fields; found '${moneyMatch.value}'.",
+                )
+            }
         }
         val numericTypeMatch = NUMERIC_TYPE_FIELD_REGEX.find(codeWithoutCommentsOrStrings)
         if (numericTypeMatch != null) {

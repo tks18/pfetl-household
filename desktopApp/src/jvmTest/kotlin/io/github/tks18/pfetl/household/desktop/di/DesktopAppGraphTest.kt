@@ -1,6 +1,14 @@
 package io.github.tks18.pfetl.household.desktop.di
 
 import io.github.tks18.pfetl.household.desktop.DesktopBuildConfig
+import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
+import io.github.tks18.pfetl.household.feature.accounts.domain.Account
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountPosition
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.application.port.ExchangeRateReadRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
@@ -11,6 +19,8 @@ import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateId
 import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSource
 import io.github.tks18.pfetl.household.feature.currency.domain.MoneyConversion
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
@@ -179,6 +189,8 @@ class DesktopAppGraphTest {
                                 AppResult.Success(listOf(usd, inr).firstOrNull { it.code == code })
 
                             override suspend fun listActive() = AppResult.Success(listOf(usd, inr))
+
+                            override suspend fun listAll() = AppResult.Success(listOf(usd, inr))
                         },
                     exchangeRates =
                         object : ExchangeRateReadRepository {
@@ -211,6 +223,100 @@ class DesktopAppGraphTest {
                     ),
                 ).value
             assertEquals(865_800L, result.target.minorUnits)
+        }
+    }
+
+    @Test
+    fun desktopAccountBalanceServiceUsesReadOnlyPortsWithoutWriteAccess() {
+        runBlocking {
+            val graph = DesktopAppGraph.create(versionName = DesktopBuildConfig.VERSION_NAME)
+            val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+            val inr =
+                Currency(
+                    id = inrId,
+                    code = CurrencyCode.fromTrusted("INR"),
+                    name = "Indian Rupee",
+                    symbol = "₹",
+                    decimalScale = 2,
+                    symbolPosition = SymbolPosition.BEFORE,
+                    lifecycle = CurrencyLifecycle.ACTIVE,
+                    sortOrder = 1,
+                )
+            val cardId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000001")
+            val card =
+                Account(
+                    id = cardId,
+                    name = "Card",
+                    groupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001"),
+                    currencyId = inrId,
+                    classification = AccountClassification.LIABILITY,
+                    behavior = AccountBehavior.CREDIT_CARD,
+                    sortOrder = 0,
+                    lifecycle = AccountLifecycle.ACTIVE,
+                    visibleInSelectors = true,
+                    includeInTotals = true,
+                    createdAt = EpochMillis(1_000L),
+                    updatedAt = EpochMillis(1_000L),
+                )
+            val service =
+                graph.createAccountBalanceService(
+                    accounts =
+                        object : AccountReadRepository {
+                            override suspend fun get(id: AccountId) =
+                                AppResult.Success(if (id == cardId) card else null)
+
+                            override suspend fun listByIds(ids: Set<AccountId>) =
+                                AppResult.Success(if (cardId in ids) listOf(card) else emptyList())
+
+                            override suspend fun listByGroup(groupId: AccountGroupId) = AppResult.Success(listOf(card))
+
+                            override suspend fun listAll() = AppResult.Success(listOf(card))
+
+                            override suspend fun listActive() = AppResult.Success(listOf(card))
+
+                            override suspend fun listSelectable() = AppResult.Success(listOf(card))
+
+                            override suspend fun listIncludedInTotals() = AppResult.Success(listOf(card))
+
+                            override suspend fun listArchived() = AppResult.Success(emptyList<Account>())
+                        },
+                    currencies =
+                        object : CurrencyReadRepository {
+                            override suspend fun get(id: CurrencyId) = AppResult.Success(if (id == inrId) inr else null)
+
+                            override suspend fun getByCode(code: CurrencyCode) =
+                                AppResult.Success(if (code == inr.code) inr else null)
+
+                            override suspend fun listActive() = AppResult.Success(listOf(inr))
+
+                            override suspend fun listAll() = AppResult.Success(listOf(inr))
+                        },
+                    transactions =
+                        object : TransactionReadRepository {
+                            override suspend fun get(id: TransactionId) = AppResult.Success(null)
+
+                            override suspend fun getOpeningBalanceByAccount(accountId: AccountId) =
+                                AppResult.Success(null)
+
+                            override suspend fun selectRawBalanceMinorForAccount(
+                                accountId: AccountId,
+                                asOfDate: HouseholdDate?,
+                            ) = AppResult.Success(-3_500L)
+
+                            override suspend fun selectRawBalancesMinorForAccounts(
+                                accountIds: Set<AccountId>,
+                                asOfDate: HouseholdDate?,
+                            ) = AppResult.Success(mapOf(cardId to -3_500L))
+
+                            override suspend fun selectRawBalancesMinorForAllAccounts(asOfDate: HouseholdDate?) =
+                                AppResult.Success(mapOf(cardId to -3_500L))
+                        },
+                )
+            val position =
+                assertIs<AppResult.Success<AccountPosition>>(service.getPosition(cardId)).value
+            assertEquals(-3_500L, position.rawBalance.minorUnits)
+            assertEquals(3_500L, position.classificationAmount.minorUnits)
+            assertEquals(-3_500L, position.netWorthContribution.minorUnits)
         }
     }
 }
