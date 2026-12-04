@@ -1,0 +1,16 @@
+CREATE TABLE account_group (
+    account_group_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
+    sort_order INTEGER NOT NULL,
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms)
+);
+
+CREATE UNIQUE INDEX idx_account_group_active_normalized_name
+ON account_group(normalized_name)
+WHERE lifecycle = 'ACTIVE';
+
+CREATE INDEX idx_account_group_lifecycle_sort
+ON account_group(lifecycle, sort_order ASC, normalized_name ASC, account_group_id ASC);
