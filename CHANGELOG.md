@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.10](https://github.com/tks18/pfetl-household/compare/v0.1.9...v0.1.10) (2026-12-04)
+
+
+### Features 🔥
+
+* **categories:** support expense trees in shared category use case ([9261e9d](https://github.com/tks18/pfetl-household/commit/9261e9dd71b81f132229ba94f4ec49fa57c7695e))
+
+
+### Tests 🧪
+
+* **categories:** verify expense hierarchy, isolation, and guards ([1266d78](https://github.com/tks18/pfetl-household/commit/1266d788ab82a139922f2ea6c77a9119c74ccacf))
+
+
+### Docs 📃
+
+* **plan:** mark phase 025 complete ([3b37953](https://github.com/tks18/pfetl-household/commit/3b37953197d90b8a4c5278ff13389c14219233db))
+
 ### [0.1.9](https://github.com/tks18/pfetl-household/compare/v0.1.8...v0.1.9) (2026-12-04)
 
 

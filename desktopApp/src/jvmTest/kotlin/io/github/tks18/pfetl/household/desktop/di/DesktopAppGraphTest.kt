@@ -9,6 +9,11 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountPosition
+import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryReadRepository
+import io.github.tks18.pfetl.household.feature.categories.domain.Category
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryLifecycle
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.application.port.ExchangeRateReadRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
@@ -319,6 +324,105 @@ class DesktopAppGraphTest {
             assertEquals(-3_500L, position.rawBalance.minorUnits)
             assertEquals(3_500L, position.classificationAmount.minorUnits)
             assertEquals(-3_500L, position.netWorthContribution.minorUnits)
+        }
+    }
+
+    @Test
+    fun desktopCategoryReadPortSeparatesIncomeAndExpenseWithoutMutations() {
+        runBlocking {
+            val salary =
+                Category(
+                    id = CategoryId.fromTrusted("54000000-0000-0000-0000-000000000001"),
+                    kind = CategoryKind.INCOME,
+                    name = "Salary",
+                    parentId = null,
+                    sortOrder = 0,
+                    lifecycle = CategoryLifecycle.ACTIVE,
+                    visibleInSelectors = true,
+                    createdAt = EpochMillis(1_000L),
+                    updatedAt = EpochMillis(1_000L),
+                )
+            val food =
+                Category(
+                    id = CategoryId.fromTrusted("54000000-0000-0000-0000-000000000002"),
+                    kind = CategoryKind.EXPENSE,
+                    name = "Food",
+                    parentId = null,
+                    sortOrder = 0,
+                    lifecycle = CategoryLifecycle.ACTIVE,
+                    visibleInSelectors = true,
+                    createdAt = EpochMillis(1_000L),
+                    updatedAt = EpochMillis(1_000L),
+                )
+            val dining =
+                Category(
+                    id = CategoryId.fromTrusted("54000000-0000-0000-0000-000000000003"),
+                    kind = CategoryKind.EXPENSE,
+                    name = "Dining",
+                    parentId = food.id,
+                    sortOrder = 0,
+                    lifecycle = CategoryLifecycle.ARCHIVED,
+                    visibleInSelectors = false,
+                    createdAt = EpochMillis(1_000L),
+                    updatedAt = EpochMillis(2_000L),
+                )
+            val items = listOf(salary, food, dining)
+            val readOnlyCategories =
+                object : CategoryReadRepository {
+                    override suspend fun get(id: CategoryId) = AppResult.Success(items.firstOrNull { it.id == id })
+
+                    override suspend fun listRoots(
+                        kind: CategoryKind,
+                        includeArchived: Boolean,
+                    ) = AppResult.Success(
+                        items.filter { it.kind == kind && it.parentId == null && (includeArchived || it.isActive) },
+                    )
+
+                    override suspend fun listSelectableRoots(kind: CategoryKind) =
+                        AppResult.Success(
+                            items.filter {
+                                it.kind == kind && it.parentId == null && it.isSelectableForNewActivity
+                            },
+                        )
+
+                    override suspend fun listChildren(
+                        parentId: CategoryId,
+                        includeArchived: Boolean,
+                    ) = AppResult.Success(
+                        items.filter { it.parentId == parentId && (includeArchived || it.isActive) },
+                    )
+
+                    override suspend fun listSelectableChildren(parentId: CategoryId) =
+                        AppResult.Success(
+                            items.filter { it.parentId == parentId && it.isSelectableForNewActivity },
+                        )
+
+                    override suspend fun isReferenced(id: CategoryId) =
+                        AppResult.Success(items.any { it.parentId == id })
+                }
+
+            assertEquals(
+                listOf(salary),
+                assertIs<AppResult.Success<List<Category>>>(
+                    readOnlyCategories.listSelectableRoots(CategoryKind.INCOME),
+                ).value,
+            )
+            assertEquals(
+                listOf(food),
+                assertIs<AppResult.Success<List<Category>>>(
+                    readOnlyCategories.listSelectableRoots(CategoryKind.EXPENSE),
+                ).value,
+            )
+            assertEquals(
+                emptyList(),
+                assertIs<AppResult.Success<List<Category>>>(
+                    readOnlyCategories.listSelectableChildren(food.id),
+                ).value,
+            )
+            assertEquals(
+                dining,
+                assertIs<AppResult.Success<Category?>>(readOnlyCategories.get(dining.id)).value,
+            )
         }
     }
 }

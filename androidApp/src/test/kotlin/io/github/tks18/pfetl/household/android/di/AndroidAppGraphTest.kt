@@ -341,6 +341,39 @@ class AndroidAppGraphTest {
                     listOf(salary),
                     (it.categories.listRoots(CategoryKind.INCOME) as AppResult.Success<List<Category>>).value,
                 )
+
+                val food =
+                    (
+                        it.createCategory(
+                            kind = CategoryKind.EXPENSE,
+                            name = "Food",
+                            sortOrder = 0,
+                        ) as AppResult.Success<Category>
+                    ).value
+                val dining =
+                    (
+                        it.createCategory(
+                            kind = CategoryKind.EXPENSE,
+                            name = "Dining",
+                            parentId = food.id,
+                            sortOrder = 0,
+                        ) as AppResult.Success<Category>
+                    ).value
+                assertTrue(it.moveCategory(dining.id, salary.id) is AppResult.Failure)
+                val archivedDining =
+                    (it.archiveCategory(dining.id) as AppResult.Success<Category>).value
+                assertEquals(
+                    archivedDining,
+                    (it.categories.get(dining.id) as AppResult.Success<Category?>).value,
+                )
+                assertEquals(
+                    listOf(food),
+                    (it.categories.listRoots(CategoryKind.EXPENSE) as AppResult.Success<List<Category>>).value,
+                )
+                assertEquals(
+                    listOf(salary),
+                    (it.categories.listRoots(CategoryKind.INCOME) as AppResult.Success<List<Category>>).value,
+                )
             }
         }
     }

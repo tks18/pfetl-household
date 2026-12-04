@@ -16,17 +16,18 @@ import io.github.tks18.pfetl.household.foundation.result.map
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 
 /**
- * Explicit Phase 024 use case to create an active [CategoryKind.INCOME] root or child [Category].
+ * Explicit use case to create an active [Category] root or child of the specified [CategoryKind].
  *
- * Enforces the two-level B1 hierarchy (root + child), active parent requirement, and INCOME-only
- * creation boundary until Phase 025 enables EXPENSE creation on the same aggregate.
+ * Enforces the two-level B1 hierarchy (root + child), strict same-kind active parent matching,
+ * canonical name normalization, and non-negative sort order.
  */
-class CreateIncomeCategoryUseCase(
+class CreateCategoryUseCase(
     private val categories: CategoryRepository,
     private val idGenerator: IdGenerator,
     private val clock: HouseholdClock,
 ) {
     suspend operator fun invoke(
+        kind: CategoryKind,
         name: String,
         parentId: CategoryId? = null,
         sortOrder: Int = 0,
@@ -57,13 +58,13 @@ class CreateIncomeCategoryUseCase(
                                     ),
                                 )
 
-                            parent.kind != CategoryKind.INCOME ->
+                            parent.kind != kind ->
                                 AppResult.Failure(
                                     AppError.Validation(
                                         field = "parentId",
                                         reason = ValidationReason.INVALID_STATE,
                                         message =
-                                            "Income category cannot use ${parent.kind.name} category " +
+                                            "${kind.name} category cannot use ${parent.kind.name} category " +
                                                 "'${parentId.value}' as parent.",
                                     ),
                                 )
@@ -98,7 +99,7 @@ class CreateIncomeCategoryUseCase(
                 Category
                     .create(
                         id = id,
-                        kind = CategoryKind.INCOME,
+                        kind = kind,
                         name = canonicalName,
                         parentId = parentId,
                         sortOrder = sortOrder,
@@ -112,6 +113,37 @@ class CreateIncomeCategoryUseCase(
             }
         }
     }
+}
+
+/**
+ * Convenience facade to create an active [CategoryKind.INCOME] root or child [Category].
+ * Delegates directly to [CreateCategoryUseCase].
+ */
+class CreateIncomeCategoryUseCase(
+    categories: CategoryRepository,
+    idGenerator: IdGenerator,
+    clock: HouseholdClock,
+) {
+    private val createCategory: CreateCategoryUseCase =
+        CreateCategoryUseCase(
+            categories = categories,
+            idGenerator = idGenerator,
+            clock = clock,
+        )
+
+    suspend operator fun invoke(
+        name: String,
+        parentId: CategoryId? = null,
+        sortOrder: Int = 0,
+        visibleInSelectors: Boolean = true,
+    ): AppResult<Category> =
+        createCategory(
+            kind = CategoryKind.INCOME,
+            name = name,
+            parentId = parentId,
+            sortOrder = sortOrder,
+            visibleInSelectors = visibleInSelectors,
+        )
 }
 
 /**

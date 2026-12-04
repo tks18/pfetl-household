@@ -14,6 +14,7 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifec
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.categories.application.ArchiveCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.CreateCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.CreateIncomeCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.MoveCategoryUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.RenameCategoryUseCase
@@ -557,6 +558,272 @@ class JvmCategoryPersistenceTest {
         }
     }
 
+    @Test
+    fun expense_root_child_cross_kind_immutability_and_normalization_persisted() {
+        runBlocking {
+            openInMemoryDriver().use { driver ->
+                val env = setupCategoryEnv(driver)
+
+                val salary =
+                    assertIs<AppResult.Success<Category>>(
+                        env.create(kind = CategoryKind.INCOME, name = "Salary", sortOrder = 0),
+                    ).value
+                val bonus =
+                    assertIs<AppResult.Success<Category>>(
+                        env.create(kind = CategoryKind.INCOME, name = "Bonus", parentId = salary.id),
+                    ).value
+
+                val food =
+                    assertIs<AppResult.Success<Category>>(
+                        env.create(kind = CategoryKind.EXPENSE, name = "  Food   &  Drink ", sortOrder = 0),
+                    ).value
+                assertEquals("Food & Drink", food.name)
+                assertEquals(CategoryKind.EXPENSE, food.kind)
+
+                val dining =
+                    assertIs<AppResult.Success<Category>>(
+                        env.create(
+                            kind = CategoryKind.EXPENSE,
+                            name = "Dining",
+                            parentId = food.id,
+                            sortOrder = 0,
+                        ),
+                    ).value
+                assertEquals(CategoryKind.EXPENSE, dining.kind)
+                assertEquals(food.id, dining.parentId)
+
+                // Cross-kind parent rejected in both directions
+                assertIs<AppError.Validation>(
+                    assertIs<AppResult.Failure>(
+                        env.create(kind = CategoryKind.EXPENSE, name = "Tax", parentId = salary.id),
+                    ).error,
+                )
+                assertIs<AppError.Validation>(
+                    assertIs<AppResult.Failure>(
+                        env.create(kind = CategoryKind.INCOME, name = "Cashback", parentId = food.id),
+                    ).error,
+                )
+                assertIs<AppError.Validation>(
+                    assertIs<AppResult.Failure>(env.move(dining.id, targetParentId = salary.id)).error,
+                )
+                assertIs<AppError.Validation>(
+                    assertIs<AppResult.Failure>(env.move(bonus.id, targetParentId = food.id)).error,
+                )
+
+                // Re-inserting existing persisted ID with flipped kind rejected; kind stays EXPENSE
+                val conflictErr =
+                    assertIs<AppError.Conflict>(
+                        assertIs<AppResult.Failure>(env.repo.insert(food.copy(kind = CategoryKind.INCOME))).error,
+                    )
+                assertEquals("duplicate_category_id", conflictErr.reason)
+                assertEquals(
+                    CategoryKind.EXPENSE,
+                    assertIs<AppResult.Success<Category?>>(env.repo.get(food.id)).value?.kind,
+                )
+
+                // Same visible name allowed across INCOME and EXPENSE; normalized duplicates blocked within kind
+                val expenseBonus =
+                    assertIs<AppResult.Success<Category>>(
+                        env.create(kind = CategoryKind.EXPENSE, name = "Bonus", parentId = food.id),
+                    ).value
+                assertEquals(CategoryKind.EXPENSE, expenseBonus.kind)
+                val normalizedDuplicate =
+                    env.create(kind = CategoryKind.EXPENSE, name = "  dining ", parentId = food.id)
+                assertIs<AppError.Conflict>(assertIs<AppResult.Failure>(normalizedDuplicate).error)
+
+                // Selector isolation: INCOME never sees EXPENSE and vice versa
+                assertEquals(
+                    listOf(salary.id),
+                    assertIs<AppResult.Success<List<Category>>>(env.repo.listRoots(CategoryKind.INCOME))
+                        .value
+                        .map { it.id },
+                )
+                assertEquals(
+                    listOf(food.id),
+                    assertIs<AppResult.Success<List<Category>>>(env.repo.listRoots(CategoryKind.EXPENSE))
+                        .value
+                        .map { it.id },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun expense_query_plan_uses_category_indexes_without_temp_btree() {
+        runBlocking {
+            openInMemoryDriver().use { driver ->
+                val env = setupCategoryEnv(driver)
+                for (r in 1..20) {
+                    val root =
+                        assertIs<AppResult.Success<Category>>(
+                            env.create(kind = CategoryKind.EXPENSE, name = "Expense Root $r", sortOrder = r),
+                        ).value
+                    for (c in 1..10) {
+                        assertIs<AppResult.Success<Category>>(
+                            env.create(
+                                kind = CategoryKind.EXPENSE,
+                                name = "Expense Child $r-$c",
+                                parentId = root.id,
+                                sortOrder = c,
+                            ),
+                        )
+                    }
+                }
+
+                val rootPlan =
+                    explainQueryPlan(
+                        driver,
+                        """
+                        SELECT category_id
+                        FROM category
+                        WHERE kind = 'EXPENSE'
+                          AND lifecycle = 'ACTIVE'
+                          AND parent_category_id IS NULL
+                          AND visible_in_selectors = 1
+                        ORDER BY sort_order ASC, category_id ASC;
+                        """.trimIndent(),
+                    )
+                assertTrue(
+                    rootPlan.any { it.contains("idx_category_kind_lifecycle_parent_sort") },
+                    "Expected idx_category_kind_lifecycle_parent_sort for EXPENSE root query, got: $rootPlan",
+                )
+                assertFalse(rootPlan.any { it.contains("TEMP B-TREE", ignoreCase = true) })
+
+                val childPlan =
+                    explainQueryPlan(
+                        driver,
+                        """
+                        SELECT category_id
+                        FROM category
+                        WHERE parent_category_id = '50000000-0000-0000-0000-000000000001'
+                          AND lifecycle = 'ACTIVE'
+                          AND visible_in_selectors = 1
+                        ORDER BY sort_order ASC, category_id ASC;
+                        """.trimIndent(),
+                    )
+                assertTrue(
+                    childPlan.any { it.contains("idx_category_parent_sort") },
+                    "Expected idx_category_parent_sort for EXPENSE child query, got: $childPlan",
+                )
+                assertFalse(childPlan.any { it.contains("TEMP B-TREE", ignoreCase = true) })
+            }
+        }
+    }
+
+    @Test
+    fun phase_25_manual_proof_and_read_only_expense_isolation() {
+        runBlocking {
+            val tempDir = Files.createTempDirectory("pfetl-phase25-ro-").toFile()
+            try {
+                val householdFile = File(tempDir, DatabaseFileNames.HOUSEHOLD_DB)
+                lateinit var salary: Category
+                lateinit var food: Category
+                lateinit var archivedDining: Category
+
+                openFileDriver(householdFile).use { rwDriver ->
+                    val env = setupCategoryEnv(rwDriver)
+
+                    // Create synthetic roots: Income -> Salary; Expense -> Food -> Dining
+                    salary =
+                        assertIs<AppResult.Success<Category>>(
+                            env.create(kind = CategoryKind.INCOME, name = "Salary", sortOrder = 0),
+                        ).value
+                    food =
+                        assertIs<AppResult.Success<Category>>(
+                            env.create(kind = CategoryKind.EXPENSE, name = "Food", sortOrder = 0),
+                        ).value
+                    val dining =
+                        assertIs<AppResult.Success<Category>>(
+                            env.create(
+                                kind = CategoryKind.EXPENSE,
+                                name = "Dining",
+                                parentId = food.id,
+                                sortOrder = 0,
+                            ),
+                        ).value
+
+                    // Verify selector isolation
+                    assertEquals(
+                        listOf(salary.id),
+                        assertIs<AppResult.Success<List<Category>>>(
+                            env.repo.listSelectableRoots(CategoryKind.INCOME),
+                        ).value.map { it.id },
+                    )
+                    assertEquals(
+                        listOf(food.id),
+                        assertIs<AppResult.Success<List<Category>>>(
+                            env.repo.listSelectableRoots(CategoryKind.EXPENSE),
+                        ).value.map { it.id },
+                    )
+
+                    // Cross-kind re-parent fails
+                    assertIs<AppError.Validation>(
+                        assertIs<AppResult.Failure>(env.move(dining.id, targetParentId = salary.id)).error,
+                    )
+
+                    // Archive Dining removes from default selection while get(DiningId) still resolves
+                    env.clock.nowMillis = EpochMillis(2_000L)
+                    archivedDining = assertIs<AppResult.Success<Category>>(env.archive(dining.id)).value
+                    assertEquals(
+                        emptyList(),
+                        assertIs<AppResult.Success<List<Category>>>(
+                            env.repo.listSelectableChildren(food.id),
+                        ).value,
+                    )
+                    assertEquals(
+                        emptyList(),
+                        assertIs<AppResult.Success<List<Category>>>(env.repo.listChildren(food.id)).value,
+                    )
+                    assertEquals(
+                        archivedDining,
+                        assertIs<AppResult.Success<Category?>>(env.repo.get(dining.id)).value,
+                    )
+                }
+
+                // Read-only session honors isolation and blocks writes
+                val roFactory = JvmReadOnlyDatabaseDriverFactory()
+                val session =
+                    assertIs<AppResult.Success<CategoryReadSession>>(
+                        openCategoryReadSession(
+                            driverFactory = roFactory,
+                            databasePath = householdFile.absolutePath,
+                            dispatchers = testDispatchers,
+                        ),
+                    ).value
+                session.use {
+                    assertEquals(
+                        listOf(salary.id),
+                        assertIs<AppResult.Success<List<Category>>>(
+                            it.categories.listSelectableRoots(CategoryKind.INCOME),
+                        ).value.map { row -> row.id },
+                    )
+                    assertEquals(
+                        listOf(food.id),
+                        assertIs<AppResult.Success<List<Category>>>(
+                            it.categories.listSelectableRoots(CategoryKind.EXPENSE),
+                        ).value.map { row -> row.id },
+                    )
+                    assertEquals(
+                        archivedDining,
+                        assertIs<AppResult.Success<Category?>>(it.categories.get(archivedDining.id)).value,
+                    )
+                }
+
+                val rawRoDriver =
+                    assertIs<AppResult.Success<SqlDriver>>(
+                        roFactory.openReadOnlyDriver(DatabaseKind.HOUSEHOLD, householdFile.absolutePath),
+                    ).value
+                rawRoDriver.use { driver ->
+                    val roWriter = SqlDelightCategoryRepository(driver, testDispatchers)
+                    val writeAttempt = roWriter.rename(food.id, "Blocked", EpochMillis(3_000L))
+                    assertIs<AppError.ReadOnlyViolation>(assertIs<AppResult.Failure>(writeAttempt).error)
+                }
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
     private fun setupCategoryEnv(
         driver: SqlDriver,
         ids: List<String>? = null,
@@ -576,6 +843,7 @@ class JvmCategoryPersistenceTest {
         return PersistenceEnv(
             clock = clock,
             repo = repo,
+            create = CreateCategoryUseCase(repo, idGen, clock),
             createIncome = CreateIncomeCategoryUseCase(repo, idGen, clock),
             rename = RenameCategoryUseCase(repo, clock),
             move = MoveCategoryUseCase(repo, clock),
@@ -681,6 +949,7 @@ class JvmCategoryPersistenceTest {
     private data class PersistenceEnv(
         val clock: MutableFakeClock,
         val repo: SqlDelightCategoryRepository,
+        val create: CreateCategoryUseCase,
         val createIncome: CreateIncomeCategoryUseCase,
         val rename: RenameCategoryUseCase,
         val move: MoveCategoryUseCase,

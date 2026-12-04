@@ -10,6 +10,13 @@ import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountIn
 import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountSelectorVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
+import io.github.tks18.pfetl.household.feature.categories.application.ArchiveCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.CreateCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.CreateIncomeCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.MoveCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.RenameCategoryUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.ReorderCategoriesUseCase
+import io.github.tks18.pfetl.household.feature.categories.application.SetCategoryVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryReadRepository
 import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryRepository
 import java.io.File
@@ -615,6 +622,37 @@ class SourceBoundaryArchitectureTest {
                 name.contains("delete") || name.contains("remove") || name.contains("purge")
             }
         assertEquals(emptyList(), deleteMethods, "Category repositories must expose no delete methods.")
+
+        val categoryApiMethods =
+            (
+                CategoryRepository::class.java.methods +
+                    CategoryReadRepository::class.java.methods +
+                    CreateCategoryUseCase::class.java.declaredMethods +
+                    CreateIncomeCategoryUseCase::class.java.declaredMethods +
+                    RenameCategoryUseCase::class.java.declaredMethods +
+                    MoveCategoryUseCase::class.java.declaredMethods +
+                    ReorderCategoriesUseCase::class.java.declaredMethods +
+                    SetCategoryVisibilityUseCase::class.java.declaredMethods +
+                    ArchiveCategoryUseCase::class.java.declaredMethods
+            ).map { it.name.lowercase() }
+        val kindMutationMethods =
+            categoryApiMethods.filter { name ->
+                name.contains("kind") || name == "update" || name.contains("updatecategory") || name == "save"
+            }
+        assertEquals(
+            emptyList(),
+            kindMutationMethods,
+            "Category ports and use cases must expose no kind-mutation or generic update APIs.",
+        )
+
+        val updateStatements = extractUpdateStatements(categorySq)
+        assertTrue(updateStatements.isNotEmpty(), "Expected explicit UPDATE statements in Category.sq.")
+        for (statement in updateStatements) {
+            assertFalse(
+                Regex("\\bkind\\b", RegexOption.IGNORE_CASE).containsMatchIn(statement),
+                "Category.sq UPDATE statement must never mutate kind: $statement",
+            )
+        }
     }
 
     private fun accountSqFile(): File =
@@ -751,6 +789,7 @@ internal object SourceBoundaryValidator {
             "SqlDelightCategoryRepository",
             "CategoryWriteSession",
             "openCategoryWriteSession",
+            "CreateCategoryUseCase",
             "CreateIncomeCategoryUseCase",
             "RenameCategoryUseCase",
             "MoveCategoryUseCase",
