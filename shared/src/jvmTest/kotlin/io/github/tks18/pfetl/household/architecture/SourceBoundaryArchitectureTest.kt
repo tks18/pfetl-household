@@ -30,6 +30,40 @@ class SourceBoundaryArchitectureTest {
     }
 
     @Test
+    fun currency_domain_has_no_android_dependency() {
+        val currencyDomainFiles = findCurrencyDomainAndMoneyFiles()
+        val violations =
+            currencyDomainFiles.flatMap { (normalizedPath, content) ->
+                SourceBoundaryValidator
+                    .validateSharedCommonMainFile(normalizedPath, content)
+                    .filter { it.contains("android.") || it.contains("androidx.") || it.contains("compose") }
+            }
+        assertEquals(emptyList(), violations)
+    }
+
+    @Test
+    fun currency_domain_has_no_sqldelight_generated_type_dependency() {
+        val currencyDomainFiles = findCurrencyDomainAndMoneyFiles()
+        val violations =
+            currencyDomainFiles.flatMap { (normalizedPath, content) ->
+                SourceBoundaryValidator.validateSharedCommonMainFile(normalizedPath, content)
+            }
+        assertEquals(emptyList(), violations)
+    }
+
+    @Test
+    fun canonical_money_uses_no_double_or_float() {
+        val currencyDomainFiles = findCurrencyDomainAndMoneyFiles()
+        val violations =
+            currencyDomainFiles.flatMap { (normalizedPath, content) ->
+                SourceBoundaryValidator
+                    .validateSharedCommonMainFile(normalizedPath, content)
+                    .filter { it.contains("floating-point") }
+            }
+        assertEquals(emptyList(), violations)
+    }
+
+    @Test
     fun desktopAppDoesNotDependOnAndroidWriterOrMutationPackages() {
         val repoRoot = findRepositoryRoot()
         val desktopBuildText = File(repoRoot, "desktopApp/build.gradle.kts").readText()
@@ -103,6 +137,30 @@ class SourceBoundaryArchitectureTest {
             )
         assertTrue(moneyFloatViolation.any { it.contains("floating-point") })
 
+        val currencyDomainFloatViolation =
+            SourceBoundaryValidator.validateSharedCommonMainFile(
+                relativePath = "$packageRoot/feature/currency/domain/BadCurrencyFloat.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.feature.currency.domain
+
+                    val rate: Float = 1.5f
+                    """.trimIndent(),
+            )
+        assertTrue(currencyDomainFloatViolation.any { it.contains("floating-point") })
+
+        val currencyDomainSqlViolation =
+            SourceBoundaryValidator.validateSharedCommonMainFile(
+                relativePath = "$packageRoot/feature/currency/domain/BadCurrencySql.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.feature.currency.domain
+
+                    import io.github.tks18.pfetl.household.infrastructure.database.household.generated.HouseholdDatabase
+                    """.trimIndent(),
+            )
+        assertTrue(currencyDomainSqlViolation.any { it.contains("infrastructure.database.") })
+
         val desktopWriterViolation =
             SourceBoundaryValidator.validateDesktopMainFile(
                 relativePath = "desktopApp/src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/BadDesktop.kt",
@@ -114,6 +172,35 @@ class SourceBoundaryArchitectureTest {
                     """.trimIndent(),
             )
         assertTrue(desktopWriterViolation.any { it.contains("AndroidAppGraph") })
+
+        val desktopCurrencyWriterViolation =
+            SourceBoundaryValidator.validateDesktopMainFile(
+                relativePath = "desktopApp/src/jvmMain/kotlin/io/github/tks18/pfetl/household/desktop/BadCurrency.kt",
+                content =
+                    """
+                    package io.github.tks18.pfetl.household.desktop
+
+                    import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyRepository
+                    """.trimIndent(),
+            )
+        assertTrue(desktopCurrencyWriterViolation.any { it.contains("CurrencyRepository") })
+    }
+
+    private fun findCurrencyDomainAndMoneyFiles(): List<Pair<String, String>> {
+        val repoRoot = findRepositoryRoot()
+        val targets =
+            listOf(
+                File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/foundation/money"),
+                File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/currency/domain"),
+            )
+        val files =
+            targets
+                .filter { it.exists() }
+                .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
+        assertTrue(files.isNotEmpty(), "Expected canonical money and currency domain files.")
+        return files.map { file ->
+            file.relativeTo(repoRoot).path.replace('\\', '/') to file.readText()
+        }
     }
 
     private fun findRepositoryRoot(): File {
@@ -162,6 +249,8 @@ internal object SourceBoundaryValidator {
         listOf(
             "import app.cash.sqldelight.",
             "import io.github.tks18.pfetl.household.platform.",
+            "import io.github.tks18.pfetl.household.infrastructure.database.",
+            ".data.",
         )
 
     private val FORBIDDEN_DESKTOP_REFS =
@@ -174,6 +263,10 @@ internal object SourceBoundaryValidator {
             ".drive.",
             "WriteRepository",
             "MutationUseCase",
+            "CurrencyRepository",
+            "SqlDelightCurrencyRepository",
+            "CurrencyWriteSession",
+            "openCurrencyWriteSession",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",
@@ -225,7 +318,7 @@ internal object SourceBoundaryValidator {
                 }
             }
         }
-        if (relativePath.contains("/foundation/money/")) {
+        if (relativePath.contains("/foundation/money/") || relativePath.contains("/feature/currency/domain/")) {
             val codeWithoutCommentsOrStrings =
                 content
                     .replace(BLOCK_COMMENT_REGEX, " ")

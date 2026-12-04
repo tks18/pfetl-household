@@ -1,12 +1,16 @@
 package io.github.tks18.pfetl.household.android.di
 
 import android.content.Context
+import io.github.tks18.pfetl.household.feature.currency.data.CurrencyWriteSession
+import io.github.tks18.pfetl.household.feature.currency.data.openCurrencyWriteSession
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.logging.AppLogger
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
+import io.github.tks18.pfetl.household.foundation.result.AppError
+import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.infrastructure.database.AndroidDatabaseDriverFactory
 import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadWriteDriverFactory
@@ -47,6 +51,22 @@ class AndroidAppGraph(
             versionName = versionName,
             platform = platformInfo,
         )
+
+    fun openCurrencySession(): AppResult<CurrencyWriteSession> {
+        val driverFactory =
+            databaseDriverFactory
+                ?: return AppResult.Failure(
+                    AppError.PlatformFailure(
+                        capability = "householdDatabase",
+                        message = "Android application context is required to open household.db.",
+                    ),
+                )
+        return openCurrencyWriteSession(
+            driverFactory = driverFactory,
+            dispatchers = dispatchers,
+            clock = clock,
+        )
+    }
 
     companion object {
         fun create(

@@ -1262,7 +1262,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 
 | Done | Phase | Implementation phase | Target release |
 |---|---:|---|---|
-| [ ] | **016** | [Currency Model and Exact Money Representation](phases/016-currency-model-and-exact-money-representation.md) | `v0.2.0` |
+| [x] | **016** | [Currency Model and Exact Money Representation](phases/016-currency-model-and-exact-money-representation.md) | `v0.2.0` |
 | [ ] | **017** | [Exact Exchange-Rate Facts](phases/017-exact-exchange-rate-facts.md) | `v0.2.0` |
 | [ ] | **018** | [Account Group Domain and Persistence](phases/018-account-group-domain-and-persistence.md) | `v0.2.0` |
 | [ ] | **019** | [Account Domain and Persistence](phases/019-account-domain-and-persistence.md) | `v0.2.0` |

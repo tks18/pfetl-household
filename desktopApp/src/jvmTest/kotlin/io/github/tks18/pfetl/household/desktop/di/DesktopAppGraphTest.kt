@@ -8,6 +8,8 @@ import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.LogTag
 import io.github.tks18.pfetl.household.foundation.logging.NoOpAppLogger
 import io.github.tks18.pfetl.household.foundation.logging.info
+import io.github.tks18.pfetl.household.foundation.result.AppError
+import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
@@ -19,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class DesktopAppGraphTest {
@@ -37,6 +40,8 @@ class DesktopAppGraphTest {
             graph.readOnlyDatabaseFactory::class.java.simpleName.contains("ReadOnly"),
             "Expected read-only database driver factory in DesktopAppGraph.",
         )
+        val missingFileSession = graph.openCurrencyReadSession("nonexistent-dir/household.db")
+        assertIs<AppError.StorageFailure>(assertIs<AppResult.Failure>(missingFileSession).error)
         graph.logger.info(LogTag.fromTrusted("DesktopGraphTest"), "Smoke check")
     }
 

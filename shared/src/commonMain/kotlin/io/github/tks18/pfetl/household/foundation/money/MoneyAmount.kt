@@ -36,11 +36,15 @@ data class MoneyAmount(
 
     operator fun unaryMinus(): MoneyAmount = negateExact()
 
+    fun negate(): MoneyAmount = negateExact()
+
     fun negateExact(): MoneyAmount =
         MoneyAmount(
             minorUnits = ExactArithmetic.negateExact(minorUnits),
             currency = currency,
         )
+
+    fun absoluteValue(): MoneyAmount = absExact()
 
     fun absExact(): MoneyAmount = if (minorUnits < 0L) negateExact() else this
 
@@ -49,6 +53,8 @@ data class MoneyAmount(
             minorUnits = ExactArithmetic.multiplyExact(minorUnits, factor),
             currency = currency,
         )
+
+    fun formatCanonicalDecimal(decimalScale: Int): String = formatCanonicalDecimal(minorUnits, decimalScale)
 
     override fun compareTo(other: MoneyAmount): Int {
         requireSameCurrency(other, "compare")
@@ -65,7 +71,41 @@ data class MoneyAmount(
     }
 
     companion object {
+        const val MIN_DECIMAL_SCALE: Int = 0
+        const val MAX_DECIMAL_SCALE: Int = 6
+
         fun zero(currency: CurrencyCode): MoneyAmount = MoneyAmount(minorUnits = 0L, currency = currency)
+
+        fun formatCanonicalDecimal(
+            minorUnits: Long,
+            decimalScale: Int,
+        ): String {
+            require(decimalScale in MIN_DECIMAL_SCALE..MAX_DECIMAL_SCALE) {
+                "decimalScale must be in $MIN_DECIMAL_SCALE..$MAX_DECIMAL_SCALE, got $decimalScale."
+            }
+            if (minorUnits == 0L) {
+                return if (decimalScale == 0) "0" else "0.${"0".repeat(decimalScale)}"
+            }
+            val isNegative = minorUnits < 0L
+            val absUnits: ULong =
+                if (minorUnits == Long.MIN_VALUE) {
+                    Long.MAX_VALUE.toULong() + 1uL
+                } else {
+                    val positive = if (isNegative) -minorUnits else minorUnits
+                    positive.toULong()
+                }
+            val digits = absUnits.toString()
+            val unsignedText =
+                when {
+                    decimalScale == 0 -> digits
+                    digits.length <= decimalScale -> "0.${"0".repeat(decimalScale - digits.length)}$digits"
+                    else -> {
+                        val splitIndex = digits.length - decimalScale
+                        "${digits.substring(0, splitIndex)}.${digits.substring(splitIndex)}"
+                    }
+                }
+            return if (isNegative) "-$unsignedText" else unsignedText
+        }
     }
 }
 

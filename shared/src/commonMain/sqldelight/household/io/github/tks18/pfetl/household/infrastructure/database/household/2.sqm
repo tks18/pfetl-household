@@ -1,0 +1,15 @@
+CREATE TABLE currency (
+    currency_id TEXT NOT NULL PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    symbol TEXT CHECK(symbol IS NULL OR length(trim(symbol)) > 0),
+    decimal_scale INTEGER NOT NULL CHECK(decimal_scale BETWEEN 0 AND 6),
+    symbol_position TEXT NOT NULL CHECK(symbol_position IN ('BEFORE', 'AFTER')),
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    sort_order INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL
+);
+
+CREATE INDEX idx_currency_lifecycle_sort
+ON currency(lifecycle, sort_order ASC, code ASC, currency_id ASC);
