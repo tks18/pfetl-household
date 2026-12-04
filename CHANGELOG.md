@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.1](https://github.com/tks18/pfetl-household/compare/v0.1.0...v0.1.1) (2026-12-04)
+
+
+### Features 🔥
+
+* **currency:** add currency domain and exact money formatting ([84a639a](https://github.com/tks18/pfetl-household/commit/84a639a2c9c4317ab8e0c437a8a1d63913703c12))
+* **currency:** wire sqldelight currency repositories and graphs ([91bba27](https://github.com/tks18/pfetl-household/commit/91bba271c3baae8a4426bc30c643e678399a0b3d))
+* **database:** add currency schema and v3 household migration ([ed33565](https://github.com/tks18/pfetl-household/commit/ed33565d97eda9a1904e3b0a3558149f07d24742))
+
+
+### Tests 🧪
+
+* **currency:** add domain, persistence, migration, and boundary tests ([b99ee03](https://github.com/tks18/pfetl-household/commit/b99ee038407740862ce97e4b70459a2f59861b14))
+
+
+### Docs 📃
+
+* **plan:** mark phase 016 complete in roadmap ([5f7a235](https://github.com/tks18/pfetl-household/commit/5f7a235266e90f3684a202e7b5aa7b6ef749d9ed))
+
 ## [0.1.0](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.15...v0.1.0) (2026-12-04)
 
 
