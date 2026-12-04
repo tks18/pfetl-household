@@ -174,6 +174,18 @@ internal object SourceBoundaryValidator {
             ".drive.",
             "WriteRepository",
             "MutationUseCase",
+            "HouseholdReadWriteDriverFactory",
+            "HouseholdWriteProbeStore",
+            "EvidenceWriteProbeStore",
+            "AndroidDatabaseDriverFactory",
+            "sqldelight.driver.android",
+        )
+
+    private val FORBIDDEN_UI_SQLDELIGHT_REFS =
+        listOf(
+            "import app.cash.sqldelight.",
+            "infrastructure.database.household.generated",
+            "infrastructure.database.evidence.generated",
         )
 
     private val BLOCK_COMMENT_REGEX = Regex("/\\*[\\s\\S]*?\\*/")
@@ -239,8 +251,13 @@ internal object SourceBoundaryValidator {
     }
 
     fun validateDesktopBuildGradle(desktopBuildText: String): List<String> =
-        if (desktopBuildText.contains("project(\":androidApp\")") || desktopBuildText.contains("androidApplication")) {
-            listOf("desktopApp/build.gradle.kts must never depend on androidApp.")
+        if (
+            desktopBuildText.contains("project(\":androidApp\")") ||
+            desktopBuildText.contains("androidApplication") ||
+            desktopBuildText.contains("sqldelight-android-driver") ||
+            desktopBuildText.contains("android-driver")
+        ) {
+            listOf("desktopApp/build.gradle.kts must never depend on androidApp or Android SQLDelight drivers.")
         } else {
             emptyList()
         }
@@ -253,6 +270,19 @@ internal object SourceBoundaryValidator {
         for (forbiddenRef in FORBIDDEN_DESKTOP_REFS) {
             if (content.contains(forbiddenRef)) {
                 violations.add("Read-only desktop file $relativePath must not reference '$forbiddenRef'.")
+            }
+        }
+        if (
+            relativePath.contains("/ui/") ||
+            relativePath.contains("/feature/") ||
+            relativePath.contains("/navigation/")
+        ) {
+            for (forbiddenUiRef in FORBIDDEN_UI_SQLDELIGHT_REFS) {
+                if (content.contains(forbiddenUiRef)) {
+                    violations.add(
+                        "Desktop presentation file $relativePath must not import '$forbiddenUiRef'.",
+                    )
+                }
             }
         }
         return violations

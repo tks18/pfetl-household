@@ -12,14 +12,20 @@ import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.TimeZoneId
+import io.github.tks18.pfetl.household.infrastructure.database.DatabaseKind
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
+@RunWith(RobolectricTestRunner::class)
 class AndroidAppGraphTest {
     @Test
     fun productionFactoryWiresAuthoritativeAndroidAdapters() {
@@ -37,6 +43,23 @@ class AndroidAppGraphTest {
         assertEquals(Dispatchers.Unconfined, graph.dispatchers.main)
         assertEquals(Dispatchers.IO, graph.dispatchers.io)
         assertEquals(LogLevel.INFO, graph.logger.minLevel)
+    }
+
+    @Test
+    fun productionFactoryWiresAndroidDatabaseDriverFactoryWhenContextProvided() {
+        val appContext = RuntimeEnvironment.getApplication()
+        val graph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+                applicationContext = appContext,
+            )
+
+        val factory = graph.databaseDriverFactory
+        assertNotNull(factory)
+        val nonNullFactory = requireNotNull(factory)
+        assertTrue(nonNullFactory.databaseFilePath(DatabaseKind.HOUSEHOLD).endsWith("household.db"))
+        assertTrue(nonNullFactory.databaseFilePath(DatabaseKind.EVIDENCE).endsWith("household_evidence.db"))
     }
 
     @Test

@@ -1,10 +1,10 @@
 # Phase 150 - Android Security Threat and UX Gate
 
-**Target release:** `v0.11.0`  
-**Expected effort:** 10-14 focused hours  
-**Previous:** Phase 149 - Privacy, Logging, Recents and Temporary-File Hardening  
-**Next:** Phase 151 - Household Write Gate and Database Quiescence  
-**Risk:** Milestone security certification gate  
+**Target release:** `v0.11.0`
+**Expected effort:** 10-14 focused hours
+**Previous:** Phase 149 - Privacy, Logging, Recents and Temporary-File Hardening
+**Next:** Phase 151 - Household Write Gate and Database Quiescence
+**Risk:** Milestone security certification gate
 **Release result:** `v0.11.0` only after every mandatory security and UX assertion passes
 
 ## 1. Outcome
@@ -343,6 +343,14 @@ feature screens implementing their own timeout
 
 Any hit requires review and removal or explicit safe justification.
 
+## 30a. Release-build root-detection gate (2026-12-04 amendment)
+Verify the Phase 149 release-build root-detection startup block:
+
+- when release enforcement is active and any root indicator tests true, startup **fails closed** onto the neutral security-block surface before financial data, PIN/lock UI, or database queries render;
+- when release enforcement is active on a non-rooted device, startup proceeds normally to the lock/shell flow;
+- debug and benchmark builds bypass the block deterministically;
+- block screen and diagnostics expose only `PUBLIC_UI_METADATA` and a non-secret reason code.
+
 ## 31. Release evidence
 Produce a concise M10 certification record containing:
 
@@ -368,6 +376,7 @@ Do not include secret values or private financial fixture content.
 - [ ] temp/share URI crash matrix passes.
 - [ ] accessibility/usability matrix passes.
 - [ ] financial/evidence fingerprints unchanged except explicit resets.
+- [ ] release-build root-detection gate passes (release fail-closed, debug/benchmark bypass).
 - [ ] static prohibited-pattern audit is clean.
 - [ ] release evidence is checked in/retained according to repository convention.
 

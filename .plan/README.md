@@ -870,7 +870,8 @@ B1 threat model: personal app on normally secured Android/Windows devices plus e
 - secure credential/token storage;
 - deliberate screenshot/recents policy for sensitive surfaces;
 - temporary evidence/export files cleaned and access-scoped;
-- production logs redact private financial text and secrets.
+- production logs redact private financial text and secrets;
+- release-build root-detection startup gate (fail-closed in Android release builds; bypassed in debug/benchmark builds), implemented in M10.
 
 ### Windows
 
@@ -1044,6 +1045,17 @@ An amendment requires:
 
 Do not amend architecture simply because an agent prefers another library/pattern.
 
+### Amendments
+
+#### 2026-12-04 — Release-build root-detection startup gate (M10)
+
+1. **Evidence / rationale**: During the Phase 015 database gate, OS-sandboxed standard SQLite (`household.db`, `household_evidence.db`) was confirmed over SQLCipher to keep M0–M14 database/backup ergonomics clean, and Shan requested blocking rooted Android devices in release builds.
+2. **Amended authority**: §20 Security model (Android) previously omitted runtime root-detection enforcement.
+3. **Change**: Require a fail-closed root-detection startup gate in `androidApp` release builds (`!BuildConfig.DEBUG` / non-benchmark builds), bypassed in debug and benchmark builds.
+4. **Data/contract impact**: None. Database formats, schemas, and two-database separation remain unchanged.
+5. **Affected future phases**: Phase 149 (implementation & policy unit tests) and Phase 150 (M10 release security gate).
+6. **Approval**: Approved by Shan on 2026-12-04.
+
 ---
 
 ## 28. Daily phase sizing rule
@@ -1193,7 +1205,7 @@ A release may be marked `[x]` only when:
 
 | Released | Version | Milestone | Phase range | Release gate / meaning | Date | Commit / tag evidence |
 |---|---|---|---:|---|---|---|
-| [ ] | `v0.1.0` | **M0 — Toolchain, Architecture and Premium UX Foundations** | 001–015 | 015 — SQLDelight Two-Database Platform Gate |  |  |
+| [x] | `v0.1.0` | **M0 — Toolchain, Architecture and Premium UX Foundations** | 001–015 | 015 — SQLDelight Two-Database Platform Gate | 2026-12-04 | Tag `v0.1.0` cut upon Phase 015 completion commit |
 | [ ] | `v0.2.0` | **M1 — Financial Foundations** | 016–027 | 027 — Canonical Transaction Sign and Validation Model |  |  |
 | [ ] | `v0.3.0` | **M2 — Transaction Entry and Transfer Parity** | 028–052 | 052 — Transaction Entry Experience Completion Gate |  |  |
 | [ ] | `v0.4.0` | **M3 — Credit Cards, Debit Cards and Installments** | 053–068 | 068 — Cards, Debit Cards and Installments Completion Gate |  |  |
@@ -1218,7 +1230,7 @@ This table is the durable in-plan release record. Add one row when a release is 
 
 | Version | Date | Git tag | Commit | Platform artifacts | Notes |
 |---|---|---|---|---|---|
-| _No releases yet_ |  |  |  |  |  |
+| `v0.1.0` | 2026-12-04 | `v0.1.0` | Cut upon Phase 015 commit | Android + Windows M0 baseline | Milestone M0 (`001–015`) complete; standard OS-sandboxed SQLite two-DB gate verified |
 
 ---
 
@@ -1244,7 +1256,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **012** | [Compose Preview and Screenshot Regression Infrastructure](phases/012-compose-preview-and-screenshot-regression-infrastructure.md) | `v0.1.0` |
 | [x] | **013** | [Android Benchmark and Baseline-Profile Harness](phases/013-android-benchmark-and-baseline-profile-harness.md) | `v0.1.0` |
 | [x] | **014** | [Windows Desktop Design and Interaction Baseline](phases/014-windows-desktop-design-and-interaction-baseline.md) | `v0.1.0` |
-| [ ] | **015** | [SQLDelight Two-Database Platform Gate](phases/015-sqldelight-two-database-platform-gate.md) | `v0.1.0` |
+| [x] | **015** | [SQLDelight Two-Database Platform Gate](phases/015-sqldelight-two-database-platform-gate.md) | `v0.1.0` |
 
 ### M1 — Financial Foundations → `v0.2.0`
 

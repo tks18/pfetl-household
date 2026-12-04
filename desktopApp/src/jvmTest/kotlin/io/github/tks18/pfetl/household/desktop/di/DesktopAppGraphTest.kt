@@ -33,6 +33,10 @@ class DesktopAppGraphTest {
         assertEquals(36, graph.idGenerator.nextCanonicalUuid().length)
         assertEquals(Dispatchers.IO, graph.dispatchers.io)
         assertEquals(LogLevel.INFO, graph.logger.minLevel)
+        assertTrue(
+            graph.readOnlyDatabaseFactory::class.java.simpleName.contains("ReadOnly"),
+            "Expected read-only database driver factory in DesktopAppGraph.",
+        )
         graph.logger.info(LogTag.fromTrusted("DesktopGraphTest"), "Smoke check")
     }
 

@@ -1,5 +1,6 @@
 package io.github.tks18.pfetl.household.android.di
 
+import android.content.Context
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -7,6 +8,8 @@ import io.github.tks18.pfetl.household.foundation.logging.AppLogger
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
+import io.github.tks18.pfetl.household.infrastructure.database.AndroidDatabaseDriverFactory
+import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadWriteDriverFactory
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import io.github.tks18.pfetl.household.platform.contract.currentPlatformInfo
@@ -27,6 +30,7 @@ class AndroidAppGraph(
     val idGenerator: IdGenerator,
     val dispatchers: AppDispatchers,
     val logger: AppLogger,
+    val databaseDriverFactory: HouseholdReadWriteDriverFactory? = null,
 ) {
     init {
         require(versionName.isNotBlank()) { "versionName must not be blank." }
@@ -49,6 +53,7 @@ class AndroidAppGraph(
             versionName: String,
             minLogLevel: LogLevel = LogLevel.INFO,
             mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+            applicationContext: Context? = null,
         ): AndroidAppGraph =
             AndroidAppGraph(
                 versionName = versionName,
@@ -57,6 +62,7 @@ class AndroidAppGraph(
                 idGenerator = platformIdGenerator(),
                 dispatchers = platformAppDispatchers(mainDispatcher = mainDispatcher),
                 logger = platformAppLogger(minLevel = minLogLevel),
+                databaseDriverFactory = applicationContext?.let { AndroidDatabaseDriverFactory(it) },
             )
     }
 }

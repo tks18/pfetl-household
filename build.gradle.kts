@@ -18,6 +18,8 @@ tasks.register("verifyFast") {
     description = "Fast verification gate: static checks, shared unit tests, and compilation of all modules."
     dependsOn(
         ":shared:ktlintCheck",
+        ":shared:verifyCommonMainHouseholdDatabaseMigration",
+        ":shared:verifyCommonMainEvidenceDatabaseMigration",
         ":androidApp:ktlintCheck",
         ":desktopApp:ktlintCheck",
         ":benchmark:ktlintCheck",
@@ -35,15 +37,17 @@ tasks.register("verifyFast") {
 
 tasks.register("verifyFull") {
     group = "verification"
-    description = "Full verification gate: verifyFast plus debug/desktop/benchmark artifact assembly."
+    description = "Full verification gate: verifyFast plus debug/desktop/benchmark artifact assembly and migration verification."
     dependsOn(
         "verifyFast",
+        ":shared:verifyCommonMainHouseholdDatabaseMigration",
+        ":shared:verifyCommonMainEvidenceDatabaseMigration",
         ":androidApp:assembleDebug",
         ":desktopApp:jvmJar",
         ":benchmark:assemble",
     )
     doLast {
-        logger.lifecycle("verifyFull: core build and unit verification passed. Instrumented/migration suites activate in their owning phases.")
+        logger.lifecycle("verifyFull: core build, unit verification, and SQLDelight migration checks passed.")
     }
 }
 

@@ -1,0 +1,1 @@
+ALTER TABLE household_platform_probe ADD COLUMN probe_note TEXT NOT NULL DEFAULT '';
