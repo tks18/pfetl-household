@@ -1,0 +1,226 @@
+CREATE TABLE category (
+    category_id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('INCOME', 'EXPENSE')),
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
+    parent_category_id TEXT REFERENCES category(category_id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL CHECK(sort_order >= 0),
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    visible_in_selectors INTEGER NOT NULL CHECK(visible_in_selectors IN (0, 1)),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    CHECK(parent_category_id IS NULL OR parent_category_id <> category_id)
+);
+
+CREATE INDEX idx_category_kind_lifecycle_parent_sort
+ON category(kind, lifecycle, parent_category_id, sort_order ASC, category_id ASC);
+
+CREATE INDEX idx_category_parent_sort
+ON category(parent_category_id, sort_order ASC, category_id ASC);
+
+selectCategoryById:
+SELECT
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM category
+WHERE category_id = :categoryId;
+
+selectActiveRootsByKindOrdered:
+SELECT
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM category
+WHERE kind = :kind
+  AND lifecycle = 'ACTIVE'
+  AND parent_category_id IS NULL
+ORDER BY sort_order ASC, category_id ASC;
+
+selectSelectableRootsByKindOrdered:
+SELECT
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM category
+WHERE kind = :kind
+  AND lifecycle = 'ACTIVE'
+  AND parent_category_id IS NULL
+  AND visible_in_selectors = 1
+ORDER BY sort_order ASC, category_id ASC;
+
+selectAllRootsByKindOrdered:
+SELECT
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM category
+WHERE kind = :kind
+  AND parent_category_id IS NULL
+ORDER BY sort_order ASC, category_id ASC;
+
+selectActiveChildrenOrdered:
+SELECT
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM category
+WHERE parent_category_id = :parentCategoryId
+  AND lifecycle = 'ACTIVE'
+ORDER BY sort_order ASC, category_id ASC;
+
+selectSelectableChildrenOrdered:
+SELECT
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM category
+WHERE parent_category_id = :parentCategoryId
+  AND lifecycle = 'ACTIVE'
+  AND visible_in_selectors = 1
+ORDER BY sort_order ASC, category_id ASC;
+
+selectAllChildrenOrdered:
+SELECT
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM category
+WHERE parent_category_id = :parentCategoryId
+ORDER BY sort_order ASC, category_id ASC;
+
+selectActiveRootSiblingByNormalizedName:
+SELECT category_id
+FROM category
+WHERE kind = :kind
+  AND parent_category_id IS NULL
+  AND lifecycle = 'ACTIVE'
+  AND normalized_name = :normalizedName
+LIMIT 1;
+
+selectActiveChildSiblingByNormalizedName:
+SELECT category_id
+FROM category
+WHERE kind = :kind
+  AND parent_category_id = :parentCategoryId
+  AND lifecycle = 'ACTIVE'
+  AND normalized_name = :normalizedName
+LIMIT 1;
+
+hasChildCategories:
+SELECT EXISTS(
+    SELECT 1
+    FROM category
+    WHERE parent_category_id = :parentCategoryId
+);
+
+insertCategory:
+INSERT INTO category(
+    category_id,
+    kind,
+    name,
+    normalized_name,
+    parent_category_id,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+)
+VALUES (
+    :categoryId,
+    :kind,
+    :name,
+    :normalizedName,
+    :parentCategoryId,
+    :sortOrder,
+    :lifecycle,
+    :visibleInSelectors,
+    :createdAtEpochMs,
+    :updatedAtEpochMs
+);
+
+renameCategory:
+UPDATE category
+SET
+    name = :name,
+    normalized_name = :normalizedName,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE category_id = :categoryId;
+
+moveCategory:
+UPDATE category
+SET
+    parent_category_id = :parentCategoryId,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE category_id = :categoryId;
+
+reorderCategory:
+UPDATE category
+SET
+    sort_order = :sortOrder,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE category_id = :categoryId;
+
+setCategorySelectorVisibility:
+UPDATE category
+SET
+    visible_in_selectors = :visibleInSelectors,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE category_id = :categoryId;
+
+archiveCategory:
+UPDATE category
+SET
+    lifecycle = 'ARCHIVED',
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE category_id = :categoryId;

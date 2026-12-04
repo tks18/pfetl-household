@@ -1,0 +1,19 @@
+CREATE TABLE category (
+    category_id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('INCOME', 'EXPENSE')),
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
+    parent_category_id TEXT REFERENCES category(category_id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL CHECK(sort_order >= 0),
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    visible_in_selectors INTEGER NOT NULL CHECK(visible_in_selectors IN (0, 1)),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    CHECK(parent_category_id IS NULL OR parent_category_id <> category_id)
+);
+
+CREATE INDEX idx_category_kind_lifecycle_parent_sort
+ON category(kind, lifecycle, parent_category_id, sort_order ASC, category_id ASC);
+
+CREATE INDEX idx_category_parent_sort
+ON category(parent_category_id, sort_order ASC, category_id ASC);
