@@ -62,6 +62,7 @@ kotlin {
                 implementation(libs.compose.runtime)
                 implementation(libs.compose.foundation)
                 implementation(libs.compose.material3)
+                implementation(libs.compose.materialIconsExtended)
                 implementation(libs.compose.ui)
                 implementation(libs.compose.uiToolingPreview)
                 implementation(libs.kotlinx.coroutinesSwing)
@@ -70,6 +71,8 @@ kotlin {
         jvmTest {
             dependencies {
                 implementation(libs.kotlin.test)
+                implementation(libs.junit)
+                implementation(libs.compose.uiTestJunit4)
             }
         }
     }
