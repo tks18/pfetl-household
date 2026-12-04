@@ -1,11 +1,14 @@
 package io.github.tks18.pfetl.household.desktop.di
 
+import io.github.tks18.pfetl.household.feature.currency.data.CurrencyReadSession
+import io.github.tks18.pfetl.household.feature.currency.data.openCurrencyReadSession
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.logging.AppLogger
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
+import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadOnlyDriverFactory
 import io.github.tks18.pfetl.household.infrastructure.database.JvmReadOnlyDatabaseDriverFactory
@@ -44,6 +47,13 @@ class DesktopAppGraph(
         BootstrapMetadata.create(
             versionName = versionName,
             platform = platformInfo,
+        )
+
+    fun openCurrencyReadSession(databasePath: String): AppResult<CurrencyReadSession> =
+        openCurrencyReadSession(
+            driverFactory = readOnlyDatabaseFactory,
+            databasePath = databasePath,
+            dispatchers = dispatchers,
         )
 
     companion object {
