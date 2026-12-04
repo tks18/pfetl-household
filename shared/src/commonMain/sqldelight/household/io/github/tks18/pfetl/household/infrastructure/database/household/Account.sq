@@ -4,9 +4,15 @@ CREATE TABLE account (
     normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
     account_group_id TEXT NOT NULL REFERENCES account_group(account_group_id) ON DELETE RESTRICT,
     currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    classification TEXT NOT NULL CHECK(classification IN ('ASSET', 'LIABILITY')),
+    behavior TEXT NOT NULL CHECK(behavior IN ('STANDARD', 'CREDIT_CARD', 'DEBIT_CARD')),
     sort_order INTEGER NOT NULL,
     created_at_epoch_ms INTEGER NOT NULL,
-    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms)
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    CHECK(
+        (classification = 'ASSET' AND behavior IN ('STANDARD', 'DEBIT_CARD')) OR
+        (classification = 'LIABILITY' AND behavior IN ('STANDARD', 'CREDIT_CARD'))
+    )
 );
 
 CREATE INDEX idx_account_group_sort
@@ -22,6 +28,8 @@ SELECT
     normalized_name,
     account_group_id,
     currency_id,
+    classification,
+    behavior,
     sort_order,
     created_at_epoch_ms,
     updated_at_epoch_ms
@@ -35,6 +43,8 @@ SELECT
     normalized_name,
     account_group_id,
     currency_id,
+    classification,
+    behavior,
     sort_order,
     created_at_epoch_ms,
     updated_at_epoch_ms
@@ -49,6 +59,8 @@ SELECT
     normalized_name,
     account_group_id,
     currency_id,
+    classification,
+    behavior,
     sort_order,
     created_at_epoch_ms,
     updated_at_epoch_ms
@@ -62,6 +74,8 @@ INSERT INTO account(
     normalized_name,
     account_group_id,
     currency_id,
+    classification,
+    behavior,
     sort_order,
     created_at_epoch_ms,
     updated_at_epoch_ms
@@ -72,6 +86,8 @@ VALUES (
     :normalizedName,
     :accountGroupId,
     :currencyId,
+    :classification,
+    :behavior,
     :sortOrder,
     :createdAtEpochMs,
     :updatedAtEpochMs

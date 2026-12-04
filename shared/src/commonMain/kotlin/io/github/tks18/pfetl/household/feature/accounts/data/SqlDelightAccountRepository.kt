@@ -11,6 +11,7 @@ import io.github.tks18.pfetl.household.feature.accounts.application.port.Account
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountFinancialProfile
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
@@ -158,6 +159,8 @@ class SqlDelightAccountRepository(
                         normalizedName = account.normalizedName,
                         accountGroupId = account.groupId.value,
                         currencyId = account.currencyId.value,
+                        classification = account.classification.name,
+                        behavior = account.behavior.name,
                         sortOrder = account.sortOrder.toLong(),
                         createdAtEpochMs = account.createdAt.value,
                         updatedAtEpochMs = account.updatedAt.value,
@@ -556,6 +559,15 @@ private fun AccountRow.toDomain(): Account {
             throw IllegalStateException("Corrupt sort_order in account table: $sort_order")
         }
 
+    val parsedProfile =
+        when (val result = AccountFinancialProfile.parse(classification, behavior)) {
+            is AppResult.Success -> result.value
+            is AppResult.Failure ->
+                throw IllegalStateException(
+                    "Corrupt account classification/behavior in database: ${result.error.message}",
+                )
+        }
+
     return when (
         val created =
             Account.create(
@@ -563,6 +575,8 @@ private fun AccountRow.toDomain(): Account {
                 name = name,
                 groupId = parsedGroupId,
                 currencyId = parsedCurrencyId,
+                classification = parsedProfile.classification,
+                behavior = parsedProfile.behavior,
                 sortOrder = parsedSortOrder,
                 createdAt = EpochMillis(created_at_epoch_ms),
                 updatedAt = EpochMillis(updated_at_epoch_ms),
