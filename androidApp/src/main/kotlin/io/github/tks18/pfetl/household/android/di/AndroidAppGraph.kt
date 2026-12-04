@@ -2,7 +2,9 @@ package io.github.tks18.pfetl.household.android.di
 
 import android.content.Context
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountGroupWriteSession
+import io.github.tks18.pfetl.household.feature.accounts.data.AccountWriteSession
 import io.github.tks18.pfetl.household.feature.accounts.data.openAccountGroupWriteSession
+import io.github.tks18.pfetl.household.feature.accounts.data.openAccountWriteSession
 import io.github.tks18.pfetl.household.feature.currency.application.CurrencyConverter
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.application.port.ExchangeRateReadRepository
@@ -101,6 +103,23 @@ class AndroidAppGraph(
                     ),
                 )
         return openAccountGroupWriteSession(
+            driverFactory = driverFactory,
+            dispatchers = dispatchers,
+            idGenerator = idGenerator,
+            clock = clock,
+        )
+    }
+
+    fun openAccountSession(): AppResult<AccountWriteSession> {
+        val driverFactory =
+            databaseDriverFactory
+                ?: return AppResult.Failure(
+                    AppError.PlatformFailure(
+                        capability = "householdDatabase",
+                        message = "Android application context is required to open household.db.",
+                    ),
+                )
+        return openAccountWriteSession(
             driverFactory = driverFactory,
             dispatchers = dispatchers,
             idGenerator = idGenerator,
