@@ -7,6 +7,8 @@ import io.github.tks18.pfetl.household.foundation.logging.AppLogger
 import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
+import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadOnlyDriverFactory
+import io.github.tks18.pfetl.household.infrastructure.database.JvmReadOnlyDatabaseDriverFactory
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import io.github.tks18.pfetl.household.platform.contract.currentPlatformInfo
@@ -26,6 +28,7 @@ class DesktopAppGraph(
     val idGenerator: IdGenerator,
     val dispatchers: AppDispatchers,
     val logger: AppLogger,
+    val readOnlyDatabaseFactory: HouseholdReadOnlyDriverFactory = JvmReadOnlyDatabaseDriverFactory(),
 ) {
     init {
         require(versionName.isNotBlank()) { "versionName must not be blank." }
@@ -55,6 +58,7 @@ class DesktopAppGraph(
                 idGenerator = platformIdGenerator(),
                 dispatchers = platformAppDispatchers(mainDispatcher = Dispatchers.Main.immediate),
                 logger = platformAppLogger(minLevel = minLogLevel),
+                readOnlyDatabaseFactory = JvmReadOnlyDatabaseDriverFactory(),
             )
     }
 }
