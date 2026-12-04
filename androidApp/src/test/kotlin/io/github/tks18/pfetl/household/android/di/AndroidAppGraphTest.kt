@@ -6,6 +6,7 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroup
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
@@ -38,6 +39,7 @@ import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -212,6 +214,37 @@ class AndroidAppGraphTest {
                     listOf(renamedAccount),
                     (it.accounts.listByGroup(targetGroupId) as AppResult.Success<List<Account>>).value,
                 )
+
+                val hiddenAccount =
+                    (it.setAccountSelectorVisibility(account.id, false) as AppResult.Success<Account>).value
+                assertFalse(hiddenAccount.visibleInSelectors)
+                assertTrue(hiddenAccount.isActive)
+                assertEquals(
+                    emptyList<Account>(),
+                    (it.accounts.listSelectable() as AppResult.Success<List<Account>>).value,
+                )
+
+                val excludedAccount =
+                    (it.setAccountIncludeInTotals(account.id, false) as AppResult.Success<Account>).value
+                assertFalse(excludedAccount.includeInTotals)
+                assertEquals(
+                    emptyList<Account>(),
+                    (it.accounts.listIncludedInTotals() as AppResult.Success<List<Account>>).value,
+                )
+
+                val archivedAccount =
+                    (it.archiveAccount(account.id) as AppResult.Success<Account>).value
+                assertEquals(AccountLifecycle.ARCHIVED, archivedAccount.lifecycle)
+                assertEquals(
+                    archivedAccount,
+                    (it.accounts.get(account.id) as AppResult.Success<Account?>).value,
+                )
+
+                val restoredAccount =
+                    (it.restoreAccount(account.id) as AppResult.Success<Account>).value
+                assertEquals(AccountLifecycle.ACTIVE, restoredAccount.lifecycle)
+                assertFalse(restoredAccount.visibleInSelectors)
+                assertFalse(restoredAccount.includeInTotals)
             }
         }
     }

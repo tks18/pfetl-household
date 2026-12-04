@@ -3,10 +3,14 @@ package io.github.tks18.pfetl.household.feature.accounts.data
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import io.github.tks18.pfetl.household.feature.accounts.application.ArchiveAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.CreateAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.MoveAccountToGroupUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.RenameAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.ReorderAccountsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.RestoreAccountUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountIncludeInTotalsUseCase
+import io.github.tks18.pfetl.household.feature.accounts.application.SetAccountSelectorVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountOrderUpdate
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
@@ -17,6 +21,7 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifec
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLedgerProjection
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLedgerSemantics
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
@@ -502,6 +507,9 @@ class JvmAccountPersistenceTest {
                         classification = AccountClassification.ASSET,
                         behavior = AccountBehavior.STANDARD,
                         sortOrder = 0,
+                        lifecycle = AccountLifecycle.ACTIVE,
+                        visibleInSelectors = true,
+                        includeInTotals = true,
                         createdAt = EpochMillis(1_000L),
                         updatedAt = EpochMillis(1_000L),
                     )
@@ -539,6 +547,9 @@ class JvmAccountPersistenceTest {
                         classification = AccountClassification.ASSET,
                         behavior = AccountBehavior.STANDARD,
                         sortOrder = 0,
+                        lifecycle = AccountLifecycle.ACTIVE,
+                        visibleInSelectors = true,
+                        includeInTotals = true,
                         createdAt = EpochMillis(1_000L),
                         updatedAt = EpochMillis(1_000L),
                     )
@@ -590,7 +601,7 @@ class JvmAccountPersistenceTest {
     @Test
     fun fresh_schema_matches_migrated_schema() {
         runBlocking {
-            val tempDir = Files.createTempDirectory("pfetl-phase20-mig-").toFile()
+            val tempDir = Files.createTempDirectory("pfetl-phase21-mig-").toFile()
             try {
                 val freshFile = File(tempDir, "fresh.db")
                 val migratedFile = File(tempDir, "migrated.db")
@@ -605,7 +616,7 @@ class JvmAccountPersistenceTest {
                         "CREATE TABLE household_platform_probe(probe_id TEXT NOT NULL PRIMARY KEY, text_value TEXT NOT NULL);",
                         0,
                     )
-                    HouseholdDatabase.Schema.migrate(driver, 1L, 6L)
+                    HouseholdDatabase.Schema.migrate(driver, 1L, 7L)
                     seedParents(driver, MutableFakeClock(EpochMillis(1_000L)))
                     driver.execute(
                         identifier = null,
@@ -617,33 +628,40 @@ class JvmAccountPersistenceTest {
                                 normalized_name,
                                 account_group_id,
                                 currency_id,
+                                classification,
+                                behavior,
                                 sort_order,
                                 created_at_epoch_ms,
                                 updated_at_epoch_ms
                             )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                             """.trimIndent(),
-                        parameters = 8,
+                        parameters = 10,
                     ) {
                         bindString(0, "30000000-0000-0000-0000-000000000801")
-                        bindString(1, "Synthetic Preexisting Row")
-                        bindString(2, "synthetic preexisting row")
-                        bindString(3, cashGroup.id.value)
+                        bindString(1, "Synthetic Preexisting Card")
+                        bindString(2, "synthetic preexisting card")
+                        bindString(3, cardsGroup.id.value)
                         bindString(4, inr.id.value)
-                        bindLong(5, 0L)
-                        bindLong(6, 500L)
-                        bindLong(7, 500L)
+                        bindString(5, "LIABILITY")
+                        bindString(6, "CREDIT_CARD")
+                        bindLong(7, 0L)
+                        bindLong(8, 500L)
+                        bindLong(9, 500L)
                     }
 
-                    HouseholdDatabase.Schema.migrate(driver, 6L, HouseholdDatabase.Schema.version)
+                    HouseholdDatabase.Schema.migrate(driver, 7L, HouseholdDatabase.Schema.version)
 
                     val repo = SqlDelightAccountRepository(driver, testDispatchers)
                     val migratedRow =
                         assertIs<AppResult.Success<Account?>>(
                             repo.get(AccountId.fromTrusted("30000000-0000-0000-0000-000000000801")),
                         ).value
-                    assertEquals(AccountClassification.ASSET, migratedRow?.classification)
-                    assertEquals(AccountBehavior.STANDARD, migratedRow?.behavior)
+                    assertEquals(AccountClassification.LIABILITY, migratedRow?.classification)
+                    assertEquals(AccountBehavior.CREDIT_CARD, migratedRow?.behavior)
+                    assertEquals(AccountLifecycle.ACTIVE, migratedRow?.lifecycle)
+                    assertEquals(true, migratedRow?.visibleInSelectors)
+                    assertEquals(true, migratedRow?.includeInTotals)
                 }
 
                 assertEquals(
@@ -654,14 +672,19 @@ class JvmAccountPersistenceTest {
                     readTableIndexes(freshFile, "account"),
                     readTableIndexes(migratedFile, "account"),
                 )
-                assertEquals(
-                    readIndexColumns(freshFile, "idx_account_group_sort"),
-                    readIndexColumns(migratedFile, "idx_account_group_sort"),
-                )
-                assertEquals(
-                    readIndexColumns(freshFile, "idx_account_currency"),
-                    readIndexColumns(migratedFile, "idx_account_currency"),
-                )
+                for (indexName in listOf(
+                    "idx_account_group_sort",
+                    "idx_account_currency",
+                    "idx_account_lifecycle_sort",
+                    "idx_account_selectable_sort",
+                    "idx_account_totals_sort",
+                )) {
+                    assertEquals(
+                        readIndexColumns(freshFile, indexName),
+                        readIndexColumns(migratedFile, indexName),
+                        "Index columns differed for $indexName",
+                    )
+                }
             } finally {
                 tempDir.deleteRecursively()
             }
@@ -671,11 +694,11 @@ class JvmAccountPersistenceTest {
     @Test
     fun read_only_driver_reads_accounts_and_rejects_writes_as_read_only_violation() {
         runBlocking {
-            val tempDir = Files.createTempDirectory("pfetl-phase20-ro-").toFile()
+            val tempDir = Files.createTempDirectory("pfetl-phase21-ro-").toFile()
             try {
                 val householdFile = File(tempDir, DatabaseFileNames.HOUSEHOLD_DB)
                 val clock = MutableFakeClock(EpochMillis(1_000L))
-                val account =
+                val activeAccount =
                     Account(
                         id = AccountId.fromTrusted("30000000-0000-0000-0000-000000000050"),
                         name = "Household Card",
@@ -684,15 +707,34 @@ class JvmAccountPersistenceTest {
                         classification = AccountClassification.LIABILITY,
                         behavior = AccountBehavior.CREDIT_CARD,
                         sortOrder = 0,
+                        lifecycle = AccountLifecycle.ACTIVE,
+                        visibleInSelectors = true,
+                        includeInTotals = true,
                         createdAt = EpochMillis(1_000L),
                         updatedAt = EpochMillis(1_000L),
+                    )
+                val archivedAccount =
+                    Account(
+                        id = AccountId.fromTrusted("30000000-0000-0000-0000-000000000051"),
+                        name = "Closed Wallet",
+                        groupId = cashGroup.id,
+                        currencyId = inr.id,
+                        classification = AccountClassification.ASSET,
+                        behavior = AccountBehavior.STANDARD,
+                        sortOrder = 1,
+                        lifecycle = AccountLifecycle.ARCHIVED,
+                        visibleInSelectors = true,
+                        includeInTotals = false,
+                        createdAt = EpochMillis(1_000L),
+                        updatedAt = EpochMillis(2_000L),
                     )
 
                 openFileDriver(householdFile).use { rwDriver ->
                     HouseholdDatabase.Schema.create(rwDriver)
                     seedParents(rwDriver, clock)
                     val repo = SqlDelightAccountRepository(rwDriver, testDispatchers)
-                    assertIs<AppResult.Success<Unit>>(repo.insert(account))
+                    assertIs<AppResult.Success<Unit>>(repo.insert(activeAccount))
+                    assertIs<AppResult.Success<Unit>>(repo.insert(archivedAccount))
                 }
 
                 val roFactory = JvmReadOnlyDatabaseDriverFactory()
@@ -707,16 +749,24 @@ class JvmAccountPersistenceTest {
 
                 session.use {
                     assertEquals(
-                        account,
-                        assertIs<AppResult.Success<Account?>>(it.accounts.get(account.id)).value,
+                        archivedAccount,
+                        assertIs<AppResult.Success<Account?>>(it.accounts.get(archivedAccount.id)).value,
                     )
                     assertEquals(
-                        listOf(account),
-                        assertIs<AppResult.Success<List<Account>>>(it.accounts.listByGroup(cardsGroup.id)).value,
+                        listOf(activeAccount),
+                        assertIs<AppResult.Success<List<Account>>>(it.accounts.listActive()).value,
                     )
                     assertEquals(
-                        listOf(account),
-                        assertIs<AppResult.Success<List<Account>>>(it.accounts.listAll()).value,
+                        listOf(activeAccount),
+                        assertIs<AppResult.Success<List<Account>>>(it.accounts.listSelectable()).value,
+                    )
+                    assertEquals(
+                        listOf(activeAccount),
+                        assertIs<AppResult.Success<List<Account>>>(it.accounts.listIncludedInTotals()).value,
+                    )
+                    assertEquals(
+                        listOf(archivedAccount),
+                        assertIs<AppResult.Success<List<Account>>>(it.accounts.listArchived()).value,
                     )
                 }
 
@@ -726,8 +776,10 @@ class JvmAccountPersistenceTest {
                     ).value
                 rawRoDriver.use { driver ->
                     val roWrappedAsWriter = SqlDelightAccountRepository(driver, testDispatchers)
-                    val renameAttempt = roWrappedAsWriter.rename(account.id, "Blocked", EpochMillis(2_000L))
+                    val renameAttempt = roWrappedAsWriter.rename(activeAccount.id, "Blocked", EpochMillis(2_000L))
                     assertIs<AppError.ReadOnlyViolation>(assertIs<AppResult.Failure>(renameAttempt).error)
+                    val archiveAttempt = roWrappedAsWriter.archive(activeAccount.id, EpochMillis(2_000L))
+                    assertIs<AppError.ReadOnlyViolation>(assertIs<AppResult.Failure>(archiveAttempt).error)
                 }
             } finally {
                 tempDir.deleteRecursively()
@@ -824,6 +876,9 @@ class JvmAccountPersistenceTest {
                         "classification",
                         "behavior",
                         "sort_order",
+                        "lifecycle",
+                        "visible_in_selectors",
+                        "include_in_totals",
                         "created_at_epoch_ms",
                         "updated_at_epoch_ms",
                     ),
@@ -832,6 +887,255 @@ class JvmAccountPersistenceTest {
             } finally {
                 tempDir.deleteRecursively()
             }
+        }
+    }
+
+    @Test
+    fun policy_independence_queries_order_invalid_db_values_and_manual_proof() {
+        runBlocking {
+            openInMemoryDriver().use { driver ->
+                val env = setupSchemaAndUseCases(driver)
+
+                val c1 =
+                    assertIs<AppResult.Success<Account>>(
+                        env.create(
+                            name = "Alpha Wallet",
+                            groupId = cashGroup.id,
+                            currencyId = inr.id,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.STANDARD,
+                            sortOrder = 1,
+                        ),
+                    ).value
+                val c2 =
+                    assertIs<AppResult.Success<Account>>(
+                        env.create(
+                            name = "beta card",
+                            groupId = cardsGroup.id,
+                            currencyId = usd.id,
+                            classification = AccountClassification.LIABILITY,
+                            behavior = AccountBehavior.CREDIT_CARD,
+                            sortOrder = 0,
+                        ),
+                    ).value
+                val c3 =
+                    assertIs<AppResult.Success<Account>>(
+                        env.create(
+                            name = "Beta Card",
+                            groupId = bankGroup.id,
+                            currencyId = inr.id,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.DEBIT_CARD,
+                            sortOrder = 0,
+                        ),
+                    ).value
+
+                // Step 1: toggle visibility false on c1
+                env.clock.nowMillis = EpochMillis(2_000L)
+                val step1 = assertIs<AppResult.Success<Account>>(env.setSelectorVisibility(c1.id, false)).value
+                assertEquals(AccountLifecycle.ACTIVE, step1.lifecycle)
+                assertFalse(step1.visibleInSelectors)
+                assertTrue(step1.includeInTotals)
+                assertEquals(AccountClassification.ASSET, step1.classification)
+                assertEquals(AccountBehavior.STANDARD, step1.behavior)
+                assertEquals(inr.id, step1.currencyId)
+
+                // Deterministic ordering of selectable accounts: c2/c3 sortOrder=0, same normalizedName "beta card", ordered by id
+                val expectedSelectableOrder = listOf(c2, c3).sortedBy { it.id.value }.map { it.id }
+                assertEquals(
+                    expectedSelectableOrder,
+                    assertIs<AppResult.Success<List<Account>>>(env.accountRepo.listSelectable()).value.map { it.id },
+                )
+                assertTrue(
+                    c1.id in
+                        assertIs<AppResult.Success<List<Account>>>(env.accountRepo.listActive()).value.map { it.id },
+                )
+
+                // Step 2: toggle includeInTotals false on c1
+                env.clock.nowMillis = EpochMillis(3_000L)
+                val step2 = assertIs<AppResult.Success<Account>>(env.setIncludeInTotals(c1.id, false)).value
+                assertEquals(AccountLifecycle.ACTIVE, step2.lifecycle)
+                assertFalse(step2.visibleInSelectors)
+                assertFalse(step2.includeInTotals)
+                assertEquals(AccountClassification.ASSET, step2.classification)
+                assertEquals(AccountBehavior.STANDARD, step2.behavior)
+                assertEquals(inr.id, step2.currencyId)
+                assertFalse(
+                    c1.id in
+                        assertIs<AppResult.Success<List<Account>>>(
+                            env.accountRepo.listIncludedInTotals(),
+                        ).value.map { it.id },
+                )
+
+                // Step 3: archive c1 (parent group & currency remain ACTIVE; direct read still resolves)
+                env.clock.nowMillis = EpochMillis(4_000L)
+                val step3 = assertIs<AppResult.Success<Account>>(env.archive(c1.id)).value
+                assertEquals(AccountLifecycle.ARCHIVED, step3.lifecycle)
+                assertFalse(step3.visibleInSelectors)
+                assertFalse(step3.includeInTotals)
+                assertEquals(step3, assertIs<AppResult.Success<Account?>>(env.accountRepo.get(c1.id)).value)
+                assertEquals(
+                    listOf(step3),
+                    assertIs<AppResult.Success<List<Account>>>(env.accountRepo.listArchived()).value,
+                )
+                assertEquals(
+                    AccountGroupLifecycle.ACTIVE,
+                    assertIs<AppResult.Success<AccountGroup?>>(env.groupRepo.get(cashGroup.id)).value?.lifecycle,
+                )
+
+                // Step 4: restore c1 -> ACTIVE, preserves visibleInSelectors=false & includeInTotals=false
+                env.clock.nowMillis = EpochMillis(5_000L)
+                val step4 = assertIs<AppResult.Success<Account>>(env.restore(c1.id)).value
+                assertEquals(AccountLifecycle.ACTIVE, step4.lifecycle)
+                assertFalse(step4.visibleInSelectors)
+                assertFalse(step4.includeInTotals)
+                assertEquals(AccountClassification.ASSET, step4.classification)
+                assertEquals(AccountBehavior.STANDARD, step4.behavior)
+                assertEquals(inr.id, step4.currencyId)
+                assertEquals(
+                    emptyList(),
+                    assertIs<AppResult.Success<List<Account>>>(env.accountRepo.listArchived()).value,
+                )
+                val selectableIdsAfterRestore =
+                    assertIs<AppResult.Success<List<Account>>>(env.accountRepo.listSelectable())
+                        .value
+                        .map { it.id }
+                assertFalse(c1.id in selectableIdsAfterRestore)
+
+                // Policy CHECK constraints reject invalid values
+                val badLifecycleSql =
+                    assertFailsWith<SQLException> {
+                        insertRawAccountRow(
+                            driver = driver,
+                            accountId = "30000000-0000-0000-0000-000000000911",
+                            groupId = cashGroup.id.value,
+                            currencyId = inr.id.value,
+                            classification = "ASSET",
+                            behavior = "STANDARD",
+                            lifecycle = "DELETED",
+                        )
+                    }
+                assertTrue(badLifecycleSql.message.orEmpty().contains("CHECK", ignoreCase = true))
+
+                val badFlagSql =
+                    assertFailsWith<SQLException> {
+                        insertRawAccountRow(
+                            driver = driver,
+                            accountId = "30000000-0000-0000-0000-000000000912",
+                            groupId = cashGroup.id.value,
+                            currencyId = inr.id.value,
+                            classification = "ASSET",
+                            behavior = "STANDARD",
+                            visibleInSelectors = 2L,
+                        )
+                    }
+                assertTrue(badFlagSql.message.orEmpty().contains("CHECK", ignoreCase = true))
+
+                // Corrupt DB values fail strict mapping
+                driver.execute(null, "PRAGMA ignore_check_constraints = ON;", 0)
+                val corruptLifecycleId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000921")
+                val corruptVisibilityId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000922")
+                val corruptTotalsId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000923")
+                insertRawAccountRow(
+                    driver = driver,
+                    accountId = corruptLifecycleId.value,
+                    groupId = cashGroup.id.value,
+                    currencyId = inr.id.value,
+                    classification = "ASSET",
+                    behavior = "STANDARD",
+                    lifecycle = "DELETED",
+                )
+                insertRawAccountRow(
+                    driver = driver,
+                    accountId = corruptVisibilityId.value,
+                    groupId = cashGroup.id.value,
+                    currencyId = inr.id.value,
+                    classification = "ASSET",
+                    behavior = "STANDARD",
+                    visibleInSelectors = 2L,
+                )
+                insertRawAccountRow(
+                    driver = driver,
+                    accountId = corruptTotalsId.value,
+                    groupId = cashGroup.id.value,
+                    currencyId = inr.id.value,
+                    classification = "ASSET",
+                    behavior = "STANDARD",
+                    includeInTotals = -1L,
+                )
+                driver.execute(null, "PRAGMA ignore_check_constraints = OFF;", 0)
+
+                assertTrue(
+                    assertIs<AppError.StorageFailure>(
+                        assertIs<AppResult.Failure>(env.accountRepo.get(corruptLifecycleId)).error,
+                    ).message.contains("Unsupported AccountLifecycle"),
+                )
+                assertTrue(
+                    assertIs<AppError.StorageFailure>(
+                        assertIs<AppResult.Failure>(env.accountRepo.get(corruptVisibilityId)).error,
+                    ).message.contains("visible_in_selectors"),
+                )
+                assertTrue(
+                    assertIs<AppError.StorageFailure>(
+                        assertIs<AppResult.Failure>(env.accountRepo.get(corruptTotalsId)).error,
+                    ).message.contains("include_in_totals"),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun lifecycle_selectable_and_totals_query_plans_avoid_temp_sort() {
+        openInMemoryDriver().use { driver ->
+            HouseholdDatabase.Schema.create(driver)
+
+            val activePlan =
+                explainQueryPlan(
+                    driver,
+                    """
+                    SELECT account_id
+                    FROM account
+                    WHERE lifecycle = 'ACTIVE'
+                    ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+                    """.trimIndent(),
+                )
+            assertTrue(
+                activePlan.any { it.contains("idx_account_lifecycle_sort") },
+                "Expected idx_account_lifecycle_sort, got: $activePlan",
+            )
+            assertFalse(activePlan.any { it.contains("TEMP B-TREE", ignoreCase = true) })
+
+            val selectablePlan =
+                explainQueryPlan(
+                    driver,
+                    """
+                    SELECT account_id
+                    FROM account
+                    WHERE lifecycle = 'ACTIVE' AND visible_in_selectors = 1
+                    ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+                    """.trimIndent(),
+                )
+            assertTrue(
+                selectablePlan.any { it.contains("idx_account_selectable_sort") },
+                "Expected idx_account_selectable_sort, got: $selectablePlan",
+            )
+            assertFalse(selectablePlan.any { it.contains("TEMP B-TREE", ignoreCase = true) })
+
+            val totalsPlan =
+                explainQueryPlan(
+                    driver,
+                    """
+                    SELECT account_id
+                    FROM account
+                    WHERE include_in_totals = 1
+                    ORDER BY sort_order ASC, normalized_name ASC, account_id ASC;
+                    """.trimIndent(),
+                )
+            assertTrue(
+                totalsPlan.any { it.contains("idx_account_totals_sort") },
+                "Expected idx_account_totals_sort, got: $totalsPlan",
+            )
+            assertFalse(totalsPlan.any { it.contains("TEMP B-TREE", ignoreCase = true) })
         }
     }
 
@@ -854,10 +1158,15 @@ class JvmAccountPersistenceTest {
         return PersistenceTestEnv(
             clock = clock,
             accountRepo = accountRepo,
+            groupRepo = groupRepo,
             create = CreateAccountUseCase(accountRepo, groupRepo, currencyRepo, idGen, clock),
             rename = RenameAccountUseCase(accountRepo, clock),
             move = MoveAccountToGroupUseCase(accountRepo, groupRepo, clock),
             reorder = ReorderAccountsUseCase(accountRepo, clock),
+            setSelectorVisibility = SetAccountSelectorVisibilityUseCase(accountRepo, clock),
+            setIncludeInTotals = SetAccountIncludeInTotalsUseCase(accountRepo, clock),
+            archive = ArchiveAccountUseCase(accountRepo, clock),
+            restore = RestoreAccountUseCase(accountRepo, clock),
         )
     }
 
@@ -868,6 +1177,9 @@ class JvmAccountPersistenceTest {
         currencyId: String,
         classification: String,
         behavior: String,
+        lifecycle: String = "ACTIVE",
+        visibleInSelectors: Long = 1L,
+        includeInTotals: Long = 1L,
     ) {
         driver.execute(
             identifier = null,
@@ -882,12 +1194,15 @@ class JvmAccountPersistenceTest {
                     classification,
                     behavior,
                     sort_order,
+                    lifecycle,
+                    visible_in_selectors,
+                    include_in_totals,
                     created_at_epoch_ms,
                     updated_at_epoch_ms
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """.trimIndent(),
-            parameters = 10,
+            parameters = 13,
         ) {
             bindString(0, accountId)
             bindString(1, "Raw Row")
@@ -897,8 +1212,11 @@ class JvmAccountPersistenceTest {
             bindString(5, classification)
             bindString(6, behavior)
             bindLong(7, 0L)
-            bindLong(8, 1_000L)
-            bindLong(9, 1_000L)
+            bindString(8, lifecycle)
+            bindLong(9, visibleInSelectors)
+            bindLong(10, includeInTotals)
+            bindLong(11, 1_000L)
+            bindLong(12, 1_000L)
         }
     }
 
@@ -1018,10 +1336,15 @@ class JvmAccountPersistenceTest {
     private class PersistenceTestEnv(
         val clock: MutableFakeClock,
         val accountRepo: SqlDelightAccountRepository,
+        val groupRepo: SqlDelightAccountGroupRepository,
         val create: CreateAccountUseCase,
         val rename: RenameAccountUseCase,
         val move: MoveAccountToGroupUseCase,
         val reorder: ReorderAccountsUseCase,
+        val setSelectorVisibility: SetAccountSelectorVisibilityUseCase,
+        val setIncludeInTotals: SetAccountIncludeInTotalsUseCase,
+        val archive: ArchiveAccountUseCase,
+        val restore: RestoreAccountUseCase,
     )
 
     private class MutableFakeClock(
