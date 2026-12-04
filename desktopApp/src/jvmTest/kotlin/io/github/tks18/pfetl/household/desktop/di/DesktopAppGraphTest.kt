@@ -63,6 +63,8 @@ class DesktopAppGraphTest {
         assertIs<AppError.StorageFailure>(assertIs<AppResult.Failure>(missingGroupSession).error)
         val missingAccountSession = graph.openAccountReadSession("nonexistent-dir/household.db")
         assertIs<AppError.StorageFailure>(assertIs<AppResult.Failure>(missingAccountSession).error)
+        val missingTxSession = graph.openTransactionReadSession("nonexistent-dir/household.db")
+        assertIs<AppError.StorageFailure>(assertIs<AppResult.Failure>(missingTxSession).error)
         graph.logger.info(LogTag.fromTrusted("DesktopGraphTest"), "Smoke check")
     }
 

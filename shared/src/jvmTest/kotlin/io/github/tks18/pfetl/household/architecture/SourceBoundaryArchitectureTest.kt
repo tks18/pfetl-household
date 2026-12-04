@@ -428,6 +428,44 @@ class SourceBoundaryArchitectureTest {
     }
 
     @Test
+    fun account_table_has_no_mutable_balance_column_and_transaction_domain_is_pure() {
+        val accountSqlText = accountSqFile().readText()
+        assertFalse(
+            Regex("\\b(balance_minor|raw_balance|current_balance|opening_balance)\\b", RegexOption.IGNORE_CASE)
+                .containsMatchIn(accountSqlText),
+            "Account.sq must never contain a mutable balance column.",
+        )
+
+        val repoRoot = findRepositoryRoot()
+        val txDomainDir =
+            File(
+                repoRoot,
+                "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/transactions/domain",
+            )
+        val txDomainFiles = txDomainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(txDomainFiles.isNotEmpty(), "Expected Transaction domain files.")
+        for (file in txDomainFiles) {
+            val codeWithoutComments =
+                file
+                    .readText()
+                    .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                    .replace(Regex("//.*"), " ")
+            assertFalse(
+                codeWithoutComments.contains("AccountGroup"),
+                "${file.name} must never consult AccountGroup.",
+            )
+            assertFalse(
+                Regex("\\b(Double|Float)\\b").containsMatchIn(codeWithoutComments),
+                "${file.name} must never use Double or Float.",
+            )
+            assertFalse(
+                codeWithoutComments.contains("sqldelight"),
+                "${file.name} must never depend on SQLDelight.",
+            )
+        }
+    }
+
+    @Test
     fun account_classification_and_profile_do_not_consult_account_group() {
         val repoRoot = findRepositoryRoot()
         val accountsDomainDir =
@@ -581,6 +619,12 @@ internal object SourceBoundaryValidator {
             "SetAccountIncludeInTotalsUseCase",
             "ArchiveAccountUseCase",
             "RestoreAccountUseCase",
+            "TransactionRepository",
+            "SqlDelightTransactionRepository",
+            "TransactionWriteSession",
+            "openTransactionWriteSession",
+            "SetOpeningBalanceUseCase",
+            "EditOpeningBalanceUseCase",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",
