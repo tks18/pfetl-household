@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.15...v0.1.0) (2026-12-04)
+
+
+### Build System 🏗
+
+* **database:** configure two sqldelight databases and verify gates ([55f055a](https://github.com/tks18/pfetl-household/commit/55f055a63f1af4d5ed7784b9f89e7b49bebcce4f))
+
+
+### Features 🔥
+
+* **database:** add household and evidence schemas with migrations ([a877301](https://github.com/tks18/pfetl-household/commit/a8773018cda0e2f46abcc7de9ca22ce73ab0cca6))
+* **database:** wire two-db driver factories into app graphs ([b275796](https://github.com/tks18/pfetl-household/commit/b27579672c9d3616676b07037029d3860ba842fc))
+
+
+### Tests 🧪
+
+* **database:** add jvm, android, and boundary platform gate tests ([413fd33](https://github.com/tks18/pfetl-household/commit/413fd33efb60bcd6c450ca2afdbc3edb150694bb))
+
+
+### Docs 📃
+
+* **plan:** complete phase 015 m0 gate and add root-detection plan ([98d5801](https://github.com/tks18/pfetl-household/commit/98d5801801e3ae7c4d0e09252736a0c175951c77))
+
 ## [0.1.0-dev.15](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.14...v0.1.0-dev.15) (2026-12-04)
 
 
