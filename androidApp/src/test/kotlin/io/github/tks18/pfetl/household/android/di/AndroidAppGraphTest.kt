@@ -7,6 +7,7 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassifica
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroup
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountPosition
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
@@ -287,6 +288,17 @@ class AndroidAppGraphTest {
                     ).value
                 assertEquals(opening.id, edited.id)
                 assertEquals(12_500L, edited.accountDeltaMinor)
+
+                val position =
+                    (it.accountBalances.getPosition(activeAccount.id) as AppResult.Success<AccountPosition>).value
+                assertEquals(12_500L, position.rawBalance.minorUnits)
+                assertEquals(12_500L, position.classificationAmount.minorUnits)
+                assertEquals(12_500L, position.netWorthContribution.minorUnits)
+
+                val balanceService = graph.createAccountBalanceService(it.accounts, it.currencies, it.transactions)
+                val allPositions =
+                    (balanceService.getAllPositions() as AppResult.Success<List<AccountPosition>>).value
+                assertEquals(listOf(position), allPositions)
             }
         }
     }

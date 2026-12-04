@@ -592,6 +592,8 @@ class AccountDomainAndUseCaseTest {
 
                 override suspend fun listActive(): AppResult<List<Currency>> =
                     AppResult.Success(data.values.filter { it.isActive })
+
+                override suspend fun listAll(): AppResult<List<Currency>> = AppResult.Success(data.values.toList())
             }
 
         val createAccount = CreateAccountUseCase(accounts, accountGroups, currencies, idGen, clock)
@@ -624,6 +626,13 @@ class AccountDomainAndUseCaseTest {
         private val items = linkedMapOf<AccountId, Account>()
 
         override suspend fun get(id: AccountId): AppResult<Account?> = AppResult.Success(items[id])
+
+        override suspend fun listByIds(ids: Set<AccountId>): AppResult<List<Account>> =
+            AppResult.Success(
+                items.values
+                    .filter { it.id in ids }
+                    .sortedWith(compareBy<Account>({ it.sortOrder }, { it.normalizedName }, { it.id.value })),
+            )
 
         override suspend fun listByGroup(groupId: AccountGroupId): AppResult<List<Account>> =
             AppResult.Success(
