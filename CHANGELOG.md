@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.1.0-dev.15](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.14...v0.1.0-dev.15) (2026-12-04)
+
+
+### Build System 🏗
+
+* **desktop:** add compose material icons and ui test dependencies ([f64f31b](https://github.com/tks18/pfetl-household/commit/f64f31b4d42e74b478f11bb60193b040dbff063c))
+
+
+### Features 🔥
+
+* **desktop:** add desktop theme tokens and workspace destinations ([5f901af](https://github.com/tks18/pfetl-household/commit/5f901affe98a1f33293d0fb122614c03cb2778fc))
+* **desktop:** establish household companion shell ([12b747b](https://github.com/tks18/pfetl-household/commit/12b747b533d14e4556cb9fcd6a8f6af522b59e7a))
+
+
+### Tests 🧪
+
+* **desktop:** add shell interaction, keyboard, and layout tests ([2b3b4eb](https://github.com/tks18/pfetl-household/commit/2b3b4ebe1df7abf59481eaa231152ad654afe0d3))
+
+
+### Docs 📃
+
+* **plan:** mark phase 014 desktop companion baseline complete ([2312bf5](https://github.com/tks18/pfetl-household/commit/2312bf58b82bf2b488fa83278e7cbc86684be3e0))
+
 ## [0.1.0-dev.14](https://github.com/tks18/pfetl-household/compare/v0.1.0-dev.13...v0.1.0-dev.14) (2026-12-04)
 
 
