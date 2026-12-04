@@ -1,6 +1,10 @@
 package io.github.tks18.pfetl.household.android.di
 
 import io.github.tks18.pfetl.household.android.BuildConfig
+import io.github.tks18.pfetl.household.feature.currency.domain.Currency
+import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
+import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
@@ -8,6 +12,9 @@ import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.LogTag
 import io.github.tks18.pfetl.household.foundation.logging.NoOpAppLogger
 import io.github.tks18.pfetl.household.foundation.logging.error
+import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.result.AppError
+import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
@@ -16,6 +23,7 @@ import io.github.tks18.pfetl.household.infrastructure.database.DatabaseKind
 import io.github.tks18.pfetl.household.platform.contract.PlatformInfo
 import io.github.tks18.pfetl.household.platform.contract.PlatformKind
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
@@ -43,6 +51,10 @@ class AndroidAppGraphTest {
         assertEquals(Dispatchers.Unconfined, graph.dispatchers.main)
         assertEquals(Dispatchers.IO, graph.dispatchers.io)
         assertEquals(LogLevel.INFO, graph.logger.minLevel)
+
+        val missingContextSession = graph.openCurrencySession()
+        assertTrue(missingContextSession is AppResult.Failure)
+        assertTrue((missingContextSession as AppResult.Failure).error is AppError.PlatformFailure)
     }
 
     @Test
@@ -60,6 +72,27 @@ class AndroidAppGraphTest {
         val nonNullFactory = requireNotNull(factory)
         assertTrue(nonNullFactory.databaseFilePath(DatabaseKind.HOUSEHOLD).endsWith("household.db"))
         assertTrue(nonNullFactory.databaseFilePath(DatabaseKind.EVIDENCE).endsWith("household_evidence.db"))
+
+        val sessionResult = graph.openCurrencySession()
+        assertTrue(sessionResult is AppResult.Success)
+        val session = (sessionResult as AppResult.Success).value
+        session.use {
+            runBlocking {
+                val inr =
+                    Currency(
+                        id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001"),
+                        code = CurrencyCode.fromTrusted("INR"),
+                        name = "Indian Rupee",
+                        symbol = "₹",
+                        decimalScale = 2,
+                        symbolPosition = SymbolPosition.BEFORE,
+                        lifecycle = CurrencyLifecycle.ACTIVE,
+                        sortOrder = 1,
+                    )
+                assertTrue(it.currencies.insert(inr) is AppResult.Success)
+                assertEquals(inr, (it.currencies.getByCode(inr.code) as AppResult.Success).value)
+            }
+        }
     }
 
     @Test
