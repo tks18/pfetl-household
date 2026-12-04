@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.androidApplication) apply false
     alias(libs.plugins.androidMultiplatformLibrary) apply false
     alias(libs.plugins.androidTest) apply false
+    alias(libs.plugins.androidx.baselineprofile) apply false
     alias(libs.plugins.composeMultiplatform) apply false
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.kotlinJvm) apply false
@@ -27,7 +28,8 @@ tasks.register("verifyFast") {
         ":androidApp:compileDebugKotlin",
         ":androidApp:compileDebugScreenshotTestKotlin",
         ":desktopApp:compileKotlinJvm",
-        ":benchmark:compileBenchmarkKotlin",
+        ":benchmark:compileBenchmarkReleaseKotlin",
+        ":benchmark:compileNonMinifiedReleaseKotlin",
     )
 }
 
@@ -61,13 +63,27 @@ tasks.register("updateVisualReferences") {
     dependsOn(":androidApp:updateDebugScreenshotTestDefaultTestSuite")
 }
 
+tasks.register("generateBaselineProfiles") {
+    group = "verification"
+    description = "Generates Baseline Profiles on a connected Android device/emulator into androidApp/src/release/generated/baselineProfiles."
+    dependsOn(":androidApp:generateReleaseBaselineProfile")
+}
+
 tasks.register("verifyPerformance") {
     group = "verification"
-    description = "Performance verification gate: builds benchmark APK and runs Macrobenchmark when harness is active."
+    description =
+        "Performance verification gate: compiles and assembles the benchmark harness and compiles the app Baseline Profile (live device Macrobenchmarks run manually via :benchmark:connectedBenchmarkReleaseAndroidTest)."
     dependsOn(
+        ":benchmark:ktlintCheck",
+        ":benchmark:compileBenchmarkReleaseKotlin",
+        ":benchmark:compileNonMinifiedReleaseKotlin",
         ":benchmark:assemble",
+        ":androidApp:compileBenchmarkReleaseArtProfile",
     )
     doLast {
-        logger.lifecycle("verifyPerformance: Macrobenchmark execution activates in Phase 013 on a connected target device.")
+        logger.lifecycle(
+            "verifyPerformance: benchmark compilation, APK assembly, and Baseline Profile compilation passed. " +
+                "Run :benchmark:connectedBenchmarkReleaseAndroidTest manually on a connected device/emulator for live Macrobenchmark execution.",
+        )
     }
 }

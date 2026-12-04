@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.androidApplication)
+    alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ktlint)
@@ -42,6 +43,16 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.testExt.junit)
     androidTestImplementation(libs.androidx.testRunner)
+
+    baselineProfile(project(":benchmark"))
+}
+
+baselineProfile {
+    saveInSrc = true
+    automaticGenerationDuringBuild = false
+    warnings {
+        maxAgpVersion = false
+    }
 }
 
 android {
@@ -101,11 +112,11 @@ android {
                 "proguard-rules.pro",
             )
         }
-        create("benchmark") {
-            initWith(getByName("release"))
+        create("benchmarkRelease") {
             signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += listOf("release")
-            isDebuggable = false
+        }
+        create("nonMinifiedRelease") {
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
