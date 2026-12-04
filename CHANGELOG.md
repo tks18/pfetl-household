@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.8](https://github.com/tks18/pfetl-household/compare/v0.1.7...v0.1.8) (2026-12-04)
+
+
+### Features 🔥
+
+* **accounts:** derive canonical balances and liability positions ([c1e3e74](https://github.com/tks18/pfetl-household/commit/c1e3e745eac2e5dace3fd7a4c68c113aaa806a5f))
+* **database:** add batch account balance queries and wiring ([cf0f8c0](https://github.com/tks18/pfetl-household/commit/cf0f8c0679938c21e43ef27f19ceabc4aaea8143))
+
+
+### Tests 🧪
+
+* **accounts:** verify balance engine, query plans, and overflow ([4d3b0bf](https://github.com/tks18/pfetl-household/commit/4d3b0bf44fe0aa8db7929e57f10017134c74e4db))
+
+
+### Docs 📃
+
+* **plan:** mark phase 023 complete ([7a44f34](https://github.com/tks18/pfetl-household/commit/7a44f340c44b8e374f99747ceafd11a9172c6882))
+
 ### [0.1.7](https://github.com/tks18/pfetl-household/compare/v0.1.6...v0.1.7) (2026-12-04)
 
 
