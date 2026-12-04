@@ -1,0 +1,22 @@
+CREATE TABLE evidence_platform_probe (
+    probe_id TEXT NOT NULL PRIMARY KEY,
+    payload BLOB NOT NULL,
+    byte_size INTEGER NOT NULL DEFAULT 0
+);
+
+selectById:
+SELECT probe_id, payload, byte_size
+FROM evidence_platform_probe
+WHERE probe_id = :probeId;
+
+countAll:
+SELECT COUNT(*)
+FROM evidence_platform_probe;
+
+upsertProbe:
+INSERT OR REPLACE INTO evidence_platform_probe(probe_id, payload, byte_size)
+VALUES (:probeId, :payload, :byteSize);
+
+deleteById:
+DELETE FROM evidence_platform_probe
+WHERE probe_id = :probeId;

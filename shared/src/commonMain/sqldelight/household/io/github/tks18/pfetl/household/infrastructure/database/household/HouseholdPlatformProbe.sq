@@ -1,0 +1,27 @@
+CREATE TABLE household_platform_probe (
+    probe_id TEXT NOT NULL PRIMARY KEY,
+    text_value TEXT NOT NULL,
+    probe_note TEXT NOT NULL DEFAULT ''
+);
+
+selectById:
+SELECT probe_id, text_value, probe_note
+FROM household_platform_probe
+WHERE probe_id = :probeId;
+
+selectAll:
+SELECT probe_id, text_value, probe_note
+FROM household_platform_probe
+ORDER BY probe_id ASC;
+
+countAll:
+SELECT COUNT(*)
+FROM household_platform_probe;
+
+upsertProbe:
+INSERT OR REPLACE INTO household_platform_probe(probe_id, text_value, probe_note)
+VALUES (:probeId, :textValue, :probeNote);
+
+deleteById:
+DELETE FROM household_platform_probe
+WHERE probe_id = :probeId;
