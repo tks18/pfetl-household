@@ -4,6 +4,9 @@ import io.github.tks18.pfetl.household.feature.accounts.application.port.Account
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountOrderUpdate
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountFinancialProfile
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.accounts.domain.nextAccountId
@@ -18,7 +21,10 @@ import io.github.tks18.pfetl.household.foundation.result.map
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 
 /**
- * Explicit use case to create an [Account] referencing an active [AccountGroup] and active [Currency].
+ * Explicit use case to create an [Account] referencing an active [AccountGroup] and active [Currency]
+ * with an explicitly validated ([AccountClassification], [AccountBehavior]) pair.
+ *
+ * Group membership never implies or overrides financial classification or behavior.
  */
 class CreateAccountUseCase(
     private val accounts: AccountRepository,
@@ -31,74 +37,83 @@ class CreateAccountUseCase(
         name: String,
         groupId: AccountGroupId,
         currencyId: CurrencyId,
+        classification: AccountClassification,
+        behavior: AccountBehavior,
         sortOrder: Int = 0,
     ): AppResult<Account> =
-        Account.normalizeDisplayName(name).flatMap { canonicalName ->
-            accountGroups
-                .get(groupId)
-                .flatMap { group ->
-                    when {
-                        group == null ->
-                            AppResult.Failure(
-                                AppError.NotFound(
-                                    entityKind = "AccountGroup",
-                                    identifier = groupId.value,
-                                    message = "Account group '${groupId.value}' does not exist.",
-                                ),
-                            )
+        AccountFinancialProfile
+            .create(classification = classification, behavior = behavior)
+            .flatMap { profile ->
+                Account.normalizeDisplayName(name).flatMap { canonicalName ->
+                    accountGroups
+                        .get(groupId)
+                        .flatMap { group ->
+                            when {
+                                group == null ->
+                                    AppResult.Failure(
+                                        AppError.NotFound(
+                                            entityKind = "AccountGroup",
+                                            identifier = groupId.value,
+                                            message = "Account group '${groupId.value}' does not exist.",
+                                        ),
+                                    )
 
-                        !group.isActive ->
-                            AppResult.Failure(
-                                AppError.Validation(
-                                    field = "groupId",
-                                    reason = ValidationReason.INVALID_STATE,
-                                    message = "Cannot create account in archived group '${groupId.value}'.",
-                                ),
-                            )
+                                !group.isActive ->
+                                    AppResult.Failure(
+                                        AppError.Validation(
+                                            field = "groupId",
+                                            reason = ValidationReason.INVALID_STATE,
+                                            message = "Cannot create account in archived group '${groupId.value}'.",
+                                        ),
+                                    )
 
-                        else -> AppResult.Success(group)
-                    }
-                }.flatMap {
-                    currencies.get(currencyId).flatMap { currency ->
-                        when {
-                            currency == null ->
-                                AppResult.Failure(
-                                    AppError.NotFound(
-                                        entityKind = "Currency",
-                                        identifier = currencyId.value,
-                                        message = "Currency '${currencyId.value}' does not exist.",
-                                    ),
-                                )
+                                else -> AppResult.Success(group)
+                            }
+                        }.flatMap {
+                            currencies.get(currencyId).flatMap { currency ->
+                                when {
+                                    currency == null ->
+                                        AppResult.Failure(
+                                            AppError.NotFound(
+                                                entityKind = "Currency",
+                                                identifier = currencyId.value,
+                                                message = "Currency '${currencyId.value}' does not exist.",
+                                            ),
+                                        )
 
-                            !currency.isActive ->
-                                AppResult.Failure(
-                                    AppError.Validation(
-                                        field = "currencyId",
-                                        reason = ValidationReason.INVALID_STATE,
-                                        message = "Cannot create account with archived currency '${currencyId.value}'.",
-                                    ),
-                                )
+                                    !currency.isActive ->
+                                        AppResult.Failure(
+                                            AppError.Validation(
+                                                field = "currencyId",
+                                                reason = ValidationReason.INVALID_STATE,
+                                                message =
+                                                    "Cannot create account with archived currency '${currencyId.value}'.",
+                                            ),
+                                        )
 
-                            else -> AppResult.Success(currency)
-                        }
-                    }
-                }.flatMap {
-                    val now = clock.now()
-                    val id = idGenerator.nextAccountId()
-                    Account
-                        .create(
-                            id = id,
-                            name = canonicalName,
-                            groupId = groupId,
-                            currencyId = currencyId,
-                            sortOrder = sortOrder,
-                            createdAt = now,
-                            updatedAt = now,
-                        ).flatMap { account ->
-                            accounts.insert(account).map { account }
+                                    else -> AppResult.Success(currency)
+                                }
+                            }
+                        }.flatMap {
+                            val now = clock.now()
+                            val id = idGenerator.nextAccountId()
+                            Account
+                                .create(
+                                    id = id,
+                                    name = canonicalName,
+                                    groupId = groupId,
+                                    currencyId = currencyId,
+                                    classification = profile.classification,
+                                    behavior = profile.behavior,
+                                    sortOrder = sortOrder,
+                                    createdAt = now,
+                                    updatedAt = now,
+                                ).flatMap { account ->
+                                    accounts.insert(account).map { account }
+                                }
                         }
                 }
-        }
+            }
 }
 
 /**
