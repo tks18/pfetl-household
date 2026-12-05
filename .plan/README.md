@@ -1279,7 +1279,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 
 | Done | Phase | Implementation phase | Target release |
 |---|---:|---|---|
-| [ ] | **028** | [Income Transaction Persistence](phases/028-income-transaction-persistence.md) | `v0.3.0` |
+| [x] | **028** | [Income Transaction Persistence](phases/028-income-transaction-persistence.md) | `v0.3.0` |
 | [ ] | **029** | [Income Entry Experience](phases/029-income-entry-experience.md) | `v0.3.0` |
 | [ ] | **030** | [Expense Transaction Persistence](phases/030-expense-transaction-persistence.md) | `v0.3.0` |
 | [ ] | **031** | [Expense Rebate and Correction Semantics](phases/031-expense-rebate-and-correction-semantics.md) | `v0.3.0` |
