@@ -1,0 +1,137 @@
+package io.github.tks18.pfetl.household.android.feature.transactions.income
+
+import androidx.compose.runtime.Immutable
+import io.github.tks18.pfetl.household.android.ui.presentation.ExactMoneyInputParser
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
+import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
+import io.github.tks18.pfetl.household.foundation.time.LocalWallTime
+
+@Immutable
+internal data class IncomeAccountOption(
+    val id: AccountId,
+    val name: String,
+    val currencyId: CurrencyId,
+    val currencyCode: CurrencyCode,
+    val currencySymbol: String?,
+    val decimalScale: Int,
+    val classification: AccountClassification,
+    val includeInTotals: Boolean,
+)
+
+@Immutable
+internal data class IncomeCategoryOption(
+    val id: CategoryId,
+    val name: String,
+    val parentId: CategoryId?,
+    val parentName: String?,
+)
+
+@Immutable
+internal sealed interface IncomeAmountError {
+    data object Required : IncomeAmountError
+
+    data object InvalidFormat : IncomeAmountError
+
+    data object ZeroNotAllowed : IncomeAmountError
+
+    data class TooManyDecimals(
+        val maxFractionDigits: Int,
+        val currencyCode: CurrencyCode,
+    ) : IncomeAmountError
+
+    data object Overflow : IncomeAmountError
+
+    data class ApplicationMessage(
+        val message: String,
+    ) : IncomeAmountError
+}
+
+@Immutable
+internal sealed interface IncomeSelectionError {
+    data object Required : IncomeSelectionError
+
+    data class ApplicationMessage(
+        val message: String,
+    ) : IncomeSelectionError
+}
+
+@Immutable
+internal data class IncomeEntryValidation(
+    val amountError: IncomeAmountError? = null,
+    val accountError: IncomeSelectionError? = null,
+    val categoryError: IncomeSelectionError? = null,
+) {
+    val hasErrors: Boolean
+        get() = amountError != null || accountError != null || categoryError != null
+}
+
+internal enum class IncomeMissingPrerequisites {
+    NO_ACCOUNTS_OR_CATEGORIES,
+    NO_ACCOUNTS,
+    NO_CATEGORIES,
+}
+
+@Immutable
+internal data class IncomeEntryUiState(
+    val amountText: String = "",
+    val selectedAccountId: AccountId? = null,
+    val selectedCategoryId: CategoryId? = null,
+    val financialDate: HouseholdDate,
+    val occurredTime: LocalWallTime? = null,
+    val isSaving: Boolean = false,
+    val validation: IncomeEntryValidation = IncomeEntryValidation(),
+    val isLoading: Boolean = true,
+    val loadError: String? = null,
+    val availableAccounts: List<IncomeAccountOption> = emptyList(),
+    val availableCategories: List<IncomeCategoryOption> = emptyList(),
+    val submissionError: String? = null,
+    val isCategorySheetVisible: Boolean = false,
+    val isAccountSheetVisible: Boolean = false,
+    val isDatePickerVisible: Boolean = false,
+    val isTimePickerVisible: Boolean = false,
+    val showDiscardConfirmation: Boolean = false,
+    val savedTransactionCount: Int = 0,
+    val baselineAccountId: AccountId? = null,
+    val baselineDate: HouseholdDate = financialDate,
+    val todayDate: HouseholdDate = financialDate,
+) {
+    val selectedAccount: IncomeAccountOption?
+        get() = selectedAccountId?.let { id -> availableAccounts.firstOrNull { it.id == id } }
+
+    val selectedCategory: IncomeCategoryOption?
+        get() = selectedCategoryId?.let { id -> availableCategories.firstOrNull { it.id == id } }
+
+    val isCorrectionMode: Boolean
+        get() = ExactMoneyInputParser.isNegativePrefix(amountText)
+
+    val hasUnsavedChanges: Boolean
+        get() =
+            amountText.isNotEmpty() ||
+                selectedCategoryId != null ||
+                occurredTime != null ||
+                selectedAccountId != baselineAccountId ||
+                financialDate != baselineDate
+
+    val missingPrerequisites: IncomeMissingPrerequisites?
+        get() {
+            if (isLoading || loadError != null) {
+                return null
+            }
+            return when {
+                availableAccounts.isEmpty() && availableCategories.isEmpty() ->
+                    IncomeMissingPrerequisites.NO_ACCOUNTS_OR_CATEGORIES
+
+                availableAccounts.isEmpty() ->
+                    IncomeMissingPrerequisites.NO_ACCOUNTS
+
+                availableCategories.isEmpty() ->
+                    IncomeMissingPrerequisites.NO_CATEGORIES
+
+                else -> null
+            }
+        }
+}

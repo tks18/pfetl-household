@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import io.github.tks18.pfetl.household.android.di.AndroidAppGraph
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavDisplay
 import io.github.tks18.pfetl.household.android.navigation.HouseholdNavigationState
 import io.github.tks18.pfetl.household.android.navigation.TopLevelDestination
@@ -60,8 +61,10 @@ internal fun HouseholdAppScaffold(
     modifier: Modifier = Modifier,
     navigationState: HouseholdNavigationState = rememberHouseholdNavigationState(),
     windowLayoutOverride: HouseholdWindowLayout? = null,
+    appGraph: AndroidAppGraph? = null,
 ) {
     val activeDestination = navigationState.currentDestination
+    val isTopLevelRoute = navigationState.isTopLevelRoute
     val topLevelDestinations = TopLevelDestination.entries.filter { it.participatesInTopLevelNav }
     val typographyRoles = HouseholdTheme.typographyRoles
     val dimensions = HouseholdTheme.dimensions
@@ -81,9 +84,11 @@ internal fun HouseholdAppScaffold(
                     height = maxHeight,
                     dimensions = dimensions,
                 )
-        val usesNavigationRail = windowLayout.usesNavigationRail
+        val usesNavigationRail = isTopLevelRoute && windowLayout.usesNavigationRail
         val scaffoldContentInsets =
-            if (usesNavigationRail) {
+            if (!isTopLevelRoute) {
+                WindowInsets(0, 0, 0, 0)
+            } else if (usesNavigationRail) {
                 WindowInsets.safeDrawing
                     .exclude(WindowInsets.ime)
                     .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
@@ -113,38 +118,40 @@ internal fun HouseholdAppScaffold(
                         .fillMaxHeight(),
                 contentWindowInsets = scaffoldContentInsets,
                 topBar = {
-                    TopAppBar(
-                        windowInsets = topBarInsets,
-                        title = {
-                            Column {
-                                Text(
-                                    text = stringResource(activeDestination.titleRes),
-                                    style = typographyRoles.screenTitle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier =
-                                        Modifier
-                                            .testTag("shell_top_bar_title")
-                                            .householdHeading(),
-                                )
-                                Text(
-                                    text = metadata.productName,
-                                    style = typographyRoles.caption,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        colors =
-                            TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                    )
+                    if (isTopLevelRoute) {
+                        TopAppBar(
+                            windowInsets = topBarInsets,
+                            title = {
+                                Column {
+                                    Text(
+                                        text = stringResource(activeDestination.titleRes),
+                                        style = typographyRoles.screenTitle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier =
+                                            Modifier
+                                                .testTag("shell_top_bar_title")
+                                                .householdHeading(),
+                                    )
+                                    Text(
+                                        text = metadata.productName,
+                                        style = typographyRoles.caption,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            colors =
+                                TopAppBarDefaults.topAppBarColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                        )
+                    }
                 },
                 bottomBar = {
-                    if (!usesNavigationRail) {
+                    if (isTopLevelRoute && !usesNavigationRail) {
                         HouseholdNavigationBar(
                             destinations = topLevelDestinations,
                             activeDestination = activeDestination,
@@ -153,18 +160,25 @@ internal fun HouseholdAppScaffold(
                     }
                 },
             ) { innerPadding ->
-                Box(
-                    modifier =
+                val hostModifier =
+                    if (isTopLevelRoute) {
                         Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
                             .consumeWindowInsets(innerPadding)
                             .imePadding()
-                            .testTag("shell_content_host"),
+                            .testTag("shell_content_host")
+                    } else {
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("shell_content_host")
+                    }
+                Box(
+                    modifier = hostModifier,
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     val contentModifier =
-                        if (windowLayout.usesExpandedWorkspaceCap) {
+                        if (isTopLevelRoute && windowLayout.usesExpandedWorkspaceCap) {
                             Modifier
                                 .widthIn(max = dimensions.expandedWorkspaceMaxWidth)
                                 .fillMaxSize()
@@ -174,6 +188,7 @@ internal fun HouseholdAppScaffold(
                     HouseholdNavDisplay(
                         navigationState = navigationState,
                         metadata = metadata,
+                        appGraph = appGraph,
                         modifier = contentModifier,
                     )
                 }

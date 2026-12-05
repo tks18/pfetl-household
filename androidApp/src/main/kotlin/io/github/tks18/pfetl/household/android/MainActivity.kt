@@ -16,7 +16,10 @@ class MainActivity : ComponentActivity() {
         val appGraph = (application as HouseholdApplication).appGraph
         setContent {
             HouseholdTheme {
-                HouseholdAppScaffold(metadata = appGraph.bootstrapMetadata)
+                HouseholdAppScaffold(
+                    metadata = appGraph.bootstrapMetadata,
+                    appGraph = appGraph,
+                )
             }
         }
     }
