@@ -34,6 +34,7 @@ import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
+import io.github.tks18.pfetl.household.foundation.result.ValidationReason
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
@@ -131,12 +132,12 @@ class JvmExpenseTransactionPersistenceTest {
                     assertIs<AppResult.Success<CreatedTransaction>>(
                         session.createExpense(expenseFor(assetAccount.id)),
                     ).value
-                assertEquals(1L, countExpenses(driver))
+                assertEquals(1L, countTransactions(driver, TransactionKind.EXPENSE))
                 val liabilityExpense =
                     assertIs<AppResult.Success<CreatedTransaction>>(
                         session.createExpense(expenseFor(liabilityAccount.id)),
                     ).value
-                assertEquals(2L, countExpenses(driver))
+                assertEquals(2L, countTransactions(driver, TransactionKind.EXPENSE))
 
                 for ((receipt, account) in listOf(assetExpense to assetAccount, liabilityExpense to liabilityAccount)) {
                     val record =
@@ -187,10 +188,105 @@ class JvmExpenseTransactionPersistenceTest {
 
                 val failure = assertIs<AppResult.Failure>(session.createExpense(expenseFor(assetAccount.id)))
                 assertIs<AppError.StorageFailure>(failure.error)
-                assertEquals(0L, countExpenses(driver))
+                assertEquals(0L, countTransactions(driver, TransactionKind.EXPENSE))
                 assertEquals(5_000L, rawBalance(session, assetAccount.id))
             }
         }
+    }
+
+    @Test
+    fun asset_rebate_restores_balance_and_nets_signed_expense_without_income() {
+        runBlocking {
+            withExpenseDatabase { driver, session ->
+                val purchase = postExpense(session, assetAccount.id, 10_000L)
+                assertEquals(-10_000L, rawBalance(session, assetAccount.id))
+
+                val rebate = postExpense(session, assetAccount.id, -2_500L)
+                val expenses = listOf(purchase, rebate)
+                for (expense in expenses) {
+                    assertEquals(TransactionKind.EXPENSE, expense.kind)
+                    assertEquals(TransactionStatus.POSTED, expense.status)
+                    assertEquals(groceriesCategory.id, expense.categoryId)
+                }
+                assertEquals(-2_500L, rebate.enteredMinorUnits)
+                assertEquals(2_500L, rebate.accountDeltaMinor)
+                assertEquals(-7_500L, expenses.sumOf { it.accountDeltaMinor })
+                assertEquals(-7_500L, rawBalance(session, assetAccount.id))
+                assertEquals(7_500L, expenses.sumOf { it.enteredMinorUnits })
+                assertEquals(2L, countTransactions(driver, TransactionKind.EXPENSE))
+                assertEquals(0L, countTransactions(driver, TransactionKind.INCOME))
+            }
+        }
+    }
+
+    @Test
+    fun liability_rebate_reduces_outstanding_from_100_to_75() {
+        runBlocking {
+            withExpenseDatabase { _, session ->
+                postExpense(session, liabilityAccount.id, 10_000L)
+                val before =
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(liabilityAccount.id),
+                    ).value
+                assertEquals(10_000L, before.classificationAmount.minorUnits)
+
+                val rebate = postExpense(session, liabilityAccount.id, -2_500L)
+                assertEquals(2_500L, rebate.accountDeltaMinor)
+                val after =
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(liabilityAccount.id),
+                    ).value
+                assertEquals(-7_500L, after.rawBalance.minorUnits)
+                assertEquals(7_500L, after.classificationAmount.minorUnits)
+            }
+        }
+    }
+
+    @Test
+    fun rebate_can_exceed_prior_expense() {
+        runBlocking {
+            withExpenseDatabase { driver, session ->
+                val purchase = postExpense(session, assetAccount.id, 10_000L)
+                val rebate = postExpense(session, assetAccount.id, -12_500L)
+
+                assertEquals(TransactionKind.EXPENSE, rebate.kind)
+                assertEquals(-2_500L, purchase.enteredMinorUnits + rebate.enteredMinorUnits)
+                assertEquals(2_500L, rawBalance(session, assetAccount.id))
+                assertEquals(2L, countTransactions(driver, TransactionKind.EXPENSE))
+                assertEquals(0L, countTransactions(driver, TransactionKind.INCOME))
+            }
+        }
+    }
+
+    @Test
+    fun zero_and_negation_overflow_leave_no_ledger_rows() {
+        runBlocking {
+            withExpenseDatabase { driver, session ->
+                for (amount in listOf(0L, Long.MIN_VALUE)) {
+                    val command = expenseFor(assetAccount.id, amount)
+                    val failure = assertIs<AppResult.Failure>(session.createExpense(command))
+                    val validation = assertIs<AppError.Validation>(failure.error)
+                    assertEquals("enteredAmountMinor", validation.field)
+                    assertEquals(ValidationReason.OUT_OF_RANGE, validation.reason)
+                }
+                for (kind in TransactionKind.entries) {
+                    assertEquals(0L, countTransactions(driver, kind), "Unexpected ledger row of kind $kind")
+                }
+                assertEquals(0L, rawBalance(session, assetAccount.id))
+            }
+        }
+    }
+
+    private suspend fun postExpense(
+        session: TransactionWriteSession,
+        accountId: AccountId,
+        enteredMinor: Long,
+    ): TransactionRecord {
+        val command = expenseFor(accountId, enteredMinor)
+        val receipt = assertIs<AppResult.Success<CreatedTransaction>>(session.createExpense(command)).value
+        return assertNotNull(
+            assertIs<AppResult.Success<TransactionRecord?>>(session.transactions.get(receipt.transactionId)).value,
+        )
     }
 
     private suspend fun withExpenseDatabase(block: suspend (SqlDriver, TransactionWriteSession) -> Unit) {
@@ -251,11 +347,14 @@ class JvmExpenseTransactionPersistenceTest {
         )
     }
 
-    private fun expenseFor(accountId: AccountId): CreateExpenseCommand =
+    private fun expenseFor(
+        accountId: AccountId,
+        enteredMinor: Long = 1_200L,
+    ): CreateExpenseCommand =
         CreateExpenseCommand(
             accountId = accountId,
             categoryId = groceriesCategory.id,
-            amount = MoneyAmount(1_200L, inr.code),
+            amount = MoneyAmount(enteredMinor, inr.code),
             financialDate = expenseDate,
         )
 
@@ -267,15 +366,19 @@ class JvmExpenseTransactionPersistenceTest {
             session.accountBalances.getRawBalance(accountId),
         ).value.amount.minorUnits
 
-    private fun countExpenses(driver: SqlDriver): Long =
+    private fun countTransactions(
+        driver: SqlDriver,
+        kind: TransactionKind,
+    ): Long =
         driver
             .executeQuery(
                 identifier = null,
-                sql = "SELECT COUNT(*) FROM transaction_record WHERE kind = 'EXPENSE';",
+                sql = "SELECT COUNT(*) FROM transaction_record WHERE kind = ?;",
                 mapper = { cursor ->
                     check(cursor.next().value)
                     QueryResult.Value(requireNotNull(cursor.getLong(0)))
                 },
-                parameters = 0,
+                parameters = 1,
+                binders = { bindString(0, kind.name) },
             ).value
 }
