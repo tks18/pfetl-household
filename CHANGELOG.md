@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.3](https://github.com/tks18/pfetl-household/compare/v0.2.2...v0.2.3) (2026-12-05)
+
+
+### Features 🔥
+
+* **ledger:** post positive expenses through the shared ledger ([815ab76](https://github.com/tks18/pfetl-household/commit/815ab7653dc4675313fb54e464016ab164f27d83))
+
+
+### Tests 🧪
+
+* **ledger:** verify expense validation and SQLite posting ([5f5e4f8](https://github.com/tks18/pfetl-household/commit/5f5e4f8b7a76b6e76d798a74fbcb7fb6a1b7aa54))
+
+
+### Docs 📃
+
+* **plan:** mark phase 030 complete ([0dab709](https://github.com/tks18/pfetl-household/commit/0dab709339e25e581d1cfa4429c726da7f6dc10f))
+
 ### [0.2.2](https://github.com/tks18/pfetl-household/compare/v0.2.1...v0.2.2) (2026-12-05)
 
 
