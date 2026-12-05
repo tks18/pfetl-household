@@ -76,7 +76,7 @@ class AndroidHostTransactionPersistenceTest {
         )
 
     @Test
-    fun openingBalanceCrudAndV8ToV12MigrationWorkOnAndroidHost() {
+    fun openingBalanceCrudAndUpgradeFromV8WorkOnAndroidHost() {
         runBlocking {
             openInMemoryDriver().use { driver ->
                 driver.execute(
@@ -179,6 +179,7 @@ class AndroidHostTransactionPersistenceTest {
                         "created_at_epoch_ms",
                         "updated_at_epoch_ms",
                         "voided_at_epoch_ms",
+                        "transfer_pair_id",
                     ),
                     cols,
                 )
@@ -191,6 +192,7 @@ class AndroidHostTransactionPersistenceTest {
                 assertEquals(-5_000L, migratedOpening?.accountDeltaMinor)
                 assertEquals(TransactionStatus.POSTED, migratedOpening?.status)
                 assertNull(migratedOpening?.categoryId)
+                assertNull(migratedOpening?.transferPairId)
 
                 clock.nowMillis = EpochMillis(2_000L)
                 val editOpening = EditOpeningBalanceUseCase(transactionRepo, accountRepo, currencyRepo, clock)
