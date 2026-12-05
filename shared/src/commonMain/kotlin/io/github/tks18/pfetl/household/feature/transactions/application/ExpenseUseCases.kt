@@ -18,7 +18,11 @@ import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 
-/** Details of an ordinary user-entered expense. */
+/**
+ * A signed expense in the account's currency. A negative amount records a rebate or correction.
+ *
+ * Expense analytics and budgets use the signed entered amount. Account balances use its checked negation.
+ */
 data class CreateExpenseCommand(
     val accountId: AccountId,
     val categoryId: CategoryId,
@@ -27,7 +31,7 @@ data class CreateExpenseCommand(
     val occurredAt: EpochMillis? = null,
 )
 
-/** Posts a positive expense using the canonical transaction policy and ledger. */
+/** Posts a non-zero expense using the canonical transaction policy and ledger. */
 class CreateExpenseUseCase(
     transactions: TransactionRepository,
     accounts: AccountReadRepository,
@@ -41,12 +45,12 @@ class CreateExpenseUseCase(
         PostCategorizedTransaction(transactions, accounts, currencies, categories, idGenerator, clock, policy)
 
     suspend operator fun invoke(command: CreateExpenseCommand): AppResult<CreatedTransaction> {
-        if (command.amount.minorUnits <= 0L) {
+        if (command.amount.minorUnits == 0L) {
             return AppResult.Failure(
                 AppError.Validation(
                     field = "enteredAmountMinor",
                     reason = ValidationReason.OUT_OF_RANGE,
-                    message = "Expense entered amount must be strictly positive.",
+                    message = "Expense entered amount must be non-zero.",
                 ),
             )
         }

@@ -113,10 +113,28 @@ class CreateExpenseUseCaseTest {
         }
 
     @Test
-    fun zero_and_negative_amounts_are_rejected_before_insert() =
+    fun negative_expense_posts_with_the_same_category_and_positive_delta() =
+        runSynchronousSuspend {
+            for (classification in AccountClassification.entries) {
+                val fixture = Fixture(selectedAccount = account.copy(classification = classification))
+                val rebate = command.copy(amount = MoneyAmount(-2_500L, currency.code))
+                val result = assertIs<AppResult.Success<CreatedTransaction>>(fixture.createExpense(rebate))
+
+                val posted = fixture.inserted.single()
+                assertEquals(result.value.transactionId, posted.id)
+                assertEquals(TransactionKind.EXPENSE, posted.kind)
+                assertEquals(TransactionStatus.POSTED, posted.status)
+                assertEquals(categoryId, posted.categoryId)
+                assertEquals(-2_500L, posted.enteredMinorUnits)
+                assertEquals(2_500L, posted.accountDeltaMinor)
+            }
+        }
+
+    @Test
+    fun zero_and_unnegatable_amounts_are_rejected_before_insert() =
         runSynchronousSuspend {
             val fixture = Fixture()
-            for (amount in listOf(0L, -1L, Long.MIN_VALUE)) {
+            for (amount in listOf(0L, Long.MIN_VALUE)) {
                 val error =
                     assertIs<AppResult.Failure>(
                         fixture.createExpense(command.copy(amount = MoneyAmount(amount, currency.code))),

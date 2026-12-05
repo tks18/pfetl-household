@@ -1282,7 +1282,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **028** | [Income Transaction Persistence](phases/028-income-transaction-persistence.md) | `v0.3.0` |
 | [x] | **029** | [Income Entry Experience](phases/029-income-entry-experience.md) | `v0.3.0` |
 | [x] | **030** | [Expense Transaction Persistence](phases/030-expense-transaction-persistence.md) | `v0.3.0` |
-| [ ] | **031** | [Expense Rebate and Correction Semantics](phases/031-expense-rebate-and-correction-semantics.md) | `v0.3.0` |
+| [x] | **031** | [Expense Rebate and Correction Semantics](phases/031-expense-rebate-and-correction-semantics.md) | `v0.3.0` |
 | [ ] | **032** | [Expense Entry Experience](phases/032-expense-entry-experience.md) | `v0.3.0` |
 | [ ] | **033** | [Paired Transfer Persistence](phases/033-paired-transfer-persistence.md) | `v0.3.0` |
 | [ ] | **034** | [Transfer Creation Service and Validation](phases/034-transfer-creation-service-and-validation.md) | `v0.3.0` |
