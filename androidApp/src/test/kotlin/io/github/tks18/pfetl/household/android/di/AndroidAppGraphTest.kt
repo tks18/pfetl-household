@@ -20,6 +20,8 @@ import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSourc
 import io.github.tks18.pfetl.household.feature.currency.domain.MoneyConversion
 import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
+import io.github.tks18.pfetl.household.feature.tags.domain.Tag
+import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
@@ -97,6 +99,10 @@ class AndroidAppGraphTest {
         val missingCategorySession = graph.openCategorySession()
         assertTrue(missingCategorySession is AppResult.Failure)
         assertTrue((missingCategorySession as AppResult.Failure).error is AppError.PlatformFailure)
+
+        val missingTagSession = graph.openTagSession()
+        assertTrue(missingTagSession is AppResult.Failure)
+        assertTrue((missingTagSession as AppResult.Failure).error is AppError.PlatformFailure)
     }
 
     @Test
@@ -373,6 +379,44 @@ class AndroidAppGraphTest {
                 assertEquals(
                     listOf(salary),
                     (it.categories.listRoots(CategoryKind.INCOME) as AppResult.Success<List<Category>>).value,
+                )
+            }
+        }
+
+        val tagSessionResult = graph.openTagSession()
+        assertTrue(tagSessionResult is AppResult.Success)
+        val tagSession = (tagSessionResult as AppResult.Success).value
+        tagSession.use {
+            runBlocking {
+                val groceries =
+                    (it.createTag(name = "Groceries", sortOrder = 0) as AppResult.Success<Tag>).value
+                val trip =
+                    (it.createTag(name = "Trip 2025", sortOrder = 1) as AppResult.Success<Tag>).value
+                assertTrue(it.reorderTags(listOf(trip.id, groceries.id)) is AppResult.Success)
+
+                val renamedTrip =
+                    (it.renameTag(trip.id, "Summer Trip") as AppResult.Success<Tag>).value
+                assertEquals(trip.id, renamedTrip.id)
+                assertEquals("Summer Trip", renamedTrip.name)
+
+                val hiddenGroceries =
+                    (it.setTagVisibility(groceries.id, false) as AppResult.Success<Tag>).value
+                assertFalse(hiddenGroceries.visibleInSelectors)
+                assertEquals(
+                    listOf(renamedTrip),
+                    (it.tags.listSelectable() as AppResult.Success<List<Tag>>).value,
+                )
+
+                val archivedTrip =
+                    (it.archiveTag(trip.id) as AppResult.Success<Tag>).value
+                assertEquals(TagLifecycle.ARCHIVED, archivedTrip.lifecycle)
+                assertEquals(
+                    archivedTrip,
+                    (it.tags.get(trip.id) as AppResult.Success<Tag?>).value,
+                )
+                assertEquals(
+                    listOf(hiddenGroceries),
+                    (it.tags.listActive() as AppResult.Success<List<Tag>>).value,
                 )
             }
         }

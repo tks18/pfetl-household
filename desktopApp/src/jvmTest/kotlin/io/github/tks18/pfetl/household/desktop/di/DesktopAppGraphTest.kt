@@ -24,6 +24,10 @@ import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateId
 import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSource
 import io.github.tks18.pfetl.household.feature.currency.domain.MoneyConversion
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
+import io.github.tks18.pfetl.household.feature.tags.application.port.TagReadRepository
+import io.github.tks18.pfetl.household.feature.tags.domain.Tag
+import io.github.tks18.pfetl.household.feature.tags.domain.TagId
+import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
@@ -82,6 +86,8 @@ class DesktopAppGraphTest {
         assertIs<AppError.StorageFailure>(assertIs<AppResult.Failure>(missingTxSession).error)
         val missingCategorySession = graph.openCategoryReadSession("nonexistent-dir/household.db")
         assertIs<AppError.StorageFailure>(assertIs<AppResult.Failure>(missingCategorySession).error)
+        val missingTagSession = graph.openTagReadSession("nonexistent-dir/household.db")
+        assertIs<AppError.StorageFailure>(assertIs<AppResult.Failure>(missingTagSession).error)
         graph.logger.info(LogTag.fromTrusted("DesktopGraphTest"), "Smoke check")
     }
 
@@ -422,6 +428,73 @@ class DesktopAppGraphTest {
             assertEquals(
                 dining,
                 assertIs<AppResult.Success<Category?>>(readOnlyCategories.get(dining.id)).value,
+            )
+        }
+    }
+
+    @Test
+    fun desktopTagReadPortExposesActiveSelectableAndHistoricalWithoutMutations() {
+        runBlocking {
+            val groceries =
+                Tag(
+                    id = TagId.fromTrusted("56000000-0000-0000-0000-000000000001"),
+                    name = "Groceries",
+                    sortOrder = 0,
+                    lifecycle = TagLifecycle.ACTIVE,
+                    visibleInSelectors = true,
+                    createdAt = EpochMillis(1_000L),
+                    updatedAt = EpochMillis(1_000L),
+                )
+            val internal =
+                Tag(
+                    id = TagId.fromTrusted("56000000-0000-0000-0000-000000000002"),
+                    name = "Internal",
+                    sortOrder = 1,
+                    lifecycle = TagLifecycle.ACTIVE,
+                    visibleInSelectors = false,
+                    createdAt = EpochMillis(1_000L),
+                    updatedAt = EpochMillis(1_500L),
+                )
+            val trip2024 =
+                Tag(
+                    id = TagId.fromTrusted("56000000-0000-0000-0000-000000000003"),
+                    name = "Trip 2024",
+                    sortOrder = 2,
+                    lifecycle = TagLifecycle.ARCHIVED,
+                    visibleInSelectors = true,
+                    createdAt = EpochMillis(1_000L),
+                    updatedAt = EpochMillis(2_000L),
+                )
+            val items = listOf(groceries, internal, trip2024)
+            val readOnlyTags =
+                object : TagReadRepository {
+                    override suspend fun get(id: TagId) = AppResult.Success(items.firstOrNull { it.id == id })
+
+                    override suspend fun listActive() = AppResult.Success(items.filter { it.isActive })
+
+                    override suspend fun listSelectable() =
+                        AppResult.Success(items.filter { it.isSelectableForNewActivity })
+
+                    override suspend fun listAll() = AppResult.Success(items)
+
+                    override suspend fun isReferenced(id: TagId) = AppResult.Success(false)
+                }
+
+            assertEquals(
+                listOf(groceries, internal),
+                assertIs<AppResult.Success<List<Tag>>>(readOnlyTags.listActive()).value,
+            )
+            assertEquals(
+                listOf(groceries),
+                assertIs<AppResult.Success<List<Tag>>>(readOnlyTags.listSelectable()).value,
+            )
+            assertEquals(
+                items,
+                assertIs<AppResult.Success<List<Tag>>>(readOnlyTags.listAll()).value,
+            )
+            assertEquals(
+                trip2024,
+                assertIs<AppResult.Success<Tag?>>(readOnlyTags.get(trip2024.id)).value,
             )
         }
     }
