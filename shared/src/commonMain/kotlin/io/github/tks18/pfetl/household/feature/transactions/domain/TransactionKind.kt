@@ -1,27 +1,34 @@
 package io.github.tks18.pfetl.household.feature.transactions.domain
 
 /**
- * Canonical financial ledger record kind.
+ * Canonical financial ledger record vocabulary.
  *
- * Phase 022 freezes `OPENING_BALANCE` as a first-class ledger event that establishes starting
- * book position without ever counting as income, expense, or transfer.
+ * Rebates, card purchases/payments, installments, and automated postings are semantics/provenance
+ * around these five canonical kinds rather than separate enum values.
  */
 enum class TransactionKind {
+    INCOME,
+    EXPENSE,
+    TRANSFER_OUT,
+    TRANSFER_IN,
     OPENING_BALANCE,
     ;
 
     val isIncome: Boolean
-        get() = false
+        get() = this == INCOME
 
     val isExpense: Boolean
-        get() = false
+        get() = this == EXPENSE
 
     val isTransfer: Boolean
-        get() = false
+        get() = this == TRANSFER_OUT || this == TRANSFER_IN
 
     val isOpeningBalance: Boolean
         get() = this == OPENING_BALANCE
 
+    val requiresCategory: Boolean
+        get() = this == INCOME || this == EXPENSE
+
     val countsAsAnalyticsIncomeOrExpense: Boolean
-        get() = false
+        get() = this == INCOME || this == EXPENSE
 }
