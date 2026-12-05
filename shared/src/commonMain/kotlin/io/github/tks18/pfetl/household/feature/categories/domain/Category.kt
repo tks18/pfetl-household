@@ -3,6 +3,7 @@ package io.github.tks18.pfetl.household.feature.categories.domain
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.result.ValidationReason
+import io.github.tks18.pfetl.household.foundation.result.flatMap
 import io.github.tks18.pfetl.household.foundation.result.map
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 
@@ -81,6 +82,28 @@ data class Category(
         }
         return AppResult.Success(this)
     }
+
+    /**
+     * Enforces kind, lifecycle, and selector visibility for new user-created transaction entries.
+     */
+    fun requireSelectableForNewUserEntry(
+        expectedKind: CategoryKind,
+        field: String = "categoryId",
+    ): AppResult<Category> =
+        requireActiveForNewActivity(expectedKind = expectedKind, field = field).flatMap { activeCategory ->
+            if (activeCategory.visibleInSelectors) {
+                AppResult.Success(activeCategory)
+            } else {
+                AppResult.Failure(
+                    AppError.Validation(
+                        field = field,
+                        reason = ValidationReason.INVALID_STATE,
+                        message =
+                            "Hidden category '${id.value}' is not visible in selectors for new transactions.",
+                    ),
+                )
+            }
+        }
 
     companion object {
         const val MAX_NAME_LENGTH: Int = 60
