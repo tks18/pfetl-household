@@ -1,6 +1,9 @@
 package io.github.tks18.pfetl.household.android.di
 
 import android.content.Context
+import androidx.lifecycle.ViewModelProvider
+import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryDependencies
+import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
 import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountGroupWriteSession
@@ -29,6 +32,7 @@ import io.github.tks18.pfetl.household.foundation.logging.LogLevel
 import io.github.tks18.pfetl.household.foundation.logging.platformAppLogger
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
+import io.github.tks18.pfetl.household.foundation.result.map
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.infrastructure.database.AndroidDatabaseDriverFactory
 import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadWriteDriverFactory
@@ -205,6 +209,22 @@ class AndroidAppGraph(
             accounts = accounts,
             currencies = currencies,
             transactions = transactions,
+        )
+
+    internal fun createIncomeEntryViewModelFactory(): ViewModelProvider.Factory =
+        IncomeEntryViewModel.Factory(
+            openDependencies = {
+                openTransactionSession().map { session ->
+                    IncomeEntryDependencies(
+                        accounts = session.accounts,
+                        currencies = session.currencies,
+                        categories = session.categories,
+                        createIncome = session.createIncome,
+                        onClose = { session.close() },
+                    )
+                }
+            },
+            clock = clock,
         )
 
     companion object {

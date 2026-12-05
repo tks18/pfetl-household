@@ -105,4 +105,80 @@
     <string name="form_harness_status_valid">All fields passed synthetic validation.</string>
     <string name="form_harness_status_invalid">Review the highlighted fields above.</string>
     <string name="form_harness_option_selected">Currently selected</string>
+
+    <string name="transactions_add_income_cta">Add income</string>
+    <string name="transactions_income_saved_banner">Income saved to household ledger</string>
+
+    <string name="income_entry_title">Add income</string>
+    <string name="income_entry_cd_navigate_back">Navigate back</string>
+    <string name="income_entry_mode_normal_badge">Income</string>
+    <string name="income_entry_mode_normal_supporting">Records a posted income transaction on the selected account.</string>
+    <string name="income_entry_mode_correction_badge">Income correction / deduction</string>
+    <string name="income_entry_mode_correction_supporting">Negative amount records a deduction or adjustment under the income category.</string>
+
+    <string name="income_entry_amount_label">Amount</string>
+    <string name="income_entry_amount_placeholder">0.00</string>
+    <string name="income_entry_amount_supporting_default">Enter a non-zero signed amount in the account currency</string>
+    <string name="income_entry_amount_supporting_currency">Enter a non-zero amount in %1$s</string>
+    <string name="income_entry_amount_error_required">Enter an income amount.</string>
+    <string name="income_entry_amount_error_format">Enter a valid numeric amount.</string>
+    <string name="income_entry_amount_error_zero">Income amount must be non-zero.</string>
+    <string name="income_entry_amount_error_decimals">Enter at most %1$d decimal places for %2$s.</string>
+    <string name="income_entry_amount_error_decimals_no_fraction">Enter a whole number amount without decimals for %1$s.</string>
+    <string name="income_entry_amount_error_overflow">Amount exceeds the supported numeric range.</string>
+
+    <string name="income_entry_category_label">Income category</string>
+    <string name="income_entry_category_placeholder">Choose income category</string>
+    <string name="income_entry_category_supporting">Active income categories available for new entries</string>
+    <string name="income_entry_category_error_required">Select an income category.</string>
+    <string name="income_entry_category_sheet_title">Choose income category</string>
+    <string name="income_entry_category_sheet_subtitle">Active income categories only</string>
+    <string name="income_entry_category_parent_format">%1$s / %2$s</string>
+    <string name="income_entry_category_root_badge">Top-level category</string>
+
+    <string name="income_entry_account_label">Destination account</string>
+    <string name="income_entry_account_placeholder">Choose destination account</string>
+    <string name="income_entry_account_supporting">Active selectable household accounts</string>
+    <string name="income_entry_account_error_required">Select a destination account.</string>
+    <string name="income_entry_account_sheet_title">Choose destination account</string>
+    <string name="income_entry_account_sheet_subtitle">Active accounts visible in selectors</string>
+    <string name="income_entry_account_display_format">%1$s (%2$s)</string>
+    <string name="income_entry_account_excluded_totals_note">Excluded from Accounts-tab totals</string>
+
+    <string name="income_entry_date_label">Financial date</string>
+    <string name="income_entry_date_placeholder">Choose date</string>
+    <string name="income_entry_date_supporting">Timezone-immune ledger date (%1$s)</string>
+    <string name="income_entry_date_chip_today">Today</string>
+    <string name="income_entry_date_chip_yesterday">Yesterday</string>
+    <string name="income_entry_date_picker_confirm">Select</string>
+    <string name="income_entry_date_picker_dismiss">Cancel</string>
+
+    <string name="income_entry_time_label">Time (optional)</string>
+    <string name="income_entry_time_placeholder">Not set</string>
+    <string name="income_entry_time_supporting">Optional local wall-clock time</string>
+    <string name="income_entry_time_clear_cd">Clear selected time</string>
+    <string name="income_entry_time_picker_title">Select time</string>
+    <string name="income_entry_time_picker_confirm">Apply</string>
+    <string name="income_entry_time_picker_dismiss">Cancel</string>
+
+    <string name="income_entry_save_cta">Save</string>
+    <string name="income_entry_saving_cta">Saving…</string>
+    <string name="income_entry_save_and_continue_cta">Save &amp; Continue</string>
+    <string name="income_entry_saved_continue_snackbar">Income saved. Ready for the next entry.</string>
+
+    <string name="income_entry_loading_message">Loading accounts and income categories…</string>
+    <string name="income_entry_load_error_title">Unable to load income options</string>
+    <string name="income_entry_load_error_retry">Retry</string>
+    <string name="income_entry_missing_both_title">Account and income category needed</string>
+    <string name="income_entry_missing_both_body">Create at least one active visible account and one active visible income category before recording income.</string>
+    <string name="income_entry_missing_account_title">Destination account needed</string>
+    <string name="income_entry_missing_account_body">No active visible accounts are currently available in selectors.</string>
+    <string name="income_entry_missing_category_title">Income category needed</string>
+    <string name="income_entry_missing_category_body">No active visible income categories are currently available in selectors.</string>
+
+    <string name="income_entry_discard_title">Discard income draft?</string>
+    <string name="income_entry_discard_message">You have unsaved details in this income entry. Going back now will discard them.</string>
+    <string name="income_entry_discard_confirm">Discard</string>
+    <string name="income_entry_discard_keep">Keep editing</string>
+    <string name="income_entry_selected_option_badge">Selected</string>
 </resources>

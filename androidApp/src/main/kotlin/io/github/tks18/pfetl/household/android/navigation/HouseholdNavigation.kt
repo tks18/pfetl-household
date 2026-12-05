@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -18,13 +20,22 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import io.github.tks18.pfetl.household.android.di.AndroidAppGraph
 import io.github.tks18.pfetl.household.android.feature.accounts.AccountsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.analytics.AnalyticsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.settings.SettingsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionsPlaceholderScreen
+import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryRoute
+import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
+import io.github.tks18.pfetl.household.foundation.result.AppError
+import io.github.tks18.pfetl.household.foundation.result.AppResult
+import io.github.tks18.pfetl.household.foundation.time.EpochMillis
+import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
+import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
+import io.github.tks18.pfetl.household.foundation.time.TimeZoneId
 
 @Composable
 internal fun rememberHouseholdNavigationState(
@@ -57,8 +68,22 @@ internal class HouseholdNavigationState(
     var currentDestination: TopLevelDestination by currentDestinationState
         private set
 
+    val isTopLevelRoute: Boolean
+        get() {
+            val activeStack = backStacks[currentDestination] ?: return true
+            return activeStack.lastOrNull() == currentDestination.route
+        }
+
     fun selectTopLevel(destination: TopLevelDestination) {
         currentDestination = destination
+    }
+
+    fun openIncomeEntry() {
+        currentDestination = TopLevelDestination.TRANSACTIONS
+        val stack = backStacks[TopLevelDestination.TRANSACTIONS] ?: return
+        if (stack.lastOrNull() != HouseholdRoute.IncomeEntry) {
+            stack.add(HouseholdRoute.IncomeEntry)
+        }
     }
 
     fun goBack() {
@@ -77,6 +102,7 @@ internal class HouseholdNavigationState(
                 val decorators =
                     listOf(
                         rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+                        rememberViewModelStoreNavEntryDecorator<NavKey>(),
                     )
                 rememberDecoratedNavEntries(
                     backStack = stack,
@@ -103,13 +129,22 @@ internal fun HouseholdNavDisplay(
     navigationState: HouseholdNavigationState,
     metadata: BootstrapMetadata,
     modifier: Modifier = Modifier,
+    appGraph: AndroidAppGraph? = null,
 ) {
     val motionScheme = HouseholdTheme.motion
     val topLevelMetadata = remember { mapOf(TOP_LEVEL_ENTRY_METADATA_KEY to true) }
+    var lastSavedIncomeId by rememberSaveable { mutableStateOf<String?>(null) }
+
     val provider =
         entryProvider<NavKey> {
             entry<HouseholdRoute.Transactions>(metadata = topLevelMetadata) {
-                TransactionsPlaceholderScreen()
+                TransactionsPlaceholderScreen(
+                    onAddIncome = {
+                        lastSavedIncomeId = null
+                        navigationState.openIncomeEntry()
+                    },
+                    showSavedIncomeBanner = lastSavedIncomeId != null,
+                )
             }
             entry<HouseholdRoute.Accounts>(metadata = topLevelMetadata) {
                 AccountsPlaceholderScreen()
@@ -119,6 +154,21 @@ internal fun HouseholdNavDisplay(
             }
             entry<HouseholdRoute.Settings>(metadata = topLevelMetadata) {
                 SettingsPlaceholderScreen(metadata = metadata)
+            }
+            entry<HouseholdRoute.IncomeEntry> {
+                val viewModelFactory: ViewModelProvider.Factory =
+                    remember(appGraph) {
+                        appGraph?.createIncomeEntryViewModelFactory()
+                            ?: unavailableIncomeFactory()
+                    }
+                IncomeEntryRoute(
+                    viewModelFactory = viewModelFactory,
+                    onNavigateBack = { navigationState.goBack() },
+                    onIncomeSavedAndExit = { savedId ->
+                        lastSavedIncomeId = savedId.value
+                        navigationState.goBack()
+                    },
+                )
             }
         }
 
@@ -152,6 +202,26 @@ internal fun HouseholdNavDisplay(
         modifier = modifier,
     )
 }
+
+private fun unavailableIncomeFactory(): ViewModelProvider.Factory =
+    IncomeEntryViewModel.Factory(
+        openDependencies = {
+            AppResult.Failure(
+                AppError.PlatformFailure(
+                    capability = "householdDatabase",
+                    message = "Household database session is unavailable in shell-only preview mode.",
+                ),
+            )
+        },
+        clock =
+            object : HouseholdClock {
+                override fun now(): EpochMillis = EpochMillis(0L)
+
+                override fun today(): HouseholdDate = HouseholdDate(2026, 5, 12)
+
+                override fun currentZoneId(): TimeZoneId = TimeZoneId.fromTrusted("UTC")
+            },
+    )
 
 private fun resolveNavContentTransform(
     initialEntries: List<NavEntry<NavKey>>,
