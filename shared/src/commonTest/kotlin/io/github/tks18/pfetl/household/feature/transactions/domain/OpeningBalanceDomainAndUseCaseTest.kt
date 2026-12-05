@@ -610,6 +610,66 @@ class OpeningBalanceDomainAndUseCaseTest {
                     .mapValues { (_, records) -> records.sumOf { it.accountDeltaMinor } },
             )
 
+        override suspend fun insert(record: TransactionRecord): AppResult<Unit> {
+            if (byId.containsKey(record.id)) {
+                return AppResult.Failure(
+                    AppError.Conflict(
+                        reason = "duplicate_transaction_id",
+                        message = "Duplicate transaction id '${record.id.value}'",
+                    ),
+                )
+            }
+            if (record.kind == TransactionKind.OPENING_BALANCE && record.status == TransactionStatus.POSTED) {
+                return insertOpeningBalance(record)
+            }
+            byId[record.id] = record
+            return AppResult.Success(Unit)
+        }
+
+        override suspend fun update(record: TransactionRecord): AppResult<TransactionRecord> {
+            val existing =
+                byId[record.id]
+                    ?: return AppResult.Failure(
+                        AppError.NotFound(
+                            entityKind = "Transaction",
+                            identifier = record.id.value,
+                        ),
+                    )
+            if (existing.status != TransactionStatus.POSTED || record.status != TransactionStatus.POSTED) {
+                return AppResult.Failure(
+                    AppError.Validation(
+                        field = "status",
+                        reason = ValidationReason.INVALID_STATE,
+                        message = "Only POSTED transactions can be updated.",
+                    ),
+                )
+            }
+            byId[record.id] = record
+            return AppResult.Success(record)
+        }
+
+        override suspend fun void(
+            id: TransactionId,
+            voidedAt: EpochMillis,
+        ): AppResult<TransactionRecord> {
+            val existing =
+                byId[id]
+                    ?: return AppResult.Failure(
+                        AppError.NotFound(
+                            entityKind = "Transaction",
+                            identifier = id.value,
+                        ),
+                    )
+            return when (val voided = existing.markVoided(voidedAt)) {
+                is AppResult.Success -> {
+                    byId[id] = voided.value
+                    voided
+                }
+
+                is AppResult.Failure -> voided
+            }
+        }
+
         override suspend fun insertOpeningBalance(record: TransactionRecord): AppResult<Unit> {
             val duplicate =
                 byId.values.any {
