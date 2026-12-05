@@ -24,16 +24,15 @@ interface TagReadRepository {
     suspend fun listAll(): AppResult<List<Tag>>
 
     /**
-     * Reports whether any durable transaction association references [id].
-     * Returns false until Phase 027 activates `transaction_tag` against the final transaction PK.
+     * Reports whether any durable transaction association in `transaction_tag` references [id].
      */
     suspend fun isReferenced(id: TagId): AppResult<Boolean>
 }
 
 /**
  * Authoritative read/write persistence port for canonical household tags.
- * Deliberately exposes no hard-delete or transaction-tag attachment operations in Phase 026
- * (`transaction_tag` attachment is deferred until Phase 027 freezes the transaction FK contract).
+ * Deliberately exposes no hard-delete or transaction-tag attachment operations yet
+ * (tag attachment APIs arrive with user transaction entry phases).
  * Restricted to the authoritative Android writer platform.
  */
 interface TagRepository : TagReadRepository {

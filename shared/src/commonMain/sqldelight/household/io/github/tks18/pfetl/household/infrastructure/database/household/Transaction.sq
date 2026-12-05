@@ -1,36 +1,82 @@
 CREATE TABLE transaction_record (
     transaction_id TEXT NOT NULL PRIMARY KEY,
-    kind TEXT NOT NULL CHECK(kind IN ('OPENING_BALANCE')),
+    kind TEXT NOT NULL CHECK(kind IN ('INCOME', 'EXPENSE', 'TRANSFER_OUT', 'TRANSFER_IN', 'OPENING_BALANCE')),
+    status TEXT NOT NULL CHECK(status IN ('POSTED', 'VOIDED')),
     financial_date TEXT NOT NULL CHECK(length(financial_date) = 10),
     occurred_at_epoch_ms INTEGER,
     account_id TEXT NOT NULL REFERENCES account(account_id) ON DELETE RESTRICT,
     currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    category_id TEXT REFERENCES category(category_id) ON DELETE RESTRICT,
     entered_minor_units INTEGER NOT NULL,
     account_delta_minor INTEGER NOT NULL,
     created_at_epoch_ms INTEGER NOT NULL,
     updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
-    CHECK(kind <> 'OPENING_BALANCE' OR entered_minor_units = account_delta_minor)
+    voided_at_epoch_ms INTEGER,
+    CHECK(
+        (status = 'POSTED' AND voided_at_epoch_ms IS NULL) OR
+        (
+            status = 'VOIDED' AND
+            voided_at_epoch_ms IS NOT NULL AND
+            voided_at_epoch_ms >= created_at_epoch_ms AND
+            updated_at_epoch_ms >= voided_at_epoch_ms
+        )
+    ),
+    CHECK(
+        kind <> 'INCOME' OR
+        (entered_minor_units <> 0 AND account_delta_minor = entered_minor_units)
+    ),
+    CHECK(
+        kind <> 'EXPENSE' OR
+        (
+            entered_minor_units <> 0 AND
+            CASE
+                WHEN entered_minor_units = (-9223372036854775807 - 1) THEN 0
+                ELSE account_delta_minor = -entered_minor_units
+            END
+        )
+    ),
+    CHECK(
+        kind <> 'TRANSFER_OUT' OR
+        (entered_minor_units > 0 AND account_delta_minor = -entered_minor_units AND category_id IS NULL)
+    ),
+    CHECK(
+        kind <> 'TRANSFER_IN' OR
+        (entered_minor_units > 0 AND account_delta_minor = entered_minor_units AND category_id IS NULL)
+    ),
+    CHECK(
+        kind <> 'OPENING_BALANCE' OR
+        (entered_minor_units = account_delta_minor AND category_id IS NULL)
+    )
 );
 
 CREATE UNIQUE INDEX idx_transaction_one_opening_per_account
 ON transaction_record(account_id)
-WHERE kind = 'OPENING_BALANCE';
+WHERE kind = 'OPENING_BALANCE' AND status = 'POSTED';
 
-CREATE INDEX idx_transaction_account_date
-ON transaction_record(account_id, financial_date);
+CREATE INDEX idx_transaction_account_status_date
+ON transaction_record(account_id, status, financial_date);
+
+CREATE INDEX idx_transaction_kind_status_date
+ON transaction_record(kind, status, financial_date);
+
+CREATE INDEX idx_transaction_category_status_date
+ON transaction_record(category_id, status, financial_date);
 
 selectTransactionById:
 SELECT
     transaction_id,
     kind,
+    status,
     financial_date,
     occurred_at_epoch_ms,
     account_id,
     currency_id,
+    category_id,
     entered_minor_units,
     account_delta_minor,
     created_at_epoch_ms,
-    updated_at_epoch_ms
+    updated_at_epoch_ms,
+    voided_at_epoch_ms
 FROM transaction_record
 WHERE transaction_id = :transactionId;
 
@@ -38,42 +84,52 @@ selectOpeningBalanceByAccount:
 SELECT
     transaction_id,
     kind,
+    status,
     financial_date,
     occurred_at_epoch_ms,
     account_id,
     currency_id,
+    category_id,
     entered_minor_units,
     account_delta_minor,
     created_at_epoch_ms,
-    updated_at_epoch_ms
+    updated_at_epoch_ms,
+    voided_at_epoch_ms
 FROM transaction_record
 WHERE account_id = :accountId
-  AND kind = 'OPENING_BALANCE';
+  AND kind = 'OPENING_BALANCE'
+  AND status = 'POSTED';
 
 insertOpeningBalance:
 INSERT INTO transaction_record(
     transaction_id,
     kind,
+    status,
     financial_date,
     occurred_at_epoch_ms,
     account_id,
     currency_id,
+    category_id,
     entered_minor_units,
     account_delta_minor,
     created_at_epoch_ms,
-    updated_at_epoch_ms
+    updated_at_epoch_ms,
+    voided_at_epoch_ms
 )
 VALUES (
     :transactionId,
     :kind,
+    :status,
     :financialDate,
     :occurredAtEpochMs,
     :accountId,
     :currencyId,
+    :categoryId,
     :enteredMinorUnits,
     :accountDeltaMinor,
     :createdAtEpochMs,
-    :updatedAtEpochMs
+    :updatedAtEpochMs,
+    :voidedAtEpochMs
 );
 
 updateOpeningBalancePreservingId:
@@ -85,23 +141,27 @@ SET
     account_delta_minor = :accountDeltaMinor,
     updated_at_epoch_ms = :updatedAtEpochMs
 WHERE transaction_id = :transactionId
-  AND kind = 'OPENING_BALANCE';
+  AND kind = 'OPENING_BALANCE'
+  AND status = 'POSTED';
 
--- Verified SQLite query plans with idx_transaction_account_date(account_id, financial_date):
--- - selectRawBalanceForAccount / AsOf: SEARCH transaction_record USING INDEX idx_transaction_account_date
--- - selectRawBalancesForAllAccounts / AsOf / ForAccounts: SCAN/SEARCH USING INDEX idx_transaction_account_date (no TEMP B-TREE)
+-- Verified SQLite query plans with idx_transaction_account_status_date(account_id, status, financial_date):
+-- - selectRawBalanceForAccount / AsOf: SEARCH transaction_record USING INDEX idx_transaction_account_status_date
+-- - selectRawBalancesForAllAccounts / AsOf / ForAccounts: SCAN/SEARCH USING INDEX idx_transaction_account_status_date (no TEMP B-TREE)
+-- Only financially active POSTED rows contribute to account balances; VOIDED rows are excluded.
 -- Uses CAST(COALESCE(SUM(...), 0) AS INTEGER) rather than TOTAL() so 64-bit integer overflow fails visibly.
 selectRawBalanceForAccount:
 SELECT
     CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
 FROM transaction_record
-WHERE account_id = :accountId;
+WHERE account_id = :accountId
+  AND status = 'POSTED';
 
 selectRawBalanceForAccountAsOf:
 SELECT
     CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
 FROM transaction_record
 WHERE account_id = :accountId
+  AND status = 'POSTED'
   AND financial_date <= :financialDate;
 
 selectRawBalancesForAllAccounts:
@@ -109,6 +169,7 @@ SELECT
     account_id,
     CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
 FROM transaction_record
+WHERE status = 'POSTED'
 GROUP BY account_id;
 
 selectRawBalancesForAllAccountsAsOf:
@@ -116,7 +177,8 @@ SELECT
     account_id,
     CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
 FROM transaction_record
-WHERE financial_date <= :financialDate
+WHERE status = 'POSTED'
+  AND financial_date <= :financialDate
 GROUP BY account_id;
 
 selectRawBalancesForAccounts:
@@ -125,6 +187,7 @@ SELECT
     CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
 FROM transaction_record
 WHERE account_id IN :accountIds
+  AND status = 'POSTED'
 GROUP BY account_id;
 
 selectRawBalancesForAccountsAsOf:
@@ -133,5 +196,6 @@ SELECT
     CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER) AS raw_balance_minor
 FROM transaction_record
 WHERE account_id IN :accountIds
+  AND status = 'POSTED'
   AND financial_date <= :financialDate
 GROUP BY account_id;

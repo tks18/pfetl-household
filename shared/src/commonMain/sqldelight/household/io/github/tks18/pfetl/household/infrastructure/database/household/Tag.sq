@@ -1,7 +1,4 @@
--- Canonical user-defined orthogonal tags.
--- Many-to-many `transaction_tag` relation referencing `transaction_record(transaction_id)`
--- (`ON DELETE CASCADE` for transaction, `ON DELETE RESTRICT` for tag) is intentionally
--- deferred to Phase 027 once `transaction_record` freezes its final PK/kind/status schema.
+-- Canonical user-defined orthogonal tags and active transaction-tag association relation.
 CREATE TABLE tag (
     tag_id TEXT NOT NULL PRIMARY KEY,
     name TEXT NOT NULL CHECK(length(trim(name)) > 0),
@@ -19,6 +16,16 @@ WHERE lifecycle = 'ACTIVE';
 
 CREATE INDEX idx_tag_lifecycle_visibility_sort
 ON tag(lifecycle, visible_in_selectors, sort_order ASC, tag_id ASC);
+
+CREATE TABLE transaction_tag (
+    transaction_id TEXT NOT NULL REFERENCES transaction_record(transaction_id) ON DELETE CASCADE,
+    tag_id TEXT NOT NULL REFERENCES tag(tag_id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL DEFAULT 0 CHECK(sort_order >= 0),
+    PRIMARY KEY(transaction_id, tag_id)
+);
+
+CREATE INDEX idx_transaction_tag_tag_id
+ON transaction_tag(tag_id, transaction_id);
 
 selectTagById:
 SELECT
@@ -132,3 +139,10 @@ SET
     lifecycle = 'ARCHIVED',
     updated_at_epoch_ms = :updatedAtEpochMs
 WHERE tag_id = :tagId;
+
+hasTagTransactionReferences:
+SELECT EXISTS(
+    SELECT 1
+    FROM transaction_tag
+    WHERE tag_id = :tagId
+);
