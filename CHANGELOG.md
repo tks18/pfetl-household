@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.6](https://github.com/tks18/pfetl-household/compare/v0.2.5...v0.2.6) (2026-12-05)
+
+
+### Features 🔥
+
+* **db:** add SQLDelight transfer pair schema, migration & repository ([b649280](https://github.com/tks18/pfetl-household/commit/b649280d077cdf736bb02bf661449be1c5df91df))
+* **transactions:** add transfer pair domain model & repository port ([67d7b3c](https://github.com/tks18/pfetl-household/commit/67d7b3c11228870979def8f612ae868963d9ca49))
+
+
+### Tests 🧪
+
+* **transactions:** add transfer pair unit & persistence tests ([427586f](https://github.com/tks18/pfetl-household/commit/427586f959534f46c165d0ae6f06b9cf5a03fff3))
+
+
+### Docs 📃
+
+* **plan:** mark phase 33 as completed ([00345ff](https://github.com/tks18/pfetl-household/commit/00345ffbc4477398b1f89856ca3e7718a7a3c011))
+
 ### [0.2.5](https://github.com/tks18/pfetl-household/compare/v0.2.4...v0.2.5) (2026-12-05)
 
 

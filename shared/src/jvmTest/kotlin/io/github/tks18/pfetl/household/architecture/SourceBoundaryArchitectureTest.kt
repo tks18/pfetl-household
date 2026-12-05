@@ -32,6 +32,7 @@ import io.github.tks18.pfetl.household.feature.transactions.application.EditOpen
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import java.io.File
@@ -814,7 +815,7 @@ class SourceBoundaryArchitectureTest {
                     .replace(Regex("//.*"), " ")
                     .replace(Regex("\"([^\"\\\\]|\\\\.)*\""), "\"\"")
             assertFalse(
-                Regex("\\b(REFUND|REBATE|CARD_PURCHASE|CARD_PAYMENT|INSTALLMENT|AUTOMATED|TransferPair)\\b")
+                Regex("\\b(REFUND|REBATE|CARD_PURCHASE|CARD_PAYMENT|INSTALLMENT|AUTOMATED)\\b")
                     .containsMatchIn(codeWithoutCommentsOrStrings),
                 "${file.name} must not introduce non-canonical kinds or future transfer/card concepts.",
             )
@@ -828,6 +829,7 @@ class SourceBoundaryArchitectureTest {
             (
                 TransactionRepository::class.java.methods +
                     TransactionReadRepository::class.java.methods +
+                    TransferRepository::class.java.methods +
                     SetOpeningBalanceUseCase::class.java.declaredMethods +
                     EditOpeningBalanceUseCase::class.java.declaredMethods +
                     CreateIncomeUseCase::class.java.declaredMethods +

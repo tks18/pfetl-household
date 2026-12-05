@@ -12,6 +12,7 @@ CREATE TABLE transaction_record (
     created_at_epoch_ms INTEGER NOT NULL,
     updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
     voided_at_epoch_ms INTEGER,
+    transfer_pair_id TEXT REFERENCES transfer_pair(transfer_pair_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
     CHECK(
         (status = 'POSTED' AND voided_at_epoch_ms IS NULL) OR
         (
@@ -62,6 +63,23 @@ ON transaction_record(kind, status, financial_date);
 CREATE INDEX idx_transaction_category_status_date
 ON transaction_record(category_id, status, financial_date);
 
+CREATE UNIQUE INDEX idx_transaction_transfer_pair_kind
+ON transaction_record(transfer_pair_id, kind);
+
+CREATE TRIGGER validate_transfer_link_insert
+BEFORE INSERT ON transaction_record
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transaction transfer link')
+    WHERE (new.transfer_pair_id IS NOT NULL) <> (new.kind IN ('TRANSFER_OUT', 'TRANSFER_IN'));
+END;
+
+CREATE TRIGGER validate_transfer_link_update
+BEFORE UPDATE OF transfer_pair_id, kind ON transaction_record
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transaction transfer link')
+    WHERE (new.transfer_pair_id IS NOT NULL) <> (new.kind IN ('TRANSFER_OUT', 'TRANSFER_IN'));
+END;
+
 selectTransactionById:
 SELECT
     transaction_id,
@@ -76,7 +94,8 @@ SELECT
     account_delta_minor,
     created_at_epoch_ms,
     updated_at_epoch_ms,
-    voided_at_epoch_ms
+    voided_at_epoch_ms,
+    transfer_pair_id
 FROM transaction_record
 WHERE transaction_id = :transactionId;
 
@@ -94,7 +113,8 @@ SELECT
     account_delta_minor,
     created_at_epoch_ms,
     updated_at_epoch_ms,
-    voided_at_epoch_ms
+    voided_at_epoch_ms,
+    transfer_pair_id
 FROM transaction_record
 WHERE account_id = :accountId
   AND kind = 'OPENING_BALANCE'
@@ -114,7 +134,8 @@ INSERT INTO transaction_record(
     account_delta_minor,
     created_at_epoch_ms,
     updated_at_epoch_ms,
-    voided_at_epoch_ms
+    voided_at_epoch_ms,
+    transfer_pair_id
 )
 VALUES (
     :transactionId,
@@ -129,7 +150,8 @@ VALUES (
     :accountDeltaMinor,
     :createdAtEpochMs,
     :updatedAtEpochMs,
-    :voidedAtEpochMs
+    :voidedAtEpochMs,
+    :transferPairId
 );
 
 updateTransaction:

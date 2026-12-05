@@ -21,10 +21,12 @@ import io.github.tks18.pfetl.household.feature.transactions.application.EditOpen
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.ExactArithmetic
@@ -39,6 +41,7 @@ import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.infrastructure.database.DatabaseKind
 import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadOnlyDriverFactory
 import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadWriteDriverFactory
+import io.github.tks18.pfetl.household.infrastructure.database.household.TransactionQueries
 import io.github.tks18.pfetl.household.infrastructure.database.household.generated.HouseholdDatabase
 import io.github.tks18.pfetl.household.infrastructure.database.runDatabaseCall
 import kotlinx.coroutines.withContext
@@ -199,27 +202,14 @@ class SqlDelightTransactionRepository(
 
     override suspend fun insert(record: TransactionRecord): AppResult<Unit> =
         withContext(dispatchers.io) {
+            if (record.kind.isTransfer) return@withContext transferLegMutationFailure()
             runTransactionWriteCallWithResult(
                 operation = "transaction.insert",
                 transactionId = record.id,
                 accountId = record.accountId,
             ) {
                 database.transactionWithResult {
-                    database.transactionQueries.insertTransaction(
-                        transactionId = record.id.value,
-                        kind = record.kind.toDatabaseToken(),
-                        status = record.status.toDatabaseToken(),
-                        financialDate = record.financialDate.toIsoString(),
-                        occurredAtEpochMs = record.occurredAt?.value,
-                        accountId = record.accountId.value,
-                        currencyId = record.currencyId.value,
-                        categoryId = record.categoryId?.value,
-                        enteredMinorUnits = record.enteredMinorUnits,
-                        accountDeltaMinor = record.accountDeltaMinor,
-                        createdAtEpochMs = record.createdAt.value,
-                        updatedAtEpochMs = record.updatedAt.value,
-                        voidedAtEpochMs = record.voidedAt?.value,
-                    )
+                    database.transactionQueries.insertRecord(record)
                     AppResult.Success(Unit)
                 }
             }
@@ -246,6 +236,9 @@ class SqlDelightTransactionRepository(
                                     ),
                                 ),
                             )
+                    if (existing.transfer_pair_id != null || record.kind.isTransfer) {
+                        rollback(transferLegMutationFailure())
+                    }
                     if (existing.status != "POSTED") {
                         rollback(
                             AppResult.Failure(
@@ -334,6 +327,7 @@ class SqlDelightTransactionRepository(
                                     ),
                                 ),
                             )
+                    if (existingRow.transfer_pair_id != null) rollback(transferLegMutationFailure())
                     val voidedDomain =
                         when (val result = existingRow.toDomain().markVoided(voidedAt)) {
                             is AppResult.Success -> result.value
@@ -605,6 +599,7 @@ class TransactionReadSession internal constructor(
 class TransactionWriteSession internal constructor(
     private val driver: SqlDriver,
     val transactions: TransactionRepository,
+    val transfers: TransferRepository,
     val accounts: AccountRepository,
     val currencies: CurrencyRepository,
     val categories: CategoryReadRepository,
@@ -688,6 +683,7 @@ fun openTransactionWriteSession(
             TransactionWriteSession(
                 driver = driver,
                 transactions = SqlDelightTransactionRepository(driver = driver, dispatchers = dispatchers),
+                transfers = SqlDelightTransferRepository(driver = driver, dispatchers = dispatchers),
                 accounts = SqlDelightAccountRepository(driver = driver, dispatchers = dispatchers),
                 currencies =
                     SqlDelightCurrencyRepository(
@@ -701,7 +697,35 @@ fun openTransactionWriteSession(
             )
         }
 
-private inline fun <T> runTransactionWriteCallWithResult(
+internal fun TransactionQueries.insertRecord(record: TransactionRecord) {
+    insertTransaction(
+        transactionId = record.id.value,
+        kind = record.kind.toDatabaseToken(),
+        status = record.status.toDatabaseToken(),
+        financialDate = record.financialDate.toIsoString(),
+        occurredAtEpochMs = record.occurredAt?.value,
+        accountId = record.accountId.value,
+        currencyId = record.currencyId.value,
+        categoryId = record.categoryId?.value,
+        enteredMinorUnits = record.enteredMinorUnits,
+        accountDeltaMinor = record.accountDeltaMinor,
+        createdAtEpochMs = record.createdAt.value,
+        updatedAtEpochMs = record.updatedAt.value,
+        voidedAtEpochMs = record.voidedAt?.value,
+        transferPairId = record.transferPairId?.value,
+    )
+}
+
+private fun transferLegMutationFailure(): AppResult.Failure =
+    AppResult.Failure(
+        AppError.Validation(
+            field = "transferPair",
+            reason = ValidationReason.INVALID_STATE,
+            message = "Transfer legs can only be written through their aggregate.",
+        ),
+    )
+
+internal inline fun <T> runTransactionWriteCallWithResult(
     operation: String,
     transactionId: TransactionId?,
     accountId: AccountId?,
@@ -758,6 +782,16 @@ private inline fun <T> runTransactionWriteCallWithResult(
                 )
             }
 
+            message.contains("Invalid transfer pair legs") -> {
+                AppResult.Failure(
+                    AppError.Validation(
+                        field = "transferPair",
+                        reason = ValidationReason.INVALID_STATE,
+                        message = "Transfer legs must match their accounts and the pair.",
+                    ),
+                )
+            }
+
             message.contains("CHECK", ignoreCase = true) -> {
                 AppResult.Failure(
                     AppError.Validation(
@@ -779,7 +813,7 @@ private inline fun <T> runTransactionWriteCallWithResult(
         }
     }
 
-private fun TransactionRow.toDomain(): TransactionRecord {
+internal fun TransactionRow.toDomain(): TransactionRecord {
     val parsedId =
         when (val result = TransactionId.parse(transaction_id)) {
             is AppResult.Success -> result.value
@@ -825,6 +859,8 @@ private fun TransactionRow.toDomain(): TransactionRecord {
         enteredMinorUnits = entered_minor_units,
         accountDeltaMinor = account_delta_minor,
     )
+    val pairId = transfer_pair_id?.let(TransferPairId::fromTrusted)
+    check(parsedKind.isTransfer == (pairId != null)) { "Corrupt transfer pair link in transaction_record." }
     return TransactionRecord(
         id = parsedId,
         kind = parsedKind,
@@ -839,6 +875,7 @@ private fun TransactionRow.toDomain(): TransactionRecord {
         createdAt = createdAt,
         updatedAt = updatedAt,
         voidedAt = voidedAt,
+        transferPairId = pairId,
     )
 }
 

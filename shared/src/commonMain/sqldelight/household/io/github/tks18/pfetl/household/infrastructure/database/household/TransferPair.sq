@@ -1,0 +1,45 @@
+CREATE TABLE transfer_pair (
+    transfer_pair_id TEXT NOT NULL PRIMARY KEY,
+    transfer_out_transaction_id TEXT NOT NULL UNIQUE REFERENCES transaction_record(transaction_id) ON DELETE RESTRICT,
+    transfer_in_transaction_id TEXT NOT NULL UNIQUE REFERENCES transaction_record(transaction_id) ON DELETE RESTRICT,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    CHECK(transfer_out_transaction_id <> transfer_in_transaction_id),
+    CHECK(transfer_pair_id <> transfer_out_transaction_id AND transfer_pair_id <> transfer_in_transaction_id)
+);
+
+CREATE TRIGGER validate_transfer_pair_insert
+BEFORE INSERT ON transfer_pair
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transfer pair legs')
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM transaction_record AS outgoing
+        JOIN transaction_record AS incoming ON incoming.transaction_id = new.transfer_in_transaction_id
+        JOIN account AS source_account ON source_account.account_id = outgoing.account_id
+        JOIN account AS destination_account ON destination_account.account_id = incoming.account_id
+        WHERE outgoing.transaction_id = new.transfer_out_transaction_id
+          AND outgoing.kind = 'TRANSFER_OUT'
+          AND incoming.kind = 'TRANSFER_IN'
+          AND outgoing.status = 'POSTED'
+          AND incoming.status = 'POSTED'
+          AND outgoing.transfer_pair_id = new.transfer_pair_id
+          AND incoming.transfer_pair_id = new.transfer_pair_id
+          AND outgoing.account_id <> incoming.account_id
+          AND outgoing.currency_id = source_account.currency_id
+          AND incoming.currency_id = destination_account.currency_id
+          AND outgoing.currency_id = incoming.currency_id
+          AND outgoing.entered_minor_units = incoming.entered_minor_units
+    );
+END;
+
+insertTransferPair:
+INSERT INTO transfer_pair(
+    transfer_pair_id, transfer_out_transaction_id, transfer_in_transaction_id, created_at_epoch_ms, updated_at_epoch_ms
+)
+VALUES (:transferPairId, :transferOutTransactionId, :transferInTransactionId, :createdAtEpochMs, :updatedAtEpochMs);
+
+selectTransferPair:
+SELECT *
+FROM transfer_pair
+WHERE transfer_pair_id = :transferPairId;
