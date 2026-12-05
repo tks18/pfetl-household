@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +36,8 @@ internal fun TransactionsPlaceholderScreen(
     modifier: Modifier = Modifier,
     onAddIncome: () -> Unit = {},
     showSavedIncomeBanner: Boolean = false,
+    onAddExpense: () -> Unit = {},
+    showSavedExpenseBanner: Boolean = false,
 ) {
     val spacing = HouseholdTheme.spacing
     val dimensions = HouseholdTheme.dimensions
@@ -56,14 +59,30 @@ internal fun TransactionsPlaceholderScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (showSavedIncomeBanner) {
+                    if (showSavedIncomeBanner || showSavedExpenseBanner) {
+                        val bannerContainer =
+                            if (showSavedExpenseBanner) {
+                                financeColors.expenseContainer
+                            } else {
+                                financeColors.incomeContainer
+                            }
+                        val bannerColor =
+                            if (showSavedExpenseBanner) {
+                                financeColors.onExpenseContainer
+                            } else {
+                                financeColors.onIncomeContainer
+                            }
+                        val bannerText =
+                            if (showSavedExpenseBanner) {
+                                R.string.transactions_expense_saved_banner
+                            } else {
+                                R.string.transactions_income_saved_banner
+                            }
+                        val tagSuffix = if (showSavedExpenseBanner) "expense" else "income"
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = financeColors.incomeContainer,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("transactions_income_saved_banner"),
+                            color = bannerContainer,
+                            modifier = Modifier.fillMaxWidth().testTag("transactions_${tagSuffix}_saved_banner"),
                         ) {
                             Row(
                                 modifier =
@@ -77,12 +96,12 @@ internal fun TransactionsPlaceholderScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = null,
-                                    tint = financeColors.onIncomeContainer,
+                                    tint = bannerColor,
                                 )
                                 Text(
-                                    text = stringResource(R.string.transactions_income_saved_banner),
+                                    text = stringResource(bannerText),
                                     style = typographyRoles.supportingText,
-                                    color = financeColors.onIncomeContainer,
+                                    color = bannerColor,
                                 )
                             }
                         }
@@ -95,7 +114,7 @@ internal fun TransactionsPlaceholderScreen(
                         statusLabel = stringResource(R.string.shell_placeholder_badge),
                     )
 
-                    Button(
+                    FilledTonalButton(
                         onClick = onAddIncome,
                         modifier =
                             Modifier
@@ -109,6 +128,19 @@ internal fun TransactionsPlaceholderScreen(
                         )
                         Spacer(modifier = Modifier.width(spacing.sm))
                         Text(text = stringResource(R.string.transactions_add_income_cta))
+                    }
+
+                    Button(
+                        onClick = onAddExpense,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                                .testTag("transactions_add_expense_button"),
+                    ) {
+                        Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(spacing.sm))
+                        Text(text = stringResource(R.string.transactions_add_expense_cta))
                     }
                 }
             }

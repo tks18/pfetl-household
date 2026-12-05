@@ -2,6 +2,8 @@ package io.github.tks18.pfetl.household.android.di
 
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider
+import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseEntryViewModel
+import io.github.tks18.pfetl.household.android.feature.transactions.expense.loadExpenseEntryOptions
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryDependencies
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
 import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
@@ -44,6 +46,7 @@ import io.github.tks18.pfetl.household.platform.contract.platformHouseholdClock
 import io.github.tks18.pfetl.household.platform.contract.platformIdGenerator
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Manual constructor-based composition root for the authoritative Android application.
@@ -226,6 +229,27 @@ class AndroidAppGraph(
             },
             clock = clock,
         )
+
+    internal fun createExpenseEntryViewModelFactory(): ViewModelProvider.Factory =
+        ExpenseEntryViewModel.Factory(
+            loadOptions = {
+                withExpenseSession { session ->
+                    loadExpenseEntryOptions(session.accounts, session.currencies, session.categories)
+                }
+            },
+            createExpense = { command -> withExpenseSession { session -> session.createExpense(command) } },
+            clock = clock,
+        )
+
+    private suspend fun <T> withExpenseSession(
+        block: suspend (TransactionWriteSession) -> AppResult<T>,
+    ): AppResult<T> =
+        withContext(dispatchers.io) {
+            when (val session = openTransactionSession()) {
+                is AppResult.Success -> session.value.use { block(it) }
+                is AppResult.Failure -> session
+            }
+        }
 
     companion object {
         fun create(
