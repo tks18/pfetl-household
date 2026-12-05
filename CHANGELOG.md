@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.2](https://github.com/tks18/pfetl-household/compare/v0.2.1...v0.2.2) (2026-12-05)
+
+
+### Features 🔥
+
+* **android:** add exact money parser and income entry state ([b12163a](https://github.com/tks18/pfetl-household/commit/b12163a7708748f52417ee3cdeae38fcd67c251f))
+* **android:** implement income entry UI, route, and navigation ([7ae0f0d](https://github.com/tks18/pfetl-household/commit/7ae0f0d44b78171c1314e05c8f667c5be4b87783))
+
+
+### Tests 🧪
+
+* **android:** add income entry unit, UI, device, and golden tests ([627d82d](https://github.com/tks18/pfetl-household/commit/627d82dc69562a7a4d7a6093cb775a09fbfad4b8))
+
+
+### Docs 📃
+
+* **plan:** mark phase 029 complete ([155f5a8](https://github.com/tks18/pfetl-household/commit/155f5a80db7aab304c204938078723bbe2e48e3f))
+
 ### [0.2.1](https://github.com/tks18/pfetl-household/compare/v0.2.0...v0.2.1) (2026-12-05)
 
 
