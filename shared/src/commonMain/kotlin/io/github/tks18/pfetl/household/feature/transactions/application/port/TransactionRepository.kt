@@ -31,10 +31,19 @@ interface TransactionReadRepository {
 }
 
 /**
- * Authoritative read/write persistence port for canonical opening-balance ledger records.
+ * Authoritative read/write persistence port for canonical ledger transactions.
  * Restricted to the authoritative Android writer platform.
  */
 interface TransactionRepository : TransactionReadRepository {
+    suspend fun insert(record: TransactionRecord): AppResult<Unit>
+
+    suspend fun update(record: TransactionRecord): AppResult<TransactionRecord>
+
+    suspend fun void(
+        id: TransactionId,
+        voidedAt: EpochMillis,
+    ): AppResult<TransactionRecord>
+
     suspend fun insertOpeningBalance(record: TransactionRecord): AppResult<Unit>
 
     suspend fun updateOpeningBalancePreservingId(

@@ -16,6 +16,7 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifec
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountPosition
+import io.github.tks18.pfetl.household.feature.categories.data.SqlDelightCategoryReadRepository
 import io.github.tks18.pfetl.household.feature.categories.data.SqlDelightCategoryRepository
 import io.github.tks18.pfetl.household.feature.categories.domain.Category
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
@@ -31,6 +32,9 @@ import io.github.tks18.pfetl.household.feature.tags.data.SqlDelightTagRepository
 import io.github.tks18.pfetl.household.feature.tags.domain.Tag
 import io.github.tks18.pfetl.household.feature.tags.domain.TagId
 import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
+import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransaction
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
@@ -41,6 +45,7 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKi
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
+import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
@@ -315,6 +320,68 @@ class AndroidHostTransactionPersistenceTest {
                         bindString(0, inr.id.value)
                     }
                 }
+
+                // Verify Phase 028 CreateIncomeUseCase + void on Android host SQLite
+                val salaryCategory =
+                    Category(
+                        id = CategoryId.fromTrusted("50000000-0000-0000-0000-000000000002"),
+                        kind = CategoryKind.INCOME,
+                        name = "Cashback",
+                        parentId = null,
+                        sortOrder = 0,
+                        lifecycle = CategoryLifecycle.ACTIVE,
+                        visibleInSelectors = true,
+                        createdAt = EpochMillis(500L),
+                        updatedAt = EpochMillis(500L),
+                    )
+                assertIs<AppResult.Success<Unit>>(categoryRepo.insert(salaryCategory))
+                val categoryReadRepo = SqlDelightCategoryReadRepository(driver, dispatchers)
+                var incomeCounter = 10
+                val incomeIdGen =
+                    IdGenerator {
+                        val suffix = (incomeCounter++).toString().padStart(12, '0')
+                        "40000000-0000-0000-0000-$suffix"
+                    }
+                val createIncome =
+                    CreateIncomeUseCase(
+                        transactions = transactionRepo,
+                        accounts = accountRepo,
+                        currencies = currencyRepo,
+                        categories = categoryReadRepo,
+                        idGenerator = incomeIdGen,
+                        clock = clock,
+                    )
+                clock.nowMillis = EpochMillis(2_600L)
+                val createdIncome =
+                    assertIs<AppResult.Success<CreatedTransaction>>(
+                        createIncome(
+                            CreateIncomeCommand(
+                                accountId = cardAccount.id,
+                                categoryId = salaryCategory.id,
+                                amount = MoneyAmount(1_000L, inr.code),
+                                financialDate = HouseholdDate(2025, 1, 4),
+                            ),
+                        ),
+                    ).value
+                assertTrue(assertIs<AppResult.Success<Boolean>>(categoryReadRepo.isReferenced(salaryCategory.id)).value)
+                assertEquals(
+                    -4_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        balanceService.getPosition(cardAccount.id),
+                    ).value.rawBalance.minorUnits,
+                )
+
+                val voidedIncome =
+                    assertIs<AppResult.Success<TransactionRecord>>(
+                        transactionRepo.void(createdIncome.transactionId, EpochMillis(2_800L)),
+                    ).value
+                assertEquals(TransactionStatus.VOIDED, voidedIncome.status)
+                assertEquals(
+                    -5_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        balanceService.getPosition(cardAccount.id),
+                    ).value.rawBalance.minorUnits,
+                )
 
                 clock.nowMillis = EpochMillis(3_000L)
                 assertIs<AppResult.Success<Account>>(ArchiveAccountUseCase(accountRepo, clock)(cardAccount.id))

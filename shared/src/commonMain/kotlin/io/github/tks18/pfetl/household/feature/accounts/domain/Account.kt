@@ -72,6 +72,35 @@ data class Account(
             )
         }
 
+    /**
+     * Enforces selector eligibility for new user-created transaction entries (e.g., income, expense).
+     * Requires both [AccountLifecycle.ACTIVE] and [visibleInSelectors]; [includeInTotals] never blocks
+     * transaction creation.
+     */
+    fun requireSelectableForNewUserEntry(field: String = "accountId"): AppResult<Account> =
+        when {
+            !isActive ->
+                AppResult.Failure(
+                    AppError.Validation(
+                        field = field,
+                        reason = ValidationReason.INVALID_STATE,
+                        message = "Archived account '${id.value}' cannot be used for new financial activity.",
+                    ),
+                )
+
+            !visibleInSelectors ->
+                AppResult.Failure(
+                    AppError.Validation(
+                        field = field,
+                        reason = ValidationReason.INVALID_STATE,
+                        message =
+                            "Hidden account '${id.value}' is not visible in selectors for new transactions.",
+                    ),
+                )
+
+            else -> AppResult.Success(this)
+        }
+
     companion object {
         const val MAX_NAME_LENGTH: Int = 60
         private val WHITESPACE_RUN_REGEX: Regex = Regex("\\s+")

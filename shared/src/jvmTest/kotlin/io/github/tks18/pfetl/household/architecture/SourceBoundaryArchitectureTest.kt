@@ -26,6 +26,7 @@ import io.github.tks18.pfetl.household.feature.tags.application.ReorderTagsUseCa
 import io.github.tks18.pfetl.household.feature.tags.application.SetTagVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.tags.application.port.TagReadRepository
 import io.github.tks18.pfetl.household.feature.tags.application.port.TagRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
@@ -827,7 +828,8 @@ class SourceBoundaryArchitectureTest {
                 TransactionRepository::class.java.methods +
                     TransactionReadRepository::class.java.methods +
                     SetOpeningBalanceUseCase::class.java.declaredMethods +
-                    EditOpeningBalanceUseCase::class.java.declaredMethods
+                    EditOpeningBalanceUseCase::class.java.declaredMethods +
+                    CreateIncomeUseCase::class.java.declaredMethods
             ).map { it.name.lowercase() }
         val forbiddenMethods =
             txApiMethods.filter { name ->
@@ -837,6 +839,58 @@ class SourceBoundaryArchitectureTest {
             emptyList(),
             forbiddenMethods,
             "Transaction ports and use cases must expose no hard-delete methods.",
+        )
+
+        val repoMethodNames = TransactionRepository::class.java.declaredMethods.map { it.name }
+        assertTrue(
+            repoMethodNames.any { it == "insert" } &&
+                repoMethodNames.any { it == "update" } &&
+                repoMethodNames.any { it == "void" || it.startsWith("void-") },
+            "Canonical TransactionRepository must expose insert, update, and void.",
+        )
+
+        assertTrue(
+            txSq.contains("insertTransaction:") &&
+                txSq.contains("updateTransaction:") &&
+                txSq.contains("voidTransaction:"),
+            "Transaction.sq must define canonical insertTransaction, updateTransaction, and voidTransaction queries.",
+        )
+
+        val commonMainDir = File(repoRoot, "shared/src/commonMain/kotlin")
+        val commonMainText =
+            commonMainDir
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .joinToString("\n") { it.readText() }
+        assertFalse(
+            Regex("\\b(IncomeRepository|ExpenseRepository|CardTransactionRepository)\\b")
+                .containsMatchIn(commonMainText),
+            "Must use one canonical TransactionRepository instead of kind-specific repositories.",
+        )
+
+        val sqldelightDir = File(repoRoot, "shared/src/commonMain/sqldelight")
+        val allSqText =
+            sqldelightDir
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "sq" }
+                .joinToString("\n") { it.readText() }
+        assertFalse(
+            Regex("\\bCREATE\\s+TABLE\\s+income\\b", RegexOption.IGNORE_CASE).containsMatchIn(allSqText),
+            "Must not introduce an income-specific SQLite table.",
+        )
+
+        val incomeUseCasesFile =
+            File(
+                repoRoot,
+                "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/" +
+                    "feature/transactions/application/IncomeUseCases.kt",
+            )
+        assertTrue(incomeUseCasesFile.exists(), "Expected IncomeUseCases.kt.")
+        val incomeUseCasesText = incomeUseCasesFile.readText()
+        assertTrue(
+            incomeUseCasesText.contains("TransactionPolicy") &&
+                incomeUseCasesText.contains("validateAndDerive("),
+            "CreateIncomeUseCase must delegate sign and delta derivation to TransactionPolicy.",
         )
     }
 
@@ -970,6 +1024,9 @@ internal object SourceBoundaryValidator {
             "openTransactionWriteSession",
             "SetOpeningBalanceUseCase",
             "EditOpeningBalanceUseCase",
+            "CreateIncomeUseCase",
+            "CreateIncomeCommand",
+            "CreatedTransaction",
             "CategoryRepository",
             "SqlDelightCategoryRepository",
             "CategoryWriteSession",

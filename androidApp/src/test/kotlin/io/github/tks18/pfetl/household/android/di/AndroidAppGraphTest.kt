@@ -22,9 +22,13 @@ import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.tags.domain.Tag
 import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransaction
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
@@ -418,6 +422,57 @@ class AndroidAppGraphTest {
                     listOf(hiddenGroceries),
                     (it.tags.listActive() as AppResult.Success<List<Tag>>).value,
                 )
+            }
+        }
+
+        val incomeAccountSession = (graph.openAccountSession() as AppResult.Success).value
+        val incomeAccount =
+            incomeAccountSession.use {
+                runBlocking {
+                    val activeGroupId =
+                        (it.accountGroups.listActive() as AppResult.Success<List<AccountGroup>>).value.first().id
+                    val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+                    (
+                        it.createAccount(
+                            name = "Salary Bank",
+                            groupId = activeGroupId,
+                            currencyId = inrId,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.STANDARD,
+                            sortOrder = 1,
+                        ) as AppResult.Success<Account>
+                    ).value
+                }
+            }
+
+        val incomeTxSession = (graph.openTransactionSession() as AppResult.Success).value
+        incomeTxSession.use {
+            runBlocking {
+                val salaryCategory =
+                    (
+                        it.categories.listSelectableRoots(CategoryKind.INCOME) as AppResult.Success<List<Category>>
+                    ).value.first()
+                val created =
+                    (
+                        it.createIncome(
+                            CreateIncomeCommand(
+                                accountId = incomeAccount.id,
+                                categoryId = salaryCategory.id,
+                                amount = MoneyAmount(1_000L, CurrencyCode.fromTrusted("INR")),
+                                financialDate = HouseholdDate(2025, 1, 5),
+                            ),
+                        ) as AppResult.Success<CreatedTransaction>
+                    ).value
+                val saved =
+                    (it.transactions.get(created.transactionId) as AppResult.Success<TransactionRecord?>).value
+                assertNotNull(saved)
+                assertEquals(TransactionKind.INCOME, saved?.kind)
+                assertEquals(TransactionStatus.POSTED, saved?.status)
+                assertEquals(1_000L, saved?.accountDeltaMinor)
+
+                val position =
+                    (it.accountBalances.getPosition(incomeAccount.id) as AppResult.Success<AccountPosition>).value
+                assertEquals(1_000L, position.rawBalance.minorUnits)
             }
         }
     }
