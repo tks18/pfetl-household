@@ -108,11 +108,14 @@ class SqlDelightCategoryReadRepository(
     override suspend fun isReferenced(id: CategoryId): AppResult<Boolean> =
         withContext(dispatchers.io) {
             runDatabaseCall("category.isReferenced") {
-                // In Phase 024 only parent-child category links reference categories; Phase 028+ extends
-                // this predicate once transaction_record gains category_id.
-                database.categoryQueries
-                    .hasChildCategories(parentCategoryId = id.value)
-                    .executeAsOne()
+                database.transactionWithResult {
+                    database.categoryQueries
+                        .hasChildCategories(parentCategoryId = id.value)
+                        .executeAsOne() ||
+                        database.transactionQueries
+                            .hasCategoryTransactions(categoryId = id.value)
+                            .executeAsOne()
+                }
             }
         }
 }

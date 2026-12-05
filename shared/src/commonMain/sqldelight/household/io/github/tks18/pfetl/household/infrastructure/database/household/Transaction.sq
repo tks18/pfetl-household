@@ -100,6 +100,68 @@ WHERE account_id = :accountId
   AND kind = 'OPENING_BALANCE'
   AND status = 'POSTED';
 
+insertTransaction:
+INSERT INTO transaction_record(
+    transaction_id,
+    kind,
+    status,
+    financial_date,
+    occurred_at_epoch_ms,
+    account_id,
+    currency_id,
+    category_id,
+    entered_minor_units,
+    account_delta_minor,
+    created_at_epoch_ms,
+    updated_at_epoch_ms,
+    voided_at_epoch_ms
+)
+VALUES (
+    :transactionId,
+    :kind,
+    :status,
+    :financialDate,
+    :occurredAtEpochMs,
+    :accountId,
+    :currencyId,
+    :categoryId,
+    :enteredMinorUnits,
+    :accountDeltaMinor,
+    :createdAtEpochMs,
+    :updatedAtEpochMs,
+    :voidedAtEpochMs
+);
+
+updateTransaction:
+UPDATE transaction_record
+SET
+    financial_date = :financialDate,
+    occurred_at_epoch_ms = :occurredAtEpochMs,
+    account_id = :accountId,
+    currency_id = :currencyId,
+    category_id = :categoryId,
+    entered_minor_units = :enteredMinorUnits,
+    account_delta_minor = :accountDeltaMinor,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE transaction_id = :transactionId
+  AND status = 'POSTED';
+
+voidTransaction:
+UPDATE transaction_record
+SET
+    status = 'VOIDED',
+    voided_at_epoch_ms = :voidedAtEpochMs,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE transaction_id = :transactionId
+  AND status = 'POSTED';
+
+hasCategoryTransactions:
+SELECT EXISTS(
+    SELECT 1
+    FROM transaction_record
+    WHERE category_id = :categoryId
+);
+
 insertOpeningBalance:
 INSERT INTO transaction_record(
     transaction_id,

@@ -7,12 +7,15 @@ import io.github.tks18.pfetl.household.feature.accounts.application.port.Account
 import io.github.tks18.pfetl.household.feature.accounts.data.SqlDelightAccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.SqlDelightAccountRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryReadRepository
+import io.github.tks18.pfetl.household.feature.categories.data.SqlDelightCategoryReadRepository
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
@@ -192,6 +195,162 @@ class SqlDelightTransactionRepository(
     override suspend fun selectRawBalancesMinorForAllAccounts(
         asOfDate: HouseholdDate?,
     ): AppResult<Map<AccountId, Long>> = readDelegate.selectRawBalancesMinorForAllAccounts(asOfDate = asOfDate)
+
+    override suspend fun insert(record: TransactionRecord): AppResult<Unit> =
+        withContext(dispatchers.io) {
+            runTransactionWriteCallWithResult(
+                operation = "transaction.insert",
+                transactionId = record.id,
+                accountId = record.accountId,
+            ) {
+                database.transactionWithResult {
+                    database.transactionQueries.insertTransaction(
+                        transactionId = record.id.value,
+                        kind = record.kind.toDatabaseToken(),
+                        status = record.status.toDatabaseToken(),
+                        financialDate = record.financialDate.toIsoString(),
+                        occurredAtEpochMs = record.occurredAt?.value,
+                        accountId = record.accountId.value,
+                        currencyId = record.currencyId.value,
+                        categoryId = record.categoryId?.value,
+                        enteredMinorUnits = record.enteredMinorUnits,
+                        accountDeltaMinor = record.accountDeltaMinor,
+                        createdAtEpochMs = record.createdAt.value,
+                        updatedAtEpochMs = record.updatedAt.value,
+                        voidedAtEpochMs = record.voidedAt?.value,
+                    )
+                    AppResult.Success(Unit)
+                }
+            }
+        }
+
+    override suspend fun update(record: TransactionRecord): AppResult<TransactionRecord> =
+        withContext(dispatchers.io) {
+            runTransactionWriteCallWithResult(
+                operation = "transaction.update",
+                transactionId = record.id,
+                accountId = record.accountId,
+            ) {
+                database.transactionWithResult {
+                    val existing =
+                        database.transactionQueries
+                            .selectTransactionById(transactionId = record.id.value)
+                            .executeAsOneOrNull()
+                            ?: rollback(
+                                AppResult.Failure(
+                                    AppError.NotFound(
+                                        entityKind = "Transaction",
+                                        identifier = record.id.value,
+                                        message = "Transaction '${record.id.value}' does not exist.",
+                                    ),
+                                ),
+                            )
+                    if (existing.status != "POSTED") {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "status",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "VOIDED transaction '${record.id.value}' cannot be updated.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (record.status != TransactionStatus.POSTED) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "status",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Use void() to transition transaction '${record.id.value}' to VOIDED.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (existing.kind != record.kind.toDatabaseToken()) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "kind",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transaction kind '${existing.kind}' cannot be changed during update.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (record.updatedAt.value < existing.created_at_epoch_ms) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "updatedAt",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transaction updatedAt must not precede createdAt.",
+                                ),
+                            ),
+                        )
+                    }
+                    database.transactionQueries.updateTransaction(
+                        financialDate = record.financialDate.toIsoString(),
+                        occurredAtEpochMs = record.occurredAt?.value,
+                        accountId = record.accountId.value,
+                        currencyId = record.currencyId.value,
+                        categoryId = record.categoryId?.value,
+                        enteredMinorUnits = record.enteredMinorUnits,
+                        accountDeltaMinor = record.accountDeltaMinor,
+                        updatedAtEpochMs = record.updatedAt.value,
+                        transactionId = record.id.value,
+                    )
+                    val updatedRow =
+                        database.transactionQueries
+                            .selectTransactionById(transactionId = record.id.value)
+                            .executeAsOne()
+                    AppResult.Success(updatedRow.toDomain())
+                }
+            }
+        }
+
+    override suspend fun void(
+        id: TransactionId,
+        voidedAt: EpochMillis,
+    ): AppResult<TransactionRecord> =
+        withContext(dispatchers.io) {
+            runTransactionWriteCallWithResult(
+                operation = "transaction.void",
+                transactionId = id,
+                accountId = null,
+            ) {
+                database.transactionWithResult {
+                    val existingRow =
+                        database.transactionQueries
+                            .selectTransactionById(transactionId = id.value)
+                            .executeAsOneOrNull()
+                            ?: rollback(
+                                AppResult.Failure(
+                                    AppError.NotFound(
+                                        entityKind = "Transaction",
+                                        identifier = id.value,
+                                        message = "Transaction '${id.value}' does not exist.",
+                                    ),
+                                ),
+                            )
+                    val voidedDomain =
+                        when (val result = existingRow.toDomain().markVoided(voidedAt)) {
+                            is AppResult.Success -> result.value
+                            is AppResult.Failure -> rollback(result)
+                        }
+                    database.transactionQueries.voidTransaction(
+                        voidedAtEpochMs = voidedDomain.voidedAt?.value,
+                        updatedAtEpochMs = voidedDomain.updatedAt.value,
+                        transactionId = id.value,
+                    )
+                    val updatedRow =
+                        database.transactionQueries
+                            .selectTransactionById(transactionId = id.value)
+                            .executeAsOne()
+                    AppResult.Success(updatedRow.toDomain())
+                }
+            }
+        }
 
     override suspend fun insertOpeningBalance(record: TransactionRecord): AppResult<Unit> {
         if (record.kind != TransactionKind.OPENING_BALANCE) {
@@ -439,14 +598,15 @@ class TransactionReadSession internal constructor(
 }
 
 /**
- * Encapsulated authoritative read/write session exposing [TransactionRepository], account/currency ports,
- * [AccountBalanceService], and explicit opening-balance use cases without leaking SQLDelight types.
+ * Encapsulated authoritative read/write session exposing [TransactionRepository], account/currency/category ports,
+ * [AccountBalanceService], opening-balance use cases, and income persistence without leaking SQLDelight types.
  */
 class TransactionWriteSession internal constructor(
     private val driver: SqlDriver,
     val transactions: TransactionRepository,
     val accounts: AccountRepository,
     val currencies: CurrencyRepository,
+    val categories: CategoryReadRepository,
     idGenerator: IdGenerator,
     clock: HouseholdClock,
 ) : AutoCloseable {
@@ -471,6 +631,16 @@ class TransactionWriteSession internal constructor(
             transactions = transactions,
             accounts = accounts,
             currencies = currencies,
+            clock = clock,
+        )
+
+    val createIncome: CreateIncomeUseCase =
+        CreateIncomeUseCase(
+            transactions = transactions,
+            accounts = accounts,
+            currencies = currencies,
+            categories = categories,
+            idGenerator = idGenerator,
             clock = clock,
         )
 
@@ -514,6 +684,7 @@ fun openTransactionWriteSession(
                         dispatchers = dispatchers,
                         clock = clock,
                     ),
+                categories = SqlDelightCategoryReadRepository(driver = driver, dispatchers = dispatchers),
                 idGenerator = idGenerator,
                 clock = clock,
             )
