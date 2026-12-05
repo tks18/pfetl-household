@@ -30,13 +30,10 @@ import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
-import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
-import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.data.SqlDelightTransactionRepository
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
-import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.result.ValidationReason
@@ -431,22 +428,35 @@ class JvmCategoryPersistenceTest {
                     assertIs<AppResult.Success<Unit>>(currencyRepo.insert(inr))
                     assertIs<AppResult.Success<Unit>>(groupRepo.insert(group))
                     assertIs<AppResult.Success<Unit>>(accountRepo.insert(account))
-                    val setOpening =
-                        SetOpeningBalanceUseCase(
-                            txRepo,
-                            accountRepo,
-                            currencyRepo,
-                            { "40000000-0000-0000-0000-000000000001" },
-                            clock,
-                        )
-                    assertIs<AppResult.Success<*>>(
-                        setOpening(
-                            SetOpeningBalanceCommand(
-                                accountId = account.id,
-                                financialDate = HouseholdDate(2025, 1, 1),
-                                rawBookBalance = MoneyAmount(10_000L, inr.code),
-                            ),
-                        ),
+                    // Seed v9 opening-balance row using the v9 10-column schema before migrating to v12
+                    driver.execute(
+                        null,
+                        """
+                        INSERT INTO transaction_record(
+                            transaction_id,
+                            kind,
+                            financial_date,
+                            occurred_at_epoch_ms,
+                            account_id,
+                            currency_id,
+                            entered_minor_units,
+                            account_delta_minor,
+                            created_at_epoch_ms,
+                            updated_at_epoch_ms
+                        ) VALUES (
+                            '40000000-0000-0000-0000-000000000001',
+                            'OPENING_BALANCE',
+                            '2025-01-01',
+                            NULL,
+                            '${account.id.value}',
+                            '${inr.id.value}',
+                            10000,
+                            10000,
+                            1000,
+                            1000
+                        );
+                        """.trimIndent(),
+                        0,
                     )
 
                     HouseholdDatabase.Schema.migrate(driver, 9L, HouseholdDatabase.Schema.version)

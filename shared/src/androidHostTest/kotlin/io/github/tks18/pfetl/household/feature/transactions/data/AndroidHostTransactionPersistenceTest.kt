@@ -3,6 +3,7 @@ package io.github.tks18.pfetl.household.feature.transactions.data
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
 import io.github.tks18.pfetl.household.feature.accounts.application.ArchiveAccountUseCase
 import io.github.tks18.pfetl.household.feature.accounts.data.SqlDelightAccountGroupRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.SqlDelightAccountRepository
@@ -14,18 +15,32 @@ import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountGroupLifecycle
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountLifecycle
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountPosition
+import io.github.tks18.pfetl.household.feature.categories.data.SqlDelightCategoryRepository
+import io.github.tks18.pfetl.household.feature.categories.domain.Category
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryLifecycle
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
+import io.github.tks18.pfetl.household.feature.tags.data.SqlDelightTagReadRepository
+import io.github.tks18.pfetl.household.feature.tags.data.SqlDelightTagRepository
+import io.github.tks18.pfetl.household.feature.tags.domain.Tag
+import io.github.tks18.pfetl.household.feature.tags.domain.TagId
+import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
+import io.github.tks18.pfetl.household.feature.transactions.domain.CanonicalTransactionPolicy
+import io.github.tks18.pfetl.household.feature.transactions.domain.DerivedTransactionSemantics
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
-import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
@@ -42,7 +57,10 @@ import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AndroidHostTransactionPersistenceTest {
     private val dispatchers =
@@ -53,12 +71,13 @@ class AndroidHostTransactionPersistenceTest {
         )
 
     @Test
-    fun openingBalanceCrudAndV8ToV9MigrationWorkOnAndroidHost() {
+    fun openingBalanceCrudAndV8ToV12MigrationWorkOnAndroidHost() {
         runBlocking {
             openInMemoryDriver().use { driver ->
                 driver.execute(
                     null,
-                    "CREATE TABLE household_platform_probe(probe_id TEXT NOT NULL PRIMARY KEY, text_value TEXT NOT NULL);",
+                    "CREATE TABLE household_platform_probe(" +
+                        "probe_id TEXT NOT NULL PRIMARY KEY, text_value TEXT NOT NULL);",
                     0,
                 )
                 HouseholdDatabase.Schema.migrate(driver, 1L, 8L)
@@ -107,7 +126,24 @@ class AndroidHostTransactionPersistenceTest {
                 assertIs<AppResult.Success<Unit>>(currencyRepo.insert(inr))
                 assertIs<AppResult.Success<Unit>>(accountRepo.insert(cardAccount))
 
-                HouseholdDatabase.Schema.migrate(driver, 8L, HouseholdDatabase.Schema.version)
+                // Migrate 8 -> 11 so transaction_record exists at v11, then seed an opening row before v12
+                HouseholdDatabase.Schema.migrate(driver, 8L, 11L)
+                driver.execute(
+                    null,
+                    """
+                    INSERT INTO transaction_record(
+                        transaction_id, kind, financial_date, occurred_at_epoch_ms,
+                        account_id, currency_id, entered_minor_units, account_delta_minor,
+                        created_at_epoch_ms, updated_at_epoch_ms
+                    ) VALUES (
+                        '40000000-0000-0000-0000-000000000001', 'OPENING_BALANCE', '2025-01-01', NULL,
+                        '${cardAccount.id.value}', '${inr.id.value}', -5000, -5000, 1000, 1000
+                    );
+                    """.trimIndent(),
+                    0,
+                )
+
+                HouseholdDatabase.Schema.migrate(driver, 11L, HouseholdDatabase.Schema.version)
 
                 val cols =
                     driver
@@ -127,56 +163,54 @@ class AndroidHostTransactionPersistenceTest {
                     listOf(
                         "transaction_id",
                         "kind",
+                        "status",
                         "financial_date",
                         "occurred_at_epoch_ms",
                         "account_id",
                         "currency_id",
+                        "category_id",
                         "entered_minor_units",
                         "account_delta_minor",
                         "created_at_epoch_ms",
                         "updated_at_epoch_ms",
+                        "voided_at_epoch_ms",
                     ),
                     cols,
                 )
 
-                var counter = 1
-                val idGen =
-                    IdGenerator {
-                        val suffix = (counter++).toString().padStart(12, '0')
-                        "40000000-0000-0000-0000-$suffix"
-                    }
                 val transactionRepo = SqlDelightTransactionRepository(driver, dispatchers)
-                val setOpening = SetOpeningBalanceUseCase(transactionRepo, accountRepo, currencyRepo, idGen, clock)
-                val editOpening = EditOpeningBalanceUseCase(transactionRepo, accountRepo, currencyRepo, clock)
-                val archiveAccount = ArchiveAccountUseCase(accountRepo, clock)
-
-                val created =
-                    assertIs<AppResult.Success<TransactionRecord>>(
-                        setOpening(
-                            SetOpeningBalanceCommand(
-                                accountId = cardAccount.id,
-                                financialDate = HouseholdDate(2025, 1, 1),
-                                rawBookBalance = MoneyAmount(-5_000L, inr.code),
-                            ),
-                        ),
+                val migratedOpening =
+                    assertIs<AppResult.Success<TransactionRecord?>>(
+                        transactionRepo.getOpeningBalanceByAccount(cardAccount.id),
                     ).value
-                assertEquals(-5_000L, created.accountDeltaMinor)
+                assertEquals(-5_000L, migratedOpening?.accountDeltaMinor)
+                assertEquals(TransactionStatus.POSTED, migratedOpening?.status)
+                assertNull(migratedOpening?.categoryId)
 
                 clock.nowMillis = EpochMillis(2_000L)
+                val editOpening = EditOpeningBalanceUseCase(transactionRepo, accountRepo, currencyRepo, clock)
                 val edited =
                     assertIs<AppResult.Success<TransactionRecord>>(
                         editOpening(
                             EditOpeningBalanceCommand(
                                 accountId = cardAccount.id,
-                                transactionId = created.id,
+                                transactionId = migratedOpening?.id,
                                 financialDate = HouseholdDate(2025, 1, 2),
                                 rawBookBalance = MoneyAmount(-4_500L, inr.code),
                             ),
                         ),
                     ).value
-                assertEquals(created.id, edited.id)
+                assertEquals(migratedOpening?.id, edited.id)
                 assertEquals(-4_500L, edited.accountDeltaMinor)
 
+                val setOpening =
+                    SetOpeningBalanceUseCase(
+                        transactionRepo,
+                        accountRepo,
+                        currencyRepo,
+                        { "40000000-0000-0000-0000-000000000099" },
+                        clock,
+                    )
                 val duplicate =
                     setOpening(
                         SetOpeningBalanceCommand(
@@ -186,6 +220,90 @@ class AndroidHostTransactionPersistenceTest {
                         ),
                     )
                 assertIs<AppError.Conflict>(assertIs<AppResult.Failure>(duplicate).error)
+
+                // Verify canonical EXPENSE + VOIDED exclusion + transaction_tag on Android host
+                val categoryRepo = SqlDelightCategoryRepository(driver, dispatchers)
+                val groceries =
+                    Category(
+                        id = CategoryId.fromTrusted("50000000-0000-0000-0000-000000000001"),
+                        kind = CategoryKind.EXPENSE,
+                        name = "Groceries",
+                        parentId = null,
+                        sortOrder = 0,
+                        lifecycle = CategoryLifecycle.ACTIVE,
+                        visibleInSelectors = true,
+                        createdAt = EpochMillis(500L),
+                        updatedAt = EpochMillis(500L),
+                    )
+                assertIs<AppResult.Success<Unit>>(categoryRepo.insert(groceries))
+
+                val expenseDelta =
+                    assertIs<AppResult.Success<DerivedTransactionSemantics>>(
+                        CanonicalTransactionPolicy.validateAndDerive(
+                            kind = TransactionKind.EXPENSE,
+                            enteredAmount = MoneyAmount(500L, inr.code),
+                            account = cardAccount,
+                            accountCurrency = inr,
+                            category = groceries,
+                        ),
+                    ).value
+                assertEquals(-500L, expenseDelta.accountDeltaMinor)
+
+                val postedExpenseId = "40000000-0000-0000-0000-000000000002"
+                val voidedExpenseId = "40000000-0000-0000-0000-000000000003"
+                driver.execute(
+                    null,
+                    """
+                    INSERT INTO transaction_record(
+                        transaction_id, kind, status, financial_date, occurred_at_epoch_ms,
+                        account_id, currency_id, category_id, entered_minor_units, account_delta_minor,
+                        created_at_epoch_ms, updated_at_epoch_ms, voided_at_epoch_ms
+                    ) VALUES
+                    (?, 'EXPENSE', 'POSTED', '2025-01-03', NULL, ?, ?, ?, 500, -500, 2000, 2000, NULL),
+                    (?, 'EXPENSE', 'VOIDED', '2025-01-03', NULL, ?, ?, ?, 1000, -1000, 2000, 2500, 2500);
+                    """.trimIndent(),
+                    8,
+                ) {
+                    bindString(0, postedExpenseId)
+                    bindString(1, cardAccount.id.value)
+                    bindString(2, inr.id.value)
+                    bindString(3, groceries.id.value)
+                    bindString(4, voidedExpenseId)
+                    bindString(5, cardAccount.id.value)
+                    bindString(6, inr.id.value)
+                    bindString(7, groceries.id.value)
+                }
+
+                val balanceService = AccountBalanceService(accountRepo, currencyRepo, transactionRepo)
+                val cardPos =
+                    assertIs<AppResult.Success<AccountPosition>>(balanceService.getPosition(cardAccount.id)).value
+                assertEquals(-5_000L, cardPos.rawBalance.minorUnits)
+                assertEquals(5_000L, cardPos.classificationAmount.minorUnits)
+
+                val tagRepo = SqlDelightTagRepository(driver, dispatchers)
+                val tagReadRepo = SqlDelightTagReadRepository(driver, dispatchers)
+                val tag =
+                    Tag(
+                        id = TagId.fromTrusted("60000000-0000-0000-0000-000000000001"),
+                        name = "Card Spend",
+                        sortOrder = 0,
+                        lifecycle = TagLifecycle.ACTIVE,
+                        visibleInSelectors = true,
+                        createdAt = EpochMillis(500L),
+                        updatedAt = EpochMillis(500L),
+                    )
+                assertIs<AppResult.Success<Unit>>(tagRepo.insert(tag))
+                assertFalse(assertIs<AppResult.Success<Boolean>>(tagReadRepo.isReferenced(tag.id)).value)
+
+                driver.execute(
+                    null,
+                    "INSERT INTO transaction_tag(transaction_id, tag_id, sort_order) VALUES (?, ?, 0);",
+                    2,
+                ) {
+                    bindString(0, postedExpenseId)
+                    bindString(1, tag.id.value)
+                }
+                assertTrue(assertIs<AppResult.Success<Boolean>>(tagReadRepo.isReferenced(tag.id)).value)
 
                 assertFailsWith<SQLException> {
                     driver.execute(null, "DELETE FROM account WHERE account_id = ?;", 1) {
@@ -199,7 +317,7 @@ class AndroidHostTransactionPersistenceTest {
                 }
 
                 clock.nowMillis = EpochMillis(3_000L)
-                assertIs<AppResult.Success<Account>>(archiveAccount(cardAccount.id))
+                assertIs<AppResult.Success<Account>>(ArchiveAccountUseCase(accountRepo, clock)(cardAccount.id))
                 assertEquals(
                     edited,
                     assertIs<AppResult.Success<TransactionRecord?>>(
