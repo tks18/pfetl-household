@@ -25,6 +25,8 @@ import io.github.tks18.pfetl.household.android.feature.accounts.AccountsPlacehol
 import io.github.tks18.pfetl.household.android.feature.analytics.AnalyticsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.settings.SettingsPlaceholderScreen
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionsPlaceholderScreen
+import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseEntryRoute
+import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseEntryViewModel
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryRoute
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
@@ -78,11 +80,15 @@ internal class HouseholdNavigationState(
         currentDestination = destination
     }
 
-    fun openIncomeEntry() {
+    fun openIncomeEntry() = openTransactionEntry(HouseholdRoute.IncomeEntry)
+
+    fun openExpenseEntry() = openTransactionEntry(HouseholdRoute.ExpenseEntry)
+
+    private fun openTransactionEntry(route: HouseholdRoute) {
         currentDestination = TopLevelDestination.TRANSACTIONS
         val stack = backStacks[TopLevelDestination.TRANSACTIONS] ?: return
-        if (stack.lastOrNull() != HouseholdRoute.IncomeEntry) {
-            stack.add(HouseholdRoute.IncomeEntry)
+        if (stack.lastOrNull() != route) {
+            stack.add(route)
         }
     }
 
@@ -134,6 +140,7 @@ internal fun HouseholdNavDisplay(
     val motionScheme = HouseholdTheme.motion
     val topLevelMetadata = remember { mapOf(TOP_LEVEL_ENTRY_METADATA_KEY to true) }
     var lastSavedIncomeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastSavedExpenseId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val provider =
         entryProvider<NavKey> {
@@ -141,9 +148,16 @@ internal fun HouseholdNavDisplay(
                 TransactionsPlaceholderScreen(
                     onAddIncome = {
                         lastSavedIncomeId = null
+                        lastSavedExpenseId = null
                         navigationState.openIncomeEntry()
                     },
                     showSavedIncomeBanner = lastSavedIncomeId != null,
+                    onAddExpense = {
+                        lastSavedIncomeId = null
+                        lastSavedExpenseId = null
+                        navigationState.openExpenseEntry()
+                    },
+                    showSavedExpenseBanner = lastSavedExpenseId != null,
                 )
             }
             entry<HouseholdRoute.Accounts>(metadata = topLevelMetadata) {
@@ -154,6 +168,20 @@ internal fun HouseholdNavDisplay(
             }
             entry<HouseholdRoute.Settings>(metadata = topLevelMetadata) {
                 SettingsPlaceholderScreen(metadata = metadata)
+            }
+            entry<HouseholdRoute.ExpenseEntry> {
+                val factory =
+                    remember(appGraph) {
+                        appGraph?.createExpenseEntryViewModelFactory() ?: unavailableExpenseFactory()
+                    }
+                ExpenseEntryRoute(
+                    factory = factory,
+                    onNavigateBack = navigationState::goBack,
+                    onSaved = { id ->
+                        lastSavedExpenseId = id.value
+                        navigationState.goBack()
+                    },
+                )
             }
             entry<HouseholdRoute.IncomeEntry> {
                 val viewModelFactory: ViewModelProvider.Factory =
@@ -205,23 +233,33 @@ internal fun HouseholdNavDisplay(
 
 private fun unavailableIncomeFactory(): ViewModelProvider.Factory =
     IncomeEntryViewModel.Factory(
-        openDependencies = {
-            AppResult.Failure(
-                AppError.PlatformFailure(
-                    capability = "householdDatabase",
-                    message = "Household database session is unavailable in shell-only preview mode.",
-                ),
-            )
-        },
-        clock =
-            object : HouseholdClock {
-                override fun now(): EpochMillis = EpochMillis(0L)
-
-                override fun today(): HouseholdDate = HouseholdDate(2026, 5, 12)
-
-                override fun currentZoneId(): TimeZoneId = TimeZoneId.fromTrusted("UTC")
-            },
+        openDependencies = { unavailableEntrySession },
+        clock = shellPreviewClock,
     )
+
+private fun unavailableExpenseFactory(): ViewModelProvider.Factory =
+    ExpenseEntryViewModel.Factory(
+        loadOptions = { unavailableEntrySession },
+        createExpense = { unavailableEntrySession },
+        clock = shellPreviewClock,
+    )
+
+private val unavailableEntrySession =
+    AppResult.Failure(
+        AppError.PlatformFailure(
+            capability = "householdDatabase",
+            message = "Household database session is unavailable in shell-only preview mode.",
+        ),
+    )
+
+private val shellPreviewClock: HouseholdClock =
+    object : HouseholdClock {
+        override fun now(): EpochMillis = EpochMillis(0L)
+
+        override fun today(): HouseholdDate = HouseholdDate(2026, 5, 12)
+
+        override fun currentZoneId(): TimeZoneId = TimeZoneId.fromTrusted("UTC")
+    }
 
 private fun resolveNavContentTransform(
     initialEntries: List<NavEntry<NavKey>>,

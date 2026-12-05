@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.5](https://github.com/tks18/pfetl-household/compare/v0.2.4...v0.2.5) (2026-12-05)
+
+
+### Features 🔥
+
+* **android:** add signed expense entry state and validation ([7301259](https://github.com/tks18/pfetl-household/commit/7301259ffb17fa9e64f08d77e48e2fd8b85d7f0e))
+* **android:** launch the Material expense editor ([9781518](https://github.com/tks18/pfetl-household/commit/9781518f299ac14fcd829d760a193ea6871e9e16))
+
+
+### Tests 🧪
+
+* **android:** verify expense entry and device accessibility ([16443d2](https://github.com/tks18/pfetl-household/commit/16443d2b9ad39d8bc32c9a2c1cc7f2af59039bf4))
+* **visual:** record expense entry golden references ([2c25827](https://github.com/tks18/pfetl-household/commit/2c258273b2e9a94896b75187ca7c33195aab9b0e))
+
+
+### Docs 📃
+
+* **plan:** mark phase 032 complete ([34350e1](https://github.com/tks18/pfetl-household/commit/34350e17a54befac65d93daa3ae5f5b9719f54cf))
+
 ### [0.2.4](https://github.com/tks18/pfetl-household/compare/v0.2.3...v0.2.4) (2026-12-05)
 
 
