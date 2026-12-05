@@ -227,16 +227,19 @@ class AndroidHostAccountBalancePersistenceTest {
                 INSERT INTO transaction_record(
                     transaction_id,
                     kind,
+                    status,
                     financial_date,
                     occurred_at_epoch_ms,
                     account_id,
                     currency_id,
+                    category_id,
                     entered_minor_units,
                     account_delta_minor,
                     created_at_epoch_ms,
-                    updated_at_epoch_ms
+                    updated_at_epoch_ms,
+                    voided_at_epoch_ms
                 )
-                VALUES (?, 'SYNTHETIC_DELTA', ?, NULL, ?, ?, ?, ?, 1000, 1000);
+                VALUES (?, 'SYNTHETIC_DELTA', 'POSTED', ?, NULL, ?, ?, NULL, ?, ?, 1000, 1000, NULL);
                 """.trimIndent(),
             parameters = 6,
         ) {

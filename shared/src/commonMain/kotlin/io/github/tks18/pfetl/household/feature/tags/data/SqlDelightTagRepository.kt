@@ -83,9 +83,9 @@ class SqlDelightTagReadRepository(
     override suspend fun isReferenced(id: TagId): AppResult<Boolean> =
         withContext(dispatchers.io) {
             runDatabaseCall("tag.isReferenced") {
-                // Verify tag query surface works; `transaction_tag` relation is activated in Phase 027.
-                database.tagQueries.selectTagById(tagId = id.value).executeAsOneOrNull()
-                false
+                database.tagQueries
+                    .hasTagTransactionReferences(tagId = id.value)
+                    .executeAsOne()
             }
         }
 }

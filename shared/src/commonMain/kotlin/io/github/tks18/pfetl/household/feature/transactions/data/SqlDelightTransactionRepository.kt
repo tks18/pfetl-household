@@ -7,6 +7,7 @@ import io.github.tks18.pfetl.household.feature.accounts.application.port.Account
 import io.github.tks18.pfetl.household.feature.accounts.data.SqlDelightAccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.SqlDelightAccountRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyReadRepository
@@ -19,8 +20,10 @@ import io.github.tks18.pfetl.household.feature.transactions.application.port.Tra
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
+import io.github.tks18.pfetl.household.foundation.money.ExactArithmetic
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -200,6 +203,15 @@ class SqlDelightTransactionRepository(
                 ),
             )
         }
+        if (record.status != TransactionStatus.POSTED) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "status",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "insertOpeningBalance accepts only POSTED records.",
+                ),
+            )
+        }
         return withContext(dispatchers.io) {
             runTransactionWriteCallWithResult(
                 operation = "transaction.insertOpeningBalance",
@@ -264,14 +276,17 @@ class SqlDelightTransactionRepository(
                     database.transactionQueries.insertOpeningBalance(
                         transactionId = record.id.value,
                         kind = record.kind.toDatabaseToken(),
+                        status = record.status.toDatabaseToken(),
                         financialDate = record.financialDate.toIsoString(),
                         occurredAtEpochMs = record.occurredAt?.value,
                         accountId = record.accountId.value,
                         currencyId = record.currencyId.value,
+                        categoryId = null,
                         enteredMinorUnits = record.enteredMinorUnits,
                         accountDeltaMinor = record.accountDeltaMinor,
                         createdAtEpochMs = record.createdAt.value,
                         updatedAtEpochMs = record.updatedAt.value,
+                        voidedAtEpochMs = null,
                     )
                     AppResult.Success(Unit)
                 }
@@ -556,7 +571,7 @@ private inline fun <T> runTransactionWriteCallWithResult(
                     AppError.Validation(
                         field = "transaction",
                         reason = ValidationReason.INVALID_STATE,
-                        message = "Referenced account or currency does not exist during '$operation'.",
+                        message = "Referenced account, currency, or category does not exist during '$operation'.",
                     ),
                 )
             }
@@ -590,66 +605,181 @@ private fun TransactionRow.toDomain(): TransactionRecord {
                 throw IllegalStateException("Corrupt transaction_id in database: ${result.error.message}")
         }
     val parsedKind = parseTransactionKind(kind)
+    val parsedStatus = parseTransactionStatus(status)
     val parsedDate =
         when (val result = HouseholdDate.parse(financial_date)) {
             is AppResult.Success -> result.value
             is AppResult.Failure ->
                 throw IllegalStateException("Corrupt financial_date in transaction_record: ${result.error.message}")
         }
-    val parsedAccountId =
-        when (val result = AccountId.parse(account_id)) {
-            is AppResult.Success -> result.value
-            is AppResult.Failure ->
-                throw IllegalStateException("Corrupt account_id in transaction_record: ${result.error.message}")
-        }
+    val parsedAccountId = parseAccountIdStrict(account_id)
     val parsedCurrencyId =
         when (val result = CurrencyId.parse(currency_id)) {
             is AppResult.Success -> result.value
             is AppResult.Failure ->
                 throw IllegalStateException("Corrupt currency_id in transaction_record: ${result.error.message}")
         }
+    val parsedCategoryId =
+        category_id?.let { rawCategoryId ->
+            when (val result = CategoryId.parse(rawCategoryId)) {
+                is AppResult.Success -> result.value
+                is AppResult.Failure ->
+                    throw IllegalStateException("Corrupt category_id in transaction_record: ${result.error.message}")
+            }
+        }
     val createdAt = EpochMillis(created_at_epoch_ms)
     val updatedAt = EpochMillis(updated_at_epoch_ms)
+    val voidedAt = voided_at_epoch_ms?.let(::EpochMillis)
     if (updatedAt < createdAt) {
         throw IllegalStateException(
             "Corrupt transaction_record timestamps: updated_at_epoch_ms ($updated_at_epoch_ms) " +
                 "< created_at_epoch_ms ($created_at_epoch_ms)",
         )
     }
-    if (parsedKind == TransactionKind.OPENING_BALANCE && entered_minor_units != account_delta_minor) {
-        throw IllegalStateException(
-            "Corrupt OPENING_BALANCE row in transaction_record: " +
-                "entered_minor_units ($entered_minor_units) != account_delta_minor ($account_delta_minor)",
-        )
-    }
+    validateStatusTimestamps(parsedStatus, createdAt, updatedAt, voidedAt)
+    validateKindRowInvariants(
+        kind = parsedKind,
+        categoryId = parsedCategoryId,
+        enteredMinorUnits = entered_minor_units,
+        accountDeltaMinor = account_delta_minor,
+    )
     return TransactionRecord(
         id = parsedId,
         kind = parsedKind,
+        status = parsedStatus,
         financialDate = parsedDate,
         occurredAt = occurred_at_epoch_ms?.let(::EpochMillis),
         accountId = parsedAccountId,
         currencyId = parsedCurrencyId,
+        categoryId = parsedCategoryId,
         enteredMinorUnits = entered_minor_units,
         accountDeltaMinor = account_delta_minor,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        voidedAt = voidedAt,
     )
+}
+
+private fun validateStatusTimestamps(
+    status: TransactionStatus,
+    createdAt: EpochMillis,
+    updatedAt: EpochMillis,
+    voidedAt: EpochMillis?,
+) {
+    when (status) {
+        TransactionStatus.POSTED -> {
+            if (voidedAt != null) {
+                throw IllegalStateException(
+                    "Corrupt POSTED row in transaction_record: voided_at_epoch_ms must be NULL.",
+                )
+            }
+        }
+
+        TransactionStatus.VOIDED -> {
+            if (voidedAt == null || voidedAt < createdAt || updatedAt < voidedAt) {
+                throw IllegalStateException(
+                    "Corrupt VOIDED row in transaction_record: invalid voided_at_epoch_ms (${voidedAt?.value}).",
+                )
+            }
+        }
+    }
+}
+
+private fun validateKindRowInvariants(
+    kind: TransactionKind,
+    categoryId: CategoryId?,
+    enteredMinorUnits: Long,
+    accountDeltaMinor: Long,
+) {
+    when (kind) {
+        TransactionKind.INCOME -> {
+            if (enteredMinorUnits == 0L || accountDeltaMinor != enteredMinorUnits) {
+                throw IllegalStateException(
+                    "Corrupt INCOME row in transaction_record: " +
+                        "entered_minor_units ($enteredMinorUnits) vs account_delta_minor ($accountDeltaMinor)",
+                )
+            }
+        }
+
+        TransactionKind.EXPENSE -> {
+            if (enteredMinorUnits == 0L ||
+                enteredMinorUnits == Long.MIN_VALUE ||
+                accountDeltaMinor != ExactArithmetic.negateExact(enteredMinorUnits)
+            ) {
+                throw IllegalStateException(
+                    "Corrupt EXPENSE row in transaction_record: " +
+                        "entered_minor_units ($enteredMinorUnits) vs account_delta_minor ($accountDeltaMinor)",
+                )
+            }
+        }
+
+        TransactionKind.TRANSFER_OUT -> {
+            if (enteredMinorUnits <= 0L ||
+                accountDeltaMinor != ExactArithmetic.negateExact(enteredMinorUnits) ||
+                categoryId != null
+            ) {
+                throw IllegalStateException(
+                    "Corrupt TRANSFER_OUT row in transaction_record: " +
+                        "entered_minor_units ($enteredMinorUnits), account_delta_minor ($accountDeltaMinor)",
+                )
+            }
+        }
+
+        TransactionKind.TRANSFER_IN -> {
+            if (enteredMinorUnits <= 0L || accountDeltaMinor != enteredMinorUnits || categoryId != null) {
+                throw IllegalStateException(
+                    "Corrupt TRANSFER_IN row in transaction_record: " +
+                        "entered_minor_units ($enteredMinorUnits), account_delta_minor ($accountDeltaMinor)",
+                )
+            }
+        }
+
+        TransactionKind.OPENING_BALANCE -> {
+            if (enteredMinorUnits != accountDeltaMinor || categoryId != null) {
+                throw IllegalStateException(
+                    "Corrupt OPENING_BALANCE row in transaction_record: " +
+                        "entered_minor_units ($enteredMinorUnits) != account_delta_minor ($accountDeltaMinor)",
+                )
+            }
+        }
+    }
 }
 
 private fun parseTransactionKind(token: String): TransactionKind =
     when (token) {
+        "INCOME" -> TransactionKind.INCOME
+        "EXPENSE" -> TransactionKind.EXPENSE
+        "TRANSFER_OUT" -> TransactionKind.TRANSFER_OUT
+        "TRANSFER_IN" -> TransactionKind.TRANSFER_IN
         "OPENING_BALANCE" -> TransactionKind.OPENING_BALANCE
         else -> throw IllegalStateException("Unsupported TransactionKind '$token' in transaction_record table.")
     }
 
 private fun TransactionKind.toDatabaseToken(): String =
     when (this) {
+        TransactionKind.INCOME -> "INCOME"
+        TransactionKind.EXPENSE -> "EXPENSE"
+        TransactionKind.TRANSFER_OUT -> "TRANSFER_OUT"
+        TransactionKind.TRANSFER_IN -> "TRANSFER_IN"
         TransactionKind.OPENING_BALANCE -> "OPENING_BALANCE"
+    }
+
+private fun parseTransactionStatus(token: String): TransactionStatus =
+    when (token) {
+        "POSTED" -> TransactionStatus.POSTED
+        "VOIDED" -> TransactionStatus.VOIDED
+        else -> throw IllegalStateException("Unsupported TransactionStatus '$token' in transaction_record table.")
+    }
+
+private fun TransactionStatus.toDatabaseToken(): String =
+    when (this) {
+        TransactionStatus.POSTED -> "POSTED"
+        TransactionStatus.VOIDED -> "VOIDED"
     }
 
 private fun parseAccountIdStrict(raw: String): AccountId =
     when (val result = AccountId.parse(raw)) {
         is AppResult.Success -> result.value
         is AppResult.Failure ->
-            throw IllegalStateException("Corrupt account_id in transaction_record aggregate: ${result.error.message}")
+            throw IllegalStateException("Corrupt account_id in transaction_record: ${result.error.message}")
     }

@@ -163,14 +163,17 @@ class OpeningBalanceDomainAndUseCaseTest {
             TransactionRecord(
                 id = parsed,
                 kind = TransactionKind.OPENING_BALANCE,
+                status = TransactionStatus.POSTED,
                 financialDate = HouseholdDate(2025, 1, 1),
                 occurredAt = null,
                 accountId = assetAccountId,
                 currencyId = inrId,
+                categoryId = null,
                 enteredMinorUnits = 5_000L,
                 accountDeltaMinor = -5_000L,
                 createdAt = EpochMillis(1_000L),
                 updatedAt = EpochMillis(1_000L),
+                voidedAt = null,
             )
         }
     }
@@ -562,7 +565,9 @@ class OpeningBalanceDomainAndUseCaseTest {
         override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
             AppResult.Success(
                 byId.values.firstOrNull {
-                    it.accountId == accountId && it.kind == TransactionKind.OPENING_BALANCE
+                    it.accountId == accountId &&
+                        it.kind == TransactionKind.OPENING_BALANCE &&
+                        it.status == TransactionStatus.POSTED
                 },
             )
 
@@ -574,6 +579,7 @@ class OpeningBalanceDomainAndUseCaseTest {
                 byId.values
                     .filter {
                         it.accountId == accountId &&
+                            it.status == TransactionStatus.POSTED &&
                             (asOfDate == null || it.financialDate <= asOfDate)
                     }.sumOf { it.accountDeltaMinor },
             )
@@ -586,6 +592,7 @@ class OpeningBalanceDomainAndUseCaseTest {
                 byId.values
                     .filter {
                         it.accountId in accountIds &&
+                            it.status == TransactionStatus.POSTED &&
                             (asOfDate == null || it.financialDate <= asOfDate)
                     }.groupBy { it.accountId }
                     .mapValues { (_, records) -> records.sumOf { it.accountDeltaMinor } },
@@ -596,15 +603,19 @@ class OpeningBalanceDomainAndUseCaseTest {
         ): AppResult<Map<AccountId, Long>> =
             AppResult.Success(
                 byId.values
-                    .filter { asOfDate == null || it.financialDate <= asOfDate }
-                    .groupBy { it.accountId }
+                    .filter {
+                        it.status == TransactionStatus.POSTED &&
+                            (asOfDate == null || it.financialDate <= asOfDate)
+                    }.groupBy { it.accountId }
                     .mapValues { (_, records) -> records.sumOf { it.accountDeltaMinor } },
             )
 
         override suspend fun insertOpeningBalance(record: TransactionRecord): AppResult<Unit> {
             val duplicate =
                 byId.values.any {
-                    it.accountId == record.accountId && it.kind == TransactionKind.OPENING_BALANCE
+                    it.accountId == record.accountId &&
+                        it.kind == TransactionKind.OPENING_BALANCE &&
+                        it.status == TransactionStatus.POSTED
                 }
             if (duplicate) {
                 return AppResult.Failure(

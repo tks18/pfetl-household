@@ -19,8 +19,9 @@ enum class TagLifecycle {
  * Orthogonal, user-defined label attachable many-to-many to ledger transactions.
  *
  * Tags deliberately carry no category classification kind, account ownership, monetary amount,
- * financial delta, or parent hierarchy. Many-to-many transaction linkage (`transaction_tag`) is
- * deferred until Phase 027 freezes the final `transaction_record` schema and foreign keys.
+ * financial delta, or parent hierarchy. Many-to-many transaction linkage (`transaction_tag`)
+ * references the canonical `transaction_record` primary key; write-side tagging operations
+ * arrive with user transaction entry phases.
  */
 data class Tag(
     val id: TagId,

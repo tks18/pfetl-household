@@ -1,0 +1,109 @@
+CREATE TABLE transaction_record_v12_new (
+    transaction_id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('INCOME', 'EXPENSE', 'TRANSFER_OUT', 'TRANSFER_IN', 'OPENING_BALANCE')),
+    status TEXT NOT NULL CHECK(status IN ('POSTED', 'VOIDED')),
+    financial_date TEXT NOT NULL CHECK(length(financial_date) = 10),
+    occurred_at_epoch_ms INTEGER,
+    account_id TEXT NOT NULL REFERENCES account(account_id) ON DELETE RESTRICT,
+    currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    category_id TEXT REFERENCES category(category_id) ON DELETE RESTRICT,
+    entered_minor_units INTEGER NOT NULL,
+    account_delta_minor INTEGER NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    voided_at_epoch_ms INTEGER,
+    CHECK(
+        (status = 'POSTED' AND voided_at_epoch_ms IS NULL) OR
+        (
+            status = 'VOIDED' AND
+            voided_at_epoch_ms IS NOT NULL AND
+            voided_at_epoch_ms >= created_at_epoch_ms AND
+            updated_at_epoch_ms >= voided_at_epoch_ms
+        )
+    ),
+    CHECK(
+        kind <> 'INCOME' OR
+        (entered_minor_units <> 0 AND account_delta_minor = entered_minor_units)
+    ),
+    CHECK(
+        kind <> 'EXPENSE' OR
+        (
+            entered_minor_units <> 0 AND
+            CASE
+                WHEN entered_minor_units = (-9223372036854775807 - 1) THEN 0
+                ELSE account_delta_minor = -entered_minor_units
+            END
+        )
+    ),
+    CHECK(
+        kind <> 'TRANSFER_OUT' OR
+        (entered_minor_units > 0 AND account_delta_minor = -entered_minor_units AND category_id IS NULL)
+    ),
+    CHECK(
+        kind <> 'TRANSFER_IN' OR
+        (entered_minor_units > 0 AND account_delta_minor = entered_minor_units AND category_id IS NULL)
+    ),
+    CHECK(
+        kind <> 'OPENING_BALANCE' OR
+        (entered_minor_units = account_delta_minor AND category_id IS NULL)
+    )
+);
+
+INSERT INTO transaction_record_v12_new (
+    transaction_id,
+    kind,
+    status,
+    financial_date,
+    occurred_at_epoch_ms,
+    account_id,
+    currency_id,
+    category_id,
+    entered_minor_units,
+    account_delta_minor,
+    created_at_epoch_ms,
+    updated_at_epoch_ms,
+    voided_at_epoch_ms
+)
+SELECT
+    transaction_id,
+    kind,
+    'POSTED',
+    financial_date,
+    occurred_at_epoch_ms,
+    account_id,
+    currency_id,
+    NULL,
+    entered_minor_units,
+    account_delta_minor,
+    created_at_epoch_ms,
+    updated_at_epoch_ms,
+    NULL
+FROM transaction_record;
+
+DROP INDEX IF EXISTS idx_transaction_one_opening_per_account;
+DROP INDEX IF EXISTS idx_transaction_account_date;
+DROP TABLE transaction_record;
+ALTER TABLE transaction_record_v12_new RENAME TO transaction_record;
+
+CREATE UNIQUE INDEX idx_transaction_one_opening_per_account
+ON transaction_record(account_id)
+WHERE kind = 'OPENING_BALANCE' AND status = 'POSTED';
+
+CREATE INDEX idx_transaction_account_status_date
+ON transaction_record(account_id, status, financial_date);
+
+CREATE INDEX idx_transaction_kind_status_date
+ON transaction_record(kind, status, financial_date);
+
+CREATE INDEX idx_transaction_category_status_date
+ON transaction_record(category_id, status, financial_date);
+
+CREATE TABLE transaction_tag (
+    transaction_id TEXT NOT NULL REFERENCES transaction_record(transaction_id) ON DELETE CASCADE,
+    tag_id TEXT NOT NULL REFERENCES tag(tag_id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL DEFAULT 0 CHECK(sort_order >= 0),
+    PRIMARY KEY(transaction_id, tag_id)
+);
+
+CREATE INDEX idx_transaction_tag_tag_id
+ON transaction_tag(tag_id, transaction_id);

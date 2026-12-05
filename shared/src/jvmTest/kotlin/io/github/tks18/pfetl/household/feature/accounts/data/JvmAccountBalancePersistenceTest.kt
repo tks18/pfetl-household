@@ -566,19 +566,20 @@ class JvmAccountBalancePersistenceTest {
                 }
                 driver.execute(null, "PRAGMA ignore_check_constraints = OFF;", 0)
 
-                // Verify single-account current & as-of use idx_transaction_account_date SEARCH
+                // Verify single-account current & as-of use idx_transaction_account_status_date SEARCH
                 val singlePlan =
                     explainQueryPlan(
                         driver,
                         """
                         SELECT CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER)
                         FROM transaction_record
-                        WHERE account_id = '${cashAsset.id.value}';
+                        WHERE account_id = '${cashAsset.id.value}'
+                          AND status = 'POSTED';
                         """.trimIndent(),
                     )
                 assertTrue(
-                    singlePlan.any { it.contains("idx_transaction_account_date") && it.contains("SEARCH") },
-                    "Expected SEARCH on idx_transaction_account_date, got: $singlePlan",
+                    singlePlan.any { it.contains("idx_transaction_account_status_date") && it.contains("SEARCH") },
+                    "Expected SEARCH on idx_transaction_account_status_date, got: $singlePlan",
                 )
 
                 val singleAsOfPlan =
@@ -588,12 +589,15 @@ class JvmAccountBalancePersistenceTest {
                         SELECT CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER)
                         FROM transaction_record
                         WHERE account_id = '${cashAsset.id.value}'
+                          AND status = 'POSTED'
                           AND financial_date <= '2025-01-15';
                         """.trimIndent(),
                     )
                 assertTrue(
-                    singleAsOfPlan.any { it.contains("idx_transaction_account_date") && it.contains("SEARCH") },
-                    "Expected SEARCH on idx_transaction_account_date for as-of, got: $singleAsOfPlan",
+                    singleAsOfPlan.any {
+                        it.contains("idx_transaction_account_status_date") && it.contains("SEARCH")
+                    },
+                    "Expected SEARCH on idx_transaction_account_status_date for as-of, got: $singleAsOfPlan",
                 )
 
                 // Verify batch GROUP BY scans index in account_id order with zero TEMP B-TREE
@@ -603,12 +607,13 @@ class JvmAccountBalancePersistenceTest {
                         """
                         SELECT account_id, CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER)
                         FROM transaction_record
+                        WHERE status = 'POSTED'
                         GROUP BY account_id;
                         """.trimIndent(),
                     )
                 assertTrue(
-                    allPlan.any { it.contains("idx_transaction_account_date") },
-                    "Expected idx_transaction_account_date for GROUP BY, got: $allPlan",
+                    allPlan.any { it.contains("idx_transaction_account_status_date") },
+                    "Expected idx_transaction_account_status_date for GROUP BY, got: $allPlan",
                 )
                 assertFalse(allPlan.any { it.contains("TEMP B-TREE", ignoreCase = true) })
 
@@ -619,13 +624,14 @@ class JvmAccountBalancePersistenceTest {
                         SELECT account_id, CAST(COALESCE(SUM(account_delta_minor), 0) AS INTEGER)
                         FROM transaction_record
                         WHERE account_id IN ('${cashAsset.id.value}', '${cardLiability.id.value}')
+                          AND status = 'POSTED'
                           AND financial_date <= '2025-01-15'
                         GROUP BY account_id;
                         """.trimIndent(),
                     )
                 assertTrue(
-                    subsetAsOfPlan.any { it.contains("idx_transaction_account_date") },
-                    "Expected idx_transaction_account_date for IN + as-of GROUP BY, got: $subsetAsOfPlan",
+                    subsetAsOfPlan.any { it.contains("idx_transaction_account_status_date") },
+                    "Expected idx_transaction_account_status_date for IN + as-of GROUP BY, got: $subsetAsOfPlan",
                 )
                 assertFalse(subsetAsOfPlan.any { it.contains("TEMP B-TREE", ignoreCase = true) })
 
@@ -753,16 +759,19 @@ class JvmAccountBalancePersistenceTest {
                 INSERT INTO transaction_record(
                     transaction_id,
                     kind,
+                    status,
                     financial_date,
                     occurred_at_epoch_ms,
                     account_id,
                     currency_id,
+                    category_id,
                     entered_minor_units,
                     account_delta_minor,
                     created_at_epoch_ms,
-                    updated_at_epoch_ms
+                    updated_at_epoch_ms,
+                    voided_at_epoch_ms
                 )
-                VALUES (?, 'SYNTHETIC_DELTA', ?, NULL, ?, ?, ?, ?, 1000, 1000);
+                VALUES (?, 'SYNTHETIC_DELTA', 'POSTED', ?, NULL, ?, ?, NULL, ?, ?, 1000, 1000, NULL);
                 """.trimIndent(),
             parameters = 6,
         ) {

@@ -26,6 +26,12 @@ import io.github.tks18.pfetl.household.feature.tags.application.ReorderTagsUseCa
 import io.github.tks18.pfetl.household.feature.tags.application.SetTagVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.tags.application.port.TagReadRepository
 import io.github.tks18.pfetl.household.feature.tags.application.port.TagRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
+import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -740,6 +746,97 @@ class SourceBoundaryArchitectureTest {
             emptyList(),
             forbiddenUseCaseMethods,
             "Tag use cases must expose no delete, category, or premature transaction-tagging methods.",
+        )
+    }
+
+    @Test
+    fun transaction_canonical_sign_validation_and_lifecycle_invariants() {
+        assertEquals(
+            listOf("INCOME", "EXPENSE", "TRANSFER_OUT", "TRANSFER_IN", "OPENING_BALANCE"),
+            TransactionKind.entries.map { it.name },
+        )
+        assertEquals(listOf("POSTED", "VOIDED"), TransactionStatus.entries.map { it.name })
+
+        val repoRoot = findRepositoryRoot()
+        val txSq =
+            File(
+                repoRoot,
+                "shared/src/commonMain/sqldelight/household/io/github/tks18/pfetl/household/infrastructure/" +
+                    "database/household/Transaction.sq",
+            ).readText()
+                .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                .replace(Regex("--.*"), " ")
+        assertFalse(
+            Regex("\\bDELETE\\s+FROM\\s+transaction_record\\b", RegexOption.IGNORE_CASE).containsMatchIn(txSq),
+            "Transaction.sq must never expose hard DELETE statements.",
+        )
+
+        val balanceQueries =
+            txSq
+                .split(';')
+                .map { it.trim() }
+                .filter { it.startsWith("selectRawBalance", ignoreCase = true) }
+        assertEquals(6, balanceQueries.size, "Expected 6 raw balance queries in Transaction.sq.")
+        for (query in balanceQueries) {
+            assertTrue(
+                Regex("\\bstatus\\s*=\\s*'POSTED'", RegexOption.IGNORE_CASE).containsMatchIn(query),
+                "Balance query must filter status = 'POSTED': $query",
+            )
+        }
+
+        val tagSq =
+            File(
+                repoRoot,
+                "shared/src/commonMain/sqldelight/household/io/github/tks18/pfetl/household/infrastructure/" +
+                    "database/household/Tag.sq",
+            ).readText()
+                .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                .replace(Regex("--.*"), " ")
+        assertTrue(
+            tagSq.contains("CREATE TABLE transaction_tag") &&
+                tagSq.contains("REFERENCES transaction_record(transaction_id) ON DELETE CASCADE") &&
+                tagSq.contains("REFERENCES tag(tag_id) ON DELETE RESTRICT"),
+            "Tag.sq must define transaction_tag with enforced CASCADE/RESTRICT FKs.",
+        )
+
+        val txDomainDir =
+            File(
+                repoRoot,
+                "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/transactions/domain",
+            )
+        for (file in txDomainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }) {
+            val codeWithoutCommentsOrStrings =
+                file
+                    .readText()
+                    .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                    .replace(Regex("//.*"), " ")
+                    .replace(Regex("\"([^\"\\\\]|\\\\.)*\""), "\"\"")
+            assertFalse(
+                Regex("\\b(REFUND|REBATE|CARD_PURCHASE|CARD_PAYMENT|INSTALLMENT|AUTOMATED|TransferPair)\\b")
+                    .containsMatchIn(codeWithoutCommentsOrStrings),
+                "${file.name} must not introduce non-canonical kinds or future transfer/card concepts.",
+            )
+            assertFalse(
+                codeWithoutCommentsOrStrings.contains("Repository"),
+                "Transaction domain file ${file.name} must remain pure and never reference repositories.",
+            )
+        }
+
+        val txApiMethods =
+            (
+                TransactionRepository::class.java.methods +
+                    TransactionReadRepository::class.java.methods +
+                    SetOpeningBalanceUseCase::class.java.declaredMethods +
+                    EditOpeningBalanceUseCase::class.java.declaredMethods
+            ).map { it.name.lowercase() }
+        val forbiddenMethods =
+            txApiMethods.filter { name ->
+                name.contains("delete") || name.contains("remove") || name.contains("purge")
+            }
+        assertEquals(
+            emptyList(),
+            forbiddenMethods,
+            "Transaction ports and use cases must expose no hard-delete methods.",
         )
     }
 

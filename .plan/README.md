@@ -1273,7 +1273,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **024** | [Income Category Tree](phases/024-income-category-tree.md) | `v0.2.0` |
 | [x] | **025** | [Expense Category Tree](phases/025-expense-category-tree.md) | `v0.2.0` |
 | [x] | **026** | [Tags and Transaction Tagging Foundation](phases/026-tags-and-transaction-tagging-foundation.md) | `v0.2.0` |
-| [ ] | **027** | [Canonical Transaction Sign and Validation Model](phases/027-canonical-transaction-sign-and-validation-model.md) | `v0.2.0` |
+| [x] | **027** | [Canonical Transaction Sign and Validation Model](phases/027-canonical-transaction-sign-and-validation-model.md) | `v0.2.0` |
 
 ### M2 — Transaction Entry and Transfer Parity → `v0.3.0`
 
