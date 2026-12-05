@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.2.0](https://github.com/tks18/pfetl-household/compare/v0.1.11...v0.2.0) (2026-12-05)
+
+
+### Features 🔥
+
+* **db:** reconcile transaction schema v12 and activate tag link ([c0b8f68](https://github.com/tks18/pfetl-household/commit/c0b8f68bd5fe757ea0b1377dc56fb6793cac8619))
+* **transactions:** freeze canonical kinds, status, and sign policy ([f2eccaa](https://github.com/tks18/pfetl-household/commit/f2eccaa38825c5cf737e3f6c85a4a5b8cb2e32a8))
+
+
+### Tests 🧪
+
+* **transactions:** verify sign matrix, v12 migration, and balances ([5a84356](https://github.com/tks18/pfetl-household/commit/5a8435647764578aeb0fa7baf1342e526ff5d5af))
+
+
+### Docs 📃
+
+* **plan:** mark phase 027 complete ([f1ba982](https://github.com/tks18/pfetl-household/commit/f1ba9823f421005dfaede58eaa11802fdde7bbd5))
+
 ### [0.1.11](https://github.com/tks18/pfetl-household/compare/v0.1.10...v0.1.11) (2026-12-05)
 
 
