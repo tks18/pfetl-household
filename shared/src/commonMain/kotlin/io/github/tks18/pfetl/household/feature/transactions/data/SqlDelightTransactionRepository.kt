@@ -15,6 +15,7 @@ import io.github.tks18.pfetl.household.feature.currency.application.port.Currenc
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateExpenseUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
@@ -636,6 +637,16 @@ class TransactionWriteSession internal constructor(
 
     val createIncome: CreateIncomeUseCase =
         CreateIncomeUseCase(
+            transactions = transactions,
+            accounts = accounts,
+            currencies = currencies,
+            categories = categories,
+            idGenerator = idGenerator,
+            clock = clock,
+        )
+
+    val createExpense: CreateExpenseUseCase =
+        CreateExpenseUseCase(
             transactions = transactions,
             accounts = accounts,
             currencies = currencies,
