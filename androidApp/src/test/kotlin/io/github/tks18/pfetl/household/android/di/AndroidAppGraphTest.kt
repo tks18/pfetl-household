@@ -1,6 +1,11 @@
 package io.github.tks18.pfetl.household.android.di
 
+import android.os.Looper
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import io.github.tks18.pfetl.household.android.BuildConfig
+import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryAction
+import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
@@ -60,6 +65,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class AndroidAppGraphTest {
@@ -474,6 +480,115 @@ class AndroidAppGraphTest {
                     (it.accountBalances.getPosition(incomeAccount.id) as AppResult.Success<AccountPosition>).value
                 assertEquals(1_000L, position.rawBalance.minorUnits)
             }
+        }
+    }
+
+    @Test
+    fun createIncomeEntryViewModelFactoryHandlesMissingContextAndWiresRealDatabase() {
+        val noContextGraph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+            )
+        val missingStore = ViewModelStore()
+        try {
+            val missingVm =
+                ViewModelProvider(missingStore, noContextGraph.createIncomeEntryViewModelFactory())[
+                    IncomeEntryViewModel::class.java,
+                ]
+            assertFalse(missingVm.uiState.value.isLoading)
+            assertNotNull(missingVm.uiState.value.loadError)
+        } finally {
+            missingStore.clear()
+        }
+
+        val appContext = RuntimeEnvironment.getApplication()
+        appContext.deleteDatabase(DatabaseKind.HOUSEHOLD.fileName)
+        val graph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+                applicationContext = appContext,
+            )
+        val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+        val accountId: io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+        val categoryId: io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
+        runBlocking {
+            (graph.openCurrencySession() as AppResult.Success).value.use { session ->
+                assertTrue(
+                    session.currencies.insert(
+                        Currency(
+                            id = inrId,
+                            code = CurrencyCode.fromTrusted("INR"),
+                            name = "Indian Rupee",
+                            symbol = "₹",
+                            decimalScale = 2,
+                            symbolPosition = SymbolPosition.BEFORE,
+                            lifecycle = CurrencyLifecycle.ACTIVE,
+                            sortOrder = 0,
+                        ),
+                    ) is AppResult.Success,
+                )
+            }
+            val group =
+                (graph.openAccountGroupSession() as AppResult.Success).value.use { session ->
+                    (session.createAccountGroup("Cash", sortOrder = 0) as AppResult.Success<AccountGroup>).value
+                }
+            accountId =
+                (graph.openAccountSession() as AppResult.Success).value.use { session ->
+                    (
+                        session.createAccount(
+                            name = "Cash Wallet",
+                            groupId = group.id,
+                            currencyId = inrId,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.STANDARD,
+                            sortOrder = 0,
+                        ) as AppResult.Success<Account>
+                    ).value.id
+                }
+            categoryId =
+                (graph.openCategorySession() as AppResult.Success).value.use { session ->
+                    (session.createIncomeCategory("Salary", sortOrder = 0) as AppResult.Success<Category>).value.id
+                }
+        }
+
+        val store = ViewModelStore()
+        try {
+            val viewModel =
+                ViewModelProvider(store, graph.createIncomeEntryViewModelFactory())[
+                    IncomeEntryViewModel::class.java,
+                ]
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (viewModel.uiState.value.isLoading && System.currentTimeMillis() < deadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(
+                listOf(accountId),
+                viewModel.uiState.value.availableAccounts
+                    .map { it.id },
+            )
+            assertEquals(
+                listOf(categoryId),
+                viewModel.uiState.value.availableCategories
+                    .map { it.id },
+            )
+
+            viewModel.onAction(IncomeEntryAction.AmountChanged("500.00"))
+            viewModel.onAction(IncomeEntryAction.SelectAccount(accountId))
+            viewModel.onAction(IncomeEntryAction.SelectCategory(categoryId))
+            viewModel.onAction(IncomeEntryAction.Save)
+
+            val saveDeadline = System.currentTimeMillis() + 5_000L
+            while (viewModel.uiState.value.savedTransactionCount == 0 && System.currentTimeMillis() < saveDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertEquals(1, viewModel.uiState.value.savedTransactionCount)
+        } finally {
+            store.clear()
         }
     }
 
