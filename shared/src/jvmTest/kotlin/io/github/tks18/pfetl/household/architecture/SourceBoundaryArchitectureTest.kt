@@ -19,6 +19,13 @@ import io.github.tks18.pfetl.household.feature.categories.application.ReorderCat
 import io.github.tks18.pfetl.household.feature.categories.application.SetCategoryVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryReadRepository
 import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryRepository
+import io.github.tks18.pfetl.household.feature.tags.application.ArchiveTagUseCase
+import io.github.tks18.pfetl.household.feature.tags.application.CreateTagUseCase
+import io.github.tks18.pfetl.household.feature.tags.application.RenameTagUseCase
+import io.github.tks18.pfetl.household.feature.tags.application.ReorderTagsUseCase
+import io.github.tks18.pfetl.household.feature.tags.application.SetTagVisibilityUseCase
+import io.github.tks18.pfetl.household.feature.tags.application.port.TagReadRepository
+import io.github.tks18.pfetl.household.feature.tags.application.port.TagRepository
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -655,6 +662,87 @@ class SourceBoundaryArchitectureTest {
         }
     }
 
+    @Test
+    fun tag_aggregate_is_orthogonal_without_category_money_hierarchy_or_hard_delete() {
+        val repoRoot = findRepositoryRoot()
+        val tagsRoot =
+            File(repoRoot, "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/tags")
+        assertTrue(tagsRoot.exists(), "Expected feature/tags directory.")
+
+        val tagKtFiles = tagsRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(tagKtFiles.isNotEmpty(), "Expected tag Kotlin files.")
+        for (file in tagKtFiles) {
+            val codeWithoutCommentsOrStrings =
+                file
+                    .readText()
+                    .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                    .replace(Regex("//.*"), " ")
+                    .replace(Regex("\"([^\"\\\\]|\\\\.)*\""), "\"\"")
+            assertFalse(
+                Regex("\\b(CategoryKind|parentId|ZTAG|TX_TAG|setTagsForTransaction)\\b")
+                    .containsMatchIn(codeWithoutCommentsOrStrings),
+                "${file.name} must keep Tag orthogonal to Category, source ZTAG/TX_TAG, and premature relation APIs.",
+            )
+            if (file.parentFile?.name == "domain") {
+                assertFalse(
+                    Regex("\\b(MoneyAmount|CurrencyCode|AccountId|sqldelight|color|icon)\\b", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(codeWithoutCommentsOrStrings),
+                    "Tag domain file ${file.name} must not embed account/money/UI/SQLDelight concepts.",
+                )
+            }
+        }
+
+        val tagSq =
+            File(
+                repoRoot,
+                "shared/src/commonMain/sqldelight/household/io/github/tks18/pfetl/household/infrastructure/" +
+                    "database/household/Tag.sq",
+            ).readText()
+                .replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
+                .replace(Regex("--.*"), " ")
+        assertFalse(
+            Regex("\\bDELETE\\s+FROM\\s+tag\\b", RegexOption.IGNORE_CASE).containsMatchIn(tagSq),
+            "Tag.sq must never expose hard DELETE statements.",
+        )
+
+        val repoMethods =
+            (TagRepository::class.java.methods + TagReadRepository::class.java.methods)
+                .map { it.name.lowercase() }
+        val forbiddenMethods =
+            repoMethods.filter { name ->
+                name.contains("delete") ||
+                    name.contains("remove") ||
+                    name.contains("purge") ||
+                    name.contains("transaction") ||
+                    name == "update" ||
+                    name.contains("updatetag") ||
+                    name == "save"
+            }
+        assertEquals(
+            emptyList(),
+            forbiddenMethods,
+            "Tag repositories must expose no delete, transaction-tagging, or generic update methods.",
+        )
+
+        val tagUseCaseMethods =
+            (
+                CreateTagUseCase::class.java.declaredMethods +
+                    RenameTagUseCase::class.java.declaredMethods +
+                    ReorderTagsUseCase::class.java.declaredMethods +
+                    SetTagVisibilityUseCase::class.java.declaredMethods +
+                    ArchiveTagUseCase::class.java.declaredMethods
+            ).map { it.name.lowercase() }
+        val forbiddenUseCaseMethods =
+            tagUseCaseMethods.filter { name ->
+                name.contains("delete") || name.contains("category") || name.contains("transaction")
+            }
+        assertEquals(
+            emptyList(),
+            forbiddenUseCaseMethods,
+            "Tag use cases must expose no delete, category, or premature transaction-tagging methods.",
+        )
+    }
+
     private fun accountSqFile(): File =
         File(
             findRepositoryRoot(),
@@ -796,6 +884,15 @@ internal object SourceBoundaryValidator {
             "ReorderCategoriesUseCase",
             "SetCategoryVisibilityUseCase",
             "ArchiveCategoryUseCase",
+            "TagRepository",
+            "SqlDelightTagRepository",
+            "TagWriteSession",
+            "openTagWriteSession",
+            "CreateTagUseCase",
+            "RenameTagUseCase",
+            "ReorderTagsUseCase",
+            "SetTagVisibilityUseCase",
+            "ArchiveTagUseCase",
             "HouseholdReadWriteDriverFactory",
             "HouseholdWriteProbeStore",
             "EvidenceWriteProbeStore",

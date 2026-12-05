@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.11](https://github.com/tks18/pfetl-household/compare/v0.1.10...v0.1.11) (2026-12-05)
+
+
+### Features 🔥
+
+* **tags:** add tag domain, repository ports, and use cases ([0b0d522](https://github.com/tks18/pfetl-household/commit/0b0d522ae979a2c9de2a9f84abaef7b01b719232))
+* **tags:** persist tag table in schema v11 and wire app graphs ([33e7a31](https://github.com/tks18/pfetl-household/commit/33e7a3129dd9cc2d23992970a31448047d2bed94))
+
+
+### Tests 🧪
+
+* **tags:** verify domain, SQLite persistence, and graph guards ([176511c](https://github.com/tks18/pfetl-household/commit/176511c6e8959d2d41ad4038358f8d19f8c9918b))
+
+
+### Docs 📃
+
+* **plan:** mark phase 026 complete ([29e47d7](https://github.com/tks18/pfetl-household/commit/29e47d7b7d92fa77245c3377edd445f3267806a9))
+
 ### [0.1.10](https://github.com/tks18/pfetl-household/compare/v0.1.9...v0.1.10) (2026-12-04)
 
 

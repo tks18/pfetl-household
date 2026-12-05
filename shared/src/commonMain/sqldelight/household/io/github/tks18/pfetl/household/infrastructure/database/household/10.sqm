@@ -1,0 +1,17 @@
+CREATE TABLE tag (
+    tag_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
+    sort_order INTEGER NOT NULL CHECK(sort_order >= 0),
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    visible_in_selectors INTEGER NOT NULL CHECK(visible_in_selectors IN (0, 1)),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms)
+);
+
+CREATE UNIQUE INDEX idx_tag_active_normalized_name
+ON tag(normalized_name)
+WHERE lifecycle = 'ACTIVE';
+
+CREATE INDEX idx_tag_lifecycle_visibility_sort
+ON tag(lifecycle, visible_in_selectors, sort_order ASC, tag_id ASC);
