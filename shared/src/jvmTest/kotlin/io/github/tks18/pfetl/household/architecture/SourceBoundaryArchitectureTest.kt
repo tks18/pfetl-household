@@ -26,6 +26,7 @@ import io.github.tks18.pfetl.household.feature.tags.application.ReorderTagsUseCa
 import io.github.tks18.pfetl.household.feature.tags.application.SetTagVisibilityUseCase
 import io.github.tks18.pfetl.household.feature.tags.application.port.TagReadRepository
 import io.github.tks18.pfetl.household.feature.tags.application.port.TagRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateExpenseUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
@@ -829,7 +830,8 @@ class SourceBoundaryArchitectureTest {
                     TransactionReadRepository::class.java.methods +
                     SetOpeningBalanceUseCase::class.java.declaredMethods +
                     EditOpeningBalanceUseCase::class.java.declaredMethods +
-                    CreateIncomeUseCase::class.java.declaredMethods
+                    CreateIncomeUseCase::class.java.declaredMethods +
+                    CreateExpenseUseCase::class.java.declaredMethods
             ).map { it.name.lowercase() }
         val forbiddenMethods =
             txApiMethods.filter { name ->
@@ -875,22 +877,27 @@ class SourceBoundaryArchitectureTest {
                 .filter { it.isFile && it.extension == "sq" }
                 .joinToString("\n") { it.readText() }
         assertFalse(
-            Regex("\\bCREATE\\s+TABLE\\s+income\\b", RegexOption.IGNORE_CASE).containsMatchIn(allSqText),
-            "Must not introduce an income-specific SQLite table.",
+            Regex("\\bCREATE\\s+TABLE\\s+(income|expense|expense_transaction)\\b", RegexOption.IGNORE_CASE)
+                .containsMatchIn(allSqText),
+            "Income and expense must use the canonical transaction table.",
         )
 
-        val incomeUseCasesFile =
+        val transactionApplicationDir =
             File(
                 repoRoot,
-                "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/" +
-                    "feature/transactions/application/IncomeUseCases.kt",
+                "shared/src/commonMain/kotlin/io/github/tks18/pfetl/household/feature/transactions/application",
             )
-        assertTrue(incomeUseCasesFile.exists(), "Expected IncomeUseCases.kt.")
-        val incomeUseCasesText = incomeUseCasesFile.readText()
+        for (useCasesFile in listOf("IncomeUseCases.kt", "ExpenseUseCases.kt")) {
+            val source = File(transactionApplicationDir, useCasesFile).readText()
+            assertTrue(
+                source.contains("PostCategorizedTransaction(") && source.contains("postTransaction("),
+                "$useCasesFile must delegate posting to the shared application flow.",
+            )
+        }
+        val postingSource = File(transactionApplicationDir, "PostCategorizedTransaction.kt").readText()
         assertTrue(
-            incomeUseCasesText.contains("TransactionPolicy") &&
-                incomeUseCasesText.contains("validateAndDerive("),
-            "CreateIncomeUseCase must delegate sign and delta derivation to TransactionPolicy.",
+            postingSource.contains("TransactionPolicy") && postingSource.contains(".validateAndDerive("),
+            "The shared posting flow must delegate sign and delta derivation to TransactionPolicy.",
         )
     }
 
