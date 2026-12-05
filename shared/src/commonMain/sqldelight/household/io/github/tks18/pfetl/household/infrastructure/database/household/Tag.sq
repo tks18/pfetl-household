@@ -1,0 +1,134 @@
+-- Canonical user-defined orthogonal tags.
+-- Many-to-many `transaction_tag` relation referencing `transaction_record(transaction_id)`
+-- (`ON DELETE CASCADE` for transaction, `ON DELETE RESTRICT` for tag) is intentionally
+-- deferred to Phase 027 once `transaction_record` freezes its final PK/kind/status schema.
+CREATE TABLE tag (
+    tag_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    normalized_name TEXT NOT NULL CHECK(length(trim(normalized_name)) > 0),
+    sort_order INTEGER NOT NULL CHECK(sort_order >= 0),
+    lifecycle TEXT NOT NULL CHECK(lifecycle IN ('ACTIVE', 'ARCHIVED')),
+    visible_in_selectors INTEGER NOT NULL CHECK(visible_in_selectors IN (0, 1)),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms)
+);
+
+CREATE UNIQUE INDEX idx_tag_active_normalized_name
+ON tag(normalized_name)
+WHERE lifecycle = 'ACTIVE';
+
+CREATE INDEX idx_tag_lifecycle_visibility_sort
+ON tag(lifecycle, visible_in_selectors, sort_order ASC, tag_id ASC);
+
+selectTagById:
+SELECT
+    tag_id,
+    name,
+    normalized_name,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM tag
+WHERE tag_id = :tagId;
+
+selectActiveTagsOrdered:
+SELECT
+    tag_id,
+    name,
+    normalized_name,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM tag
+WHERE lifecycle = 'ACTIVE'
+ORDER BY sort_order ASC, tag_id ASC;
+
+selectSelectableTagsOrdered:
+SELECT
+    tag_id,
+    name,
+    normalized_name,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM tag
+WHERE lifecycle = 'ACTIVE'
+  AND visible_in_selectors = 1
+ORDER BY sort_order ASC, tag_id ASC;
+
+selectAllTagsOrdered:
+SELECT
+    tag_id,
+    name,
+    normalized_name,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+FROM tag
+ORDER BY sort_order ASC, tag_id ASC;
+
+selectActiveTagByNormalizedName:
+SELECT tag_id
+FROM tag
+WHERE lifecycle = 'ACTIVE'
+  AND normalized_name = :normalizedName
+LIMIT 1;
+
+insertTag:
+INSERT INTO tag(
+    tag_id,
+    name,
+    normalized_name,
+    sort_order,
+    lifecycle,
+    visible_in_selectors,
+    created_at_epoch_ms,
+    updated_at_epoch_ms
+)
+VALUES (
+    :tagId,
+    :name,
+    :normalizedName,
+    :sortOrder,
+    :lifecycle,
+    :visibleInSelectors,
+    :createdAtEpochMs,
+    :updatedAtEpochMs
+);
+
+renameTag:
+UPDATE tag
+SET
+    name = :name,
+    normalized_name = :normalizedName,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE tag_id = :tagId;
+
+reorderTag:
+UPDATE tag
+SET
+    sort_order = :sortOrder,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE tag_id = :tagId;
+
+setTagSelectorVisibility:
+UPDATE tag
+SET
+    visible_in_selectors = :visibleInSelectors,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE tag_id = :tagId;
+
+archiveTag:
+UPDATE tag
+SET
+    lifecycle = 'ARCHIVED',
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE tag_id = :tagId;
