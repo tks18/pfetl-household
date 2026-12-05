@@ -36,11 +36,13 @@ data class TransactionRecord(
     val createdAt: EpochMillis,
     val updatedAt: EpochMillis,
     val voidedAt: EpochMillis? = null,
+    val transferPairId: TransferPairId? = null,
 ) {
     val isFinanciallyActive: Boolean
         get() = status.isFinanciallyActive
 
     init {
+        require(transferPairId == null || kind.isTransfer) { "Only transfer legs can reference a transfer pair." }
         require(updatedAt >= createdAt) {
             "Transaction updatedAt (${updatedAt.value}) must not precede createdAt (${createdAt.value})."
         }
