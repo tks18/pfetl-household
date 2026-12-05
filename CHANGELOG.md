@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.4](https://github.com/tks18/pfetl-household/compare/v0.2.3...v0.2.4) (2026-12-05)
+
+
+### Features 🔥
+
+* **ledger:** accept signed expenses and rebates ([91a427f](https://github.com/tks18/pfetl-household/commit/91a427f437c76d1bc39da56b7da8fee6bcfa2404))
+
+
+### Tests 🧪
+
+* **ledger:** verify rebate posting and signed totals ([726dca0](https://github.com/tks18/pfetl-household/commit/726dca0adeed9a36d6b296a4db74b8a63e94ce4d))
+
+
+### Docs 📃
+
+* **plan:** mark phase 031 complete ([fecacb2](https://github.com/tks18/pfetl-household/commit/fecacb22c286db42c1ac7a7a6f88eed709e3cc82))
+
 ### [0.2.3](https://github.com/tks18/pfetl-household/compare/v0.2.2...v0.2.3) (2026-12-05)
 
 
