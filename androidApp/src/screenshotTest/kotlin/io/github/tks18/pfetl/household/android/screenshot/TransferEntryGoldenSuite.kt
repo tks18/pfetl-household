@@ -198,7 +198,7 @@ fun TransferWideGolden() {
 }
 
 @PreviewTest
-@Preview(name = "Transfer Edit", showBackground = true, widthDp = 360, heightDp = 1280)
+@Preview(name = "Transfer Edit", showBackground = true, widthDp = 360, heightDp = 1380)
 @Composable
 fun TransferEditGolden() {
     TransferGolden(
@@ -206,6 +206,8 @@ fun TransferEditGolden() {
             editingPairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000001"),
             baselineSourceAccountId = TransferGoldenFixtures.travelUsd.id,
             baselineDestinationAccountId = TransferGoldenFixtures.checking.id,
+            baselineSourceAccountName = TransferGoldenFixtures.travelUsd.name,
+            baselineDestinationAccountName = TransferGoldenFixtures.checking.name,
             baselineAmountText = "50.00",
             baselineFxInputMode = TransferFxInputMode.EXCHANGE_RATE,
             baselineExchangeRateText = "85",

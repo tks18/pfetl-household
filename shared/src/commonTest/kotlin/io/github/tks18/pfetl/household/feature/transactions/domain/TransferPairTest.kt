@@ -133,5 +133,16 @@ class TransferPairTest {
             TransferPair(pairId, outId, inId, now, now, null).validateLegs(outUsd, inUsdSameCurrency),
         )
         assertIs<AppResult.Failure>(crossPair.validateLegs(outUsd, inUsdSameCurrency))
+
+        val voidTime = EpochMillis(2_000L)
+        val voidOut = assertIs<AppResult.Success<TransactionRecord>>(outUsd.markVoided(voidTime)).value
+        val voidIn = assertIs<AppResult.Success<TransactionRecord>>(inInr.markVoided(voidTime)).value
+        assertIs<AppResult.Failure>(crossPair.validateLegs(voidOut, inInr, allowVoided = true))
+        assertIs<AppResult.Failure>(crossPair.validateLegs(voidOut, voidIn, allowVoided = false))
+        assertIs<AppResult.Success<Unit>>(crossPair.validateLegs(voidOut, voidIn, allowVoided = true))
+        val persistedVoided = PersistedTransfer(crossPair, voidOut, voidIn)
+        assertEquals(TransactionStatus.VOIDED, persistedVoided.status)
+        assertEquals(true, persistedVoided.isVoided)
+        assertEquals(voidTime, persistedVoided.voidedAt)
     }
 }

@@ -756,6 +756,135 @@ class PairedTransferPersistenceTest {
             assertEquals(300L, rawBalance(session, destination))
         }
 
+    @Test
+    fun void_pair_transitions_both_legs_atomically_retains_history_blocks_orphan_sql_and_reverts_balances() =
+        withFreshDatabase { driver, session ->
+            val openingSource =
+                record(testId("000000000030"), TransactionKind.OPENING_BALANCE, source, 10_000L, 10_000L)
+            val openingUsd =
+                record(
+                    id = testId("000000000031"),
+                    kind = TransactionKind.OPENING_BALANCE,
+                    accountId = usdAccount,
+                    entered = 500L,
+                    delta = 500L,
+                    currencyId = usdId,
+                )
+            success(session.transactions.insertOpeningBalance(openingSource))
+            success(session.transactions.insertOpeningBalance(openingUsd))
+
+            val fxFact =
+                TransferExchangeFact(
+                    transferPairId = pairId,
+                    sourceCurrencyId = inrId,
+                    destinationCurrencyId = usdId,
+                    sourceAmount = MoneyAmount(4_000L, inrCode),
+                    destinationAmount = MoneyAmount(48L, usdCode),
+                    exactRate = ExactRate(12L, 3),
+                    rateDirection = RateDirection.DIRECT,
+                    derivation = TransferExchangeDerivation.EXPLICIT_AMOUNTS,
+                    roundingMode = ExactRoundingMode.HALF_UP,
+                    roundingDeltaMinor = 0L,
+                )
+            val crossPair = TransferPair(pairId, outId, inId, now, now, fxFact)
+            val crossOut =
+                record(outId, TransactionKind.TRANSFER_OUT, source, 4_000L, -4_000L, inrId)
+                    .copy(transferPairId = pairId)
+            val crossIn =
+                record(inId, TransactionKind.TRANSFER_IN, usdAccount, 48L, 48L, usdId)
+                    .copy(transferPairId = pairId)
+            success(session.transfers.insertPair(crossPair, crossOut, crossIn))
+            assertEquals(6_000L, rawBalance(session, source))
+            assertEquals(548L, rawBalance(session, usdAccount))
+
+            // 1. Direct single-leg void through TransactionRepository is impossible
+            assertIs<AppError.Validation>(failure(session.transactions.void(outId, EpochMillis(2_000L))))
+            assertIs<AppError.Validation>(failure(session.transactions.void(inId, EpochMillis(2_000L))))
+
+            // 2. Direct SQL DELETE on either leg or transfer_pair is blocked by ON DELETE RESTRICT FKs
+            assertFailsWith<SQLException> {
+                driver.execute(null, "DELETE FROM transaction_record WHERE transaction_id = '${outId.value}';", 0)
+            }
+            assertFailsWith<SQLException> {
+                driver.execute(null, "DELETE FROM transaction_record WHERE transaction_id = '${inId.value}';", 0)
+            }
+            assertFailsWith<SQLException> {
+                driver.execute(null, "DELETE FROM transfer_pair WHERE transfer_pair_id = '${pairId.value}';", 0)
+            }
+
+            // 3. Injected SQLite failure on second leg void rolls back the first leg void atomically
+            driver.execute(
+                null,
+                """
+                CREATE TRIGGER abort_second_leg_void BEFORE UPDATE ON transaction_record
+                WHEN new.kind = 'TRANSFER_IN' AND new.status = 'VOIDED'
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced transfer void rollback');
+                END;
+                """.trimIndent(),
+                0,
+            )
+            val aborted =
+                failure(
+                    session.transfers.voidPair(
+                        id = pairId,
+                        voidedAt = EpochMillis(2_500L),
+                        expectedUpdatedAt = now,
+                    ),
+                )
+            assertIs<AppError.StorageFailure>(aborted)
+            val afterAbort = success(session.transfers.getPair(pairId))
+            assertEquals(TransactionStatus.POSTED, afterAbort?.outLeg?.status)
+            assertEquals(TransactionStatus.POSTED, afterAbort?.inLeg?.status)
+            assertEquals(6_000L, rawBalance(session, source))
+            assertEquals(548L, rawBalance(session, usdAccount))
+
+            // Drop fault-injection trigger and perform real atomic aggregate void
+            driver.execute(null, "DROP TRIGGER abort_second_leg_void;", 0)
+            val voidTime = EpochMillis(3_000L)
+            val voided =
+                success(
+                    session.transfers.voidPair(
+                        id = pairId,
+                        voidedAt = voidTime,
+                        expectedUpdatedAt = now,
+                    ),
+                )
+            assertEquals(true, voided.isVoided)
+            assertEquals(TransactionStatus.VOIDED, voided.outLeg.status)
+            assertEquals(TransactionStatus.VOIDED, voided.inLeg.status)
+            assertEquals(voidTime, voided.outLeg.voidedAt)
+            assertEquals(voidTime, voided.inLeg.voidedAt)
+            assertEquals(fxFact, voided.exchangeFact)
+
+            // Pair row + both voided legs remain queryable for historical audit, while balances revert cleanly
+            assertEquals(1L, scalar(driver, "SELECT COUNT(*) FROM transfer_pair"))
+            assertEquals(
+                2L,
+                scalar(
+                    driver,
+                    "SELECT COUNT(*) FROM transaction_record WHERE transfer_pair_id = '${pairId.value}' AND status = 'VOIDED'",
+                ),
+            )
+            assertEquals(voided, success(session.transfers.getPair(pairId)))
+            assertEquals(10_000L, rawBalance(session, source))
+            assertEquals(500L, rawBalance(session, usdAccount))
+
+            // Already-voided pair rejects both re-voiding and editing
+            assertIs<AppError.Validation>(
+                failure(session.transfers.voidPair(pairId, EpochMillis(4_000L))),
+            )
+            assertIs<AppError.Validation>(
+                failure(
+                    session.transfers.replacePair(
+                        pair = crossPair.copy(updatedAt = EpochMillis(4_000L)),
+                        outLeg = crossOut.copy(updatedAt = EpochMillis(4_000L)),
+                        inLeg = crossIn.copy(updatedAt = EpochMillis(4_000L)),
+                    ),
+                ),
+            )
+        }
+
     private fun withFreshDatabase(block: suspend (SqlDriver, TransactionWriteSession) -> Unit) {
         runBlocking {
             openDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->

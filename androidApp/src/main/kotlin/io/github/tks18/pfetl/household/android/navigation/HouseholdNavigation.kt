@@ -148,6 +148,7 @@ internal fun HouseholdNavDisplay(
     var lastSavedIncomeId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastSavedExpenseId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastSavedTransferPairId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastDeletedTransferPairId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val provider =
         entryProvider<NavKey> {
@@ -157,6 +158,7 @@ internal fun HouseholdNavDisplay(
                         lastSavedIncomeId = null
                         lastSavedExpenseId = null
                         lastSavedTransferPairId = null
+                        lastDeletedTransferPairId = null
                         navigationState.openIncomeEntry()
                     },
                     showSavedIncomeBanner = lastSavedIncomeId != null,
@@ -164,6 +166,7 @@ internal fun HouseholdNavDisplay(
                         lastSavedIncomeId = null
                         lastSavedExpenseId = null
                         lastSavedTransferPairId = null
+                        lastDeletedTransferPairId = null
                         navigationState.openExpenseEntry()
                     },
                     showSavedExpenseBanner = lastSavedExpenseId != null,
@@ -171,6 +174,7 @@ internal fun HouseholdNavDisplay(
                         lastSavedIncomeId = null
                         lastSavedExpenseId = null
                         lastSavedTransferPairId = null
+                        lastDeletedTransferPairId = null
                         navigationState.openTransferEntry()
                     },
                     showSavedTransferBanner = lastSavedTransferPairId != null,
@@ -183,6 +187,7 @@ internal fun HouseholdNavDisplay(
                                 }
                             }
                         },
+                    showDeletedTransferBanner = lastDeletedTransferPairId != null,
                 )
             }
             entry<HouseholdRoute.Accounts>(metadata = topLevelMetadata) {
@@ -227,7 +232,13 @@ internal fun HouseholdNavDisplay(
                     factory = factory,
                     onNavigateBack = navigationState::goBack,
                     onSaved = { pairId ->
+                        lastDeletedTransferPairId = null
                         lastSavedTransferPairId = pairId.value
+                        navigationState.goBack()
+                    },
+                    onDeleted = { pairId ->
+                        lastSavedTransferPairId = null
+                        lastDeletedTransferPairId = pairId.value
                         navigationState.goBack()
                     },
                 )
@@ -305,6 +316,7 @@ private fun unavailableTransferFactory(
         editingPairId = editingPairId,
         loadTransfer = { unavailableEntrySession },
         updateTransfer = { unavailableEntrySession },
+        deleteTransfer = { unavailableEntrySession },
         initialLoadError = initialLoadError,
     )
 

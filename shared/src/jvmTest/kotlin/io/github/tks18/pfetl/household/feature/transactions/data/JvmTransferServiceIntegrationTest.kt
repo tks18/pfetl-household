@@ -24,11 +24,14 @@ import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
+import io.github.tks18.pfetl.household.feature.transactions.application.DeleteTransferCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.DeletedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.TransferAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.application.UpdateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.UpdatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
@@ -402,6 +405,45 @@ class JvmTransferServiceIntegrationTest {
                         session.accountBalances.getPosition(usdAccountId),
                     ).value.rawBalance.minorUnits,
                 )
+
+                // Drop update trigger and verify end-to-end deleteTransfer reverts balances & retains history
+                driver.execute(null, "DROP TRIGGER abort_transfer_update;", 0)
+                val deleted =
+                    assertIs<AppResult.Success<DeletedTransfer>>(
+                        session.transferService.deleteTransfer(
+                            DeleteTransferCommand(
+                                transferPairId = created.transferPairId,
+                                expectedUpdatedAt = editedCross.updatedAt,
+                            ),
+                        ),
+                    ).value
+                assertEquals(TransactionStatus.VOIDED, deleted.outLeg.status)
+                assertEquals(TransactionStatus.VOIDED, deleted.inLeg.status)
+                assertEquals(created.transferPairId, deleted.transferPairId)
+                assertEquals(
+                    90_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(checkingId),
+                    ).value.rawBalance.minorUnits,
+                )
+                assertEquals(
+                    -20_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(cardId),
+                    ).value.rawBalance.minorUnits,
+                )
+                assertEquals(
+                    118L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(usdAccountId),
+                    ).value.rawBalance.minorUnits,
+                )
+                val stored =
+                    assertIs<AppResult.Success<PersistedTransfer?>>(
+                        session.transfers.getPair(created.transferPairId),
+                    ).value
+                assertEquals(true, stored?.isVoided)
+                assertEquals(editedCross.exchangeFact, stored?.exchangeFact)
             }
         }
 

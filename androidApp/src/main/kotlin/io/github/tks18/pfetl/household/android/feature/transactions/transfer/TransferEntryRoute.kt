@@ -26,6 +26,7 @@ internal fun TransferEntryRoute(
     factory: ViewModelProvider.Factory,
     onNavigateBack: () -> Unit,
     onSaved: (TransferPairId) -> Unit,
+    onDeleted: (TransferPairId) -> Unit = {},
 ) {
     val viewModel: TransferEntryViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -34,11 +35,17 @@ internal fun TransferEntryRoute(
     val haptics = HouseholdTheme.haptics
     val latestBack by rememberUpdatedState(onNavigateBack)
     val latestSaved by rememberUpdatedState(onSaved)
+    val latestDeleted by rememberUpdatedState(onDeleted)
     val latestContinueMessage by rememberUpdatedState(stringResource(R.string.transfer_entry_continue_feedback))
 
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = state.hasUnsavedChanges || state.isSaving || state.showDiscardConfirmation,
+        isBackEnabled =
+            state.hasUnsavedChanges ||
+                state.isSaving ||
+                state.isDeleting ||
+                state.showDiscardConfirmation ||
+                state.showDeleteConfirmation,
         onBackCompleted = { viewModel.onAction(TransferEntryAction.BackRequested) },
     )
 
@@ -56,6 +63,11 @@ internal fun TransferEntryRoute(
                     snackbarScope.launch {
                         snackbar.showSnackbar(latestContinueMessage, duration = SnackbarDuration.Short)
                     }
+                }
+
+                is TransferEntryEffect.DeletedAndExit -> {
+                    haptics.perform(HapticIntent.CONFIRMATION)
+                    latestDeleted(effect.pairId)
                 }
 
                 TransferEntryEffect.Exit -> latestBack()

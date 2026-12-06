@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.13](https://github.com/tks18/pfetl-household/compare/v0.2.12...v0.2.13) (2026-12-06)
+
+
+### Features 🔥
+
+* **android:** confirm transfer deletion in the editor ([e85c1ac](https://github.com/tks18/pfetl-household/commit/e85c1ac42c4a9b03c7916179e0a0ff4771d85d66))
+* **transfers:** void transfer aggregates atomically ([225a463](https://github.com/tks18/pfetl-household/commit/225a46322283865a962457d17909609adb4be00d))
+
+
+### Tests 🧪
+
+* **android:** refresh the transfer edit screenshot ([1fab302](https://github.com/tks18/pfetl-household/commit/1fab302f1cf465fa2b8b5dec85a0bf2b399dc87e))
+
+
+### Docs 📃
+
+* **plan:** record phase 038 verification ([6286d5c](https://github.com/tks18/pfetl-household/commit/6286d5c671047e3aebe95c5a985f02553d9152c0))
+
 ### [0.2.12](https://github.com/tks18/pfetl-household/compare/v0.2.11...v0.2.12) (2026-12-06)
 
 

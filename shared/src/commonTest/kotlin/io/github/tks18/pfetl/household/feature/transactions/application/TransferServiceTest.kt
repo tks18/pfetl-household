@@ -1268,6 +1268,159 @@ class TransferServiceTest {
             assertEquals(30_000L, rawBalance(env, destinationId))
         }
 
+    @Test
+    fun delete_transfer_voids_pair_and_both_legs_retains_exchange_fact_and_reverts_balances_exactly() =
+        runSynchronousSuspend {
+            val env = Fixture()
+            env.seedBalance(sourceId, 100_000L, inrId)
+            env.seedBalance(usdAccountId, 2_000L, usdId)
+            env.clock.nowValues.addLast(EpochMillis(1_000L))
+            env.clock.nowValues.addLast(EpochMillis(2_500L))
+
+            val created =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = usdAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyAmounts(
+                                    sourceAmount = MoneyAmount(25_000L, inr.code),
+                                    destinationAmount = MoneyAmount(300L, usd.code),
+                                ),
+                            financialDate = selectedDate,
+                            occurredAt = occurredAt,
+                        ),
+                    ),
+                ).value
+            assertEquals(75_000L, rawBalance(env, sourceId))
+            assertEquals(2_300L, rawBalance(env, usdAccountId))
+
+            val deleted =
+                assertIs<AppResult.Success<DeletedTransfer>>(
+                    env.service.deleteTransfer(
+                        DeleteTransferCommand(
+                            transferPairId = created.transferPairId,
+                            expectedUpdatedAt = created.pair.updatedAt,
+                        ),
+                    ),
+                ).value
+
+            assertEquals(created.transferPairId, deleted.transferPairId)
+            assertEquals(created.outTransactionId, deleted.outTransactionId)
+            assertEquals(created.inTransactionId, deleted.inTransactionId)
+            assertEquals(EpochMillis(2_500L), deleted.voidedAt)
+            assertEquals(TransactionStatus.VOIDED, deleted.outLeg.status)
+            assertEquals(TransactionStatus.VOIDED, deleted.inLeg.status)
+            assertEquals(created.exchangeFact, deleted.exchangeFact)
+
+            // Balances return exactly to pre-transfer state while historical pair remains readable
+            assertEquals(100_000L, rawBalance(env, sourceId))
+            assertEquals(2_000L, rawBalance(env, usdAccountId))
+            val persisted =
+                assertIs<AppResult.Success<PersistedTransfer?>>(
+                    env.transfers.getPair(created.transferPairId),
+                ).value
+            assertNotNull(persisted)
+            assertTrue(persisted.isVoided)
+            assertEquals(created.exchangeFact, persisted.exchangeFact)
+        }
+
+    @Test
+    fun delete_transfer_rejects_missing_already_voided_stale_and_injected_failures_without_partial_void() =
+        runSynchronousSuspend {
+            // Missing pair
+            val missingEnv = Fixture()
+            val missing =
+                assertIs<AppResult.Failure>(
+                    missingEnv.service.deleteTransfer(
+                        DeleteTransferCommand(TransferPairId.fromTrusted("90000000-0000-4000-8000-000000000999")),
+                    ),
+                )
+            assertIs<AppError.NotFound>(missing.error)
+
+            // Injected failure between leg voids rolls back cleanly
+            val rollbackEnv =
+                Fixture(
+                    injectBetweenLegVoidsFailure = AppError.StorageFailure("transfer.voidPair", "disk I/O failed"),
+                )
+            rollbackEnv.seedBalance(sourceId, 50_000L)
+            rollbackEnv.seedBalance(destinationId, 10_000L)
+            rollbackEnv.clock.nowValues.addLast(EpochMillis(1_000L))
+            rollbackEnv.clock.nowValues.addLast(EpochMillis(2_000L))
+            val created =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    rollbackEnv.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(15_000L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+
+            // Stale expectedUpdatedAt rejected
+            val stale =
+                assertIs<AppResult.Failure>(
+                    rollbackEnv.service.deleteTransfer(
+                        DeleteTransferCommand(
+                            transferPairId = created.transferPairId,
+                            expectedUpdatedAt = EpochMillis(500L),
+                        ),
+                    ),
+                )
+            assertIs<AppError.Conflict>(stale.error)
+
+            // Injected failure leaves both legs POSTED
+            val injected =
+                assertIs<AppResult.Failure>(
+                    rollbackEnv.service.deleteTransfer(
+                        DeleteTransferCommand(
+                            transferPairId = created.transferPairId,
+                            expectedUpdatedAt = created.pair.updatedAt,
+                        ),
+                    ),
+                )
+            assertIs<AppError.StorageFailure>(injected.error)
+            val stillPosted =
+                assertIs<AppResult.Success<PersistedTransfer?>>(
+                    rollbackEnv.transfers.getPair(created.transferPairId),
+                ).value
+            assertNotNull(stillPosted)
+            assertEquals(TransactionStatus.POSTED, stillPosted.outLeg.status)
+            assertEquals(TransactionStatus.POSTED, stillPosted.inLeg.status)
+            assertEquals(35_000L, rawBalance(rollbackEnv, sourceId))
+            assertEquals(25_000L, rawBalance(rollbackEnv, destinationId))
+
+            // Double-void rejected once voided cleanly
+            val cleanEnv = Fixture()
+            cleanEnv.seedBalance(sourceId, 50_000L)
+            cleanEnv.seedBalance(destinationId, 10_000L)
+            cleanEnv.clock.nowValues.addLast(EpochMillis(1_000L))
+            cleanEnv.clock.nowValues.addLast(EpochMillis(2_000L))
+            cleanEnv.clock.nowValues.addLast(EpochMillis(3_000L))
+            val cleanCreated =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    cleanEnv.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(15_000L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            assertIs<AppResult.Success<DeletedTransfer>>(
+                cleanEnv.service.deleteTransfer(DeleteTransferCommand(cleanCreated.transferPairId)),
+            )
+            val secondDelete =
+                assertIs<AppResult.Failure>(
+                    cleanEnv.service.deleteTransfer(DeleteTransferCommand(cleanCreated.transferPairId)),
+                )
+            assertIs<AppError.Validation>(secondDelete.error)
+        }
+
     private suspend fun rawBalance(
         env: Fixture,
         accountId: AccountId,
@@ -1300,6 +1453,7 @@ class TransferServiceTest {
         insertFailure: AppError? = null,
         replaceFailure: AppError? = null,
         injectBetweenLegUpdatesFailure: AppError? = null,
+        injectBetweenLegVoidsFailure: AppError? = null,
     ) {
         private val accountMap =
             (
@@ -1325,7 +1479,13 @@ class TransferServiceTest {
 
         val idGenerator = SequenceIdGenerator(fixedIds)
         val clock = RecordingClock()
-        val transfers = FakeTransferRepository(insertFailure, replaceFailure, injectBetweenLegUpdatesFailure)
+        val transfers =
+            FakeTransferRepository(
+                insertFailure = insertFailure,
+                replaceFailure = replaceFailure,
+                injectBetweenLegUpdatesFailure = injectBetweenLegUpdatesFailure,
+                injectBetweenLegVoidsFailure = injectBetweenLegVoidsFailure,
+            )
 
         private val accounts =
             object : AccountReadRepository {
@@ -1448,11 +1608,13 @@ class TransferServiceTest {
         private val insertFailure: AppError? = null,
         private val replaceFailure: AppError? = null,
         private val injectBetweenLegUpdatesFailure: AppError? = null,
+        private val injectBetweenLegVoidsFailure: AppError? = null,
     ) : TransferRepository {
         val pairs = linkedMapOf<TransferPairId, TransferPair>()
         val records = linkedMapOf<TransactionId, TransactionRecord>()
         var insertAttempts: Int = 0
         var replaceAttempts: Int = 0
+        var voidAttempts: Int = 0
 
         override suspend fun insertPair(
             pair: TransferPair,
@@ -1511,6 +1673,52 @@ class TransferServiceTest {
             records[inLeg.id] = inLeg
             pairs[pair.id] = pair
             return AppResult.Success(PersistedTransfer(pair, outLeg, inLeg))
+        }
+
+        override suspend fun voidPair(
+            id: TransferPairId,
+            voidedAt: EpochMillis,
+            expectedUpdatedAt: EpochMillis?,
+        ): AppResult<PersistedTransfer> {
+            voidAttempts++
+            val existingPair =
+                pairs[id]
+                    ?: return AppResult.Failure(
+                        AppError.NotFound(
+                            entityKind = "TransferPair",
+                            identifier = id.value,
+                            message = "Transfer '${id.value}' does not exist.",
+                        ),
+                    )
+            if (expectedUpdatedAt != null && existingPair.updatedAt != expectedUpdatedAt) {
+                return AppResult.Failure(
+                    AppError.Conflict(
+                        reason = "stale_transfer_pair",
+                        message = "Transfer '${id.value}' changed after it was loaded.",
+                    ),
+                )
+            }
+            val outLeg = records[existingPair.outTransactionId] ?: error("Missing out leg for '${id.value}'.")
+            val inLeg = records[existingPair.inTransactionId] ?: error("Missing in leg for '${id.value}'.")
+            val voidedOut =
+                when (val result = outLeg.markVoided(voidedAt)) {
+                    is AppResult.Success -> result.value
+                    is AppResult.Failure -> return result
+                }
+            val voidedIn =
+                when (val result = inLeg.markVoided(voidedAt)) {
+                    is AppResult.Success -> result.value
+                    is AppResult.Failure -> return result
+                }
+            val snapshotRecords = LinkedHashMap(records)
+            records[voidedOut.id] = voidedOut
+            if (injectBetweenLegVoidsFailure != null) {
+                records.clear()
+                records.putAll(snapshotRecords)
+                return AppResult.Failure(injectBetweenLegVoidsFailure)
+            }
+            records[voidedIn.id] = voidedIn
+            return AppResult.Success(PersistedTransfer(existingPair, voidedOut, voidedIn))
         }
 
         override suspend fun getPair(id: TransferPairId): AppResult<PersistedTransfer?> {

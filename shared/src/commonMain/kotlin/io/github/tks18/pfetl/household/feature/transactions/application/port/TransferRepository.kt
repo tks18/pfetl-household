@@ -22,5 +22,11 @@ interface TransferRepository {
         expectedUpdatedAt: EpochMillis? = null,
     ): AppResult<PersistedTransfer>
 
+    suspend fun voidPair(
+        id: TransferPairId,
+        voidedAt: EpochMillis,
+        expectedUpdatedAt: EpochMillis? = null,
+    ): AppResult<PersistedTransfer>
+
     suspend fun getPair(id: TransferPairId): AppResult<PersistedTransfer?>
 }

@@ -13,6 +13,7 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairI
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
+import io.github.tks18.pfetl.household.foundation.result.ValidationReason
 import io.github.tks18.pfetl.household.foundation.result.fold
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
@@ -22,6 +23,8 @@ internal data class TransferEditSeed(
     val transferPairId: TransferPairId,
     val sourceAccountId: AccountId,
     val destinationAccountId: AccountId,
+    val sourceAccountName: String = "",
+    val destinationAccountName: String = "",
     val sourceEnteredMinorUnits: Long,
     val sourceDecimalScale: Int,
     val destinationEnteredMinorUnits: Long,
@@ -80,12 +83,30 @@ internal suspend fun loadTransferForEdit(
     pairId: TransferPairId,
     transfers: TransferRepository,
     currencies: CurrencyReadRepository,
+    accounts: AccountReadRepository,
 ): AppResult<TransferEditSeed?> {
     val persisted =
         transfers
             .getPair(pairId)
             .fold({ it }, { return AppResult.Failure(it) })
             ?: return AppResult.Success(null)
+    if (persisted.isVoided) {
+        return AppResult.Failure(
+            AppError.Validation(
+                field = "status",
+                reason = ValidationReason.INVALID_STATE,
+                message = "This transfer has already been deleted.",
+            ),
+        )
+    }
+    val sourceAccount =
+        accounts
+            .get(persisted.outLeg.accountId)
+            .fold({ it }, { return AppResult.Failure(it) })
+    val destinationAccount =
+        accounts
+            .get(persisted.inLeg.accountId)
+            .fold({ it }, { return AppResult.Failure(it) })
     val sourceCurrency =
         currencies
             .get(persisted.outLeg.currencyId)
@@ -113,6 +134,8 @@ internal suspend fun loadTransferForEdit(
             transferPairId = persisted.pair.id,
             sourceAccountId = persisted.outLeg.accountId,
             destinationAccountId = persisted.inLeg.accountId,
+            sourceAccountName = sourceAccount?.name.orEmpty(),
+            destinationAccountName = destinationAccount?.name.orEmpty(),
             sourceEnteredMinorUnits = persisted.outLeg.enteredMinorUnits,
             sourceDecimalScale = sourceCurrency.decimalScale,
             destinationEnteredMinorUnits = persisted.inLeg.enteredMinorUnits,

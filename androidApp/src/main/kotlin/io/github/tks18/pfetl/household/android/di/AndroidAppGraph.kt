@@ -312,12 +312,18 @@ class AndroidAppGraph(
                         pairId = pairId,
                         transfers = session.transfers,
                         currencies = session.currencies,
+                        accounts = session.accounts,
                     )
                 }
             },
             updateTransfer = { command ->
                 withTransactionSession { session ->
                     session.transferService.updateTransfer(command)
+                }
+            },
+            deleteTransfer = { command ->
+                withTransactionSession { session ->
+                    session.transferService.deleteTransfer(command)
                 }
             },
             initialLoadError = initialLoadError,

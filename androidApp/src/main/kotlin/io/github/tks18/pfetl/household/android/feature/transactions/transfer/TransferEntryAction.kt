@@ -58,4 +58,10 @@ internal sealed interface TransferEntryAction {
     data object DiscardConfirmed : TransferEntryAction
 
     data object KeepEditing : TransferEntryAction
+
+    data object DeleteRequested : TransferEntryAction
+
+    data object DeleteConfirmed : TransferEntryAction
+
+    data object DeleteCancelled : TransferEntryAction
 }

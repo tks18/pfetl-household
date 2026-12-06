@@ -45,11 +45,13 @@ import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateId
 import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSource
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.ExactRate
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
+import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.infrastructure.database.DatabaseKind
@@ -473,6 +475,136 @@ class TransferEntryScreenTest {
                 assertEquals(75_000L, checkingBalance.amount.minorUnits)
                 assertEquals(50_000L, savingsBalance.amount.minorUnits)
                 assertEquals(20_300L, usdBalance.amount.minorUnits)
+            }
+        }
+    }
+
+    @Test
+    fun delete_transfer_dialog_cancel_writes_nothing_and_confirm_voids_pair_and_reverts_balances() {
+        val activity = composeRule.activity
+        activity.deleteDatabase(DatabaseKind.HOUSEHOLD.fileName)
+        var nextIdIndex = 0
+        val generatedPairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000001")
+        val ids =
+            listOf(
+                generatedPairId.value,
+                "50000000-0000-0000-0000-000000000001",
+                "50000000-0000-0000-0000-000000000002",
+            )
+        val baseGraph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+                applicationContext = activity,
+            )
+        seedDatabase(baseGraph, includeUsdAndRate = true)
+        val graph =
+            AndroidAppGraph(
+                versionName = baseGraph.versionName,
+                platformInfo = baseGraph.platformInfo,
+                clock = baseGraph.clock,
+                idGenerator = {
+                    val idx = nextIdIndex.coerceAtMost(ids.lastIndex)
+                    nextIdIndex += 1
+                    ids[idx]
+                },
+                dispatchers = baseGraph.dispatchers,
+                logger = baseGraph.logger,
+                databaseDriverFactory = baseGraph.databaseDriverFactory,
+            )
+
+        composeRule.activityRule.scenario.onActivity {
+            it.setContent {
+                HouseholdTheme(dynamicColor = false) {
+                    HouseholdAppScaffold(
+                        metadata = graph.bootstrapMetadata,
+                        appGraph = graph,
+                    )
+                }
+            }
+        }
+
+        // Create a cross-currency transfer (Checking 250.00 INR -> Travel Dollars 3.00 USD)
+        composeRule.onNodeWithTag("transactions_add_transfer_button").performScrollTo().performClick()
+        waitForTag("transfer_entry_pair_card")
+        composeRule.onNodeWithTag("transfer_entry_delete_button").assertDoesNotExist()
+
+        openSelector("transfer_entry_source_selector")
+        composeRule.onNodeWithTag("transfer_source_account_option_${checkingId.value}").performClick()
+        openSelector("transfer_entry_destination_selector")
+        composeRule.onNodeWithTag("transfer_destination_account_option_${travelUsdId.value}").performClick()
+        composeRule.onNodeWithTag("transfer_entry_amount_field").performScrollTo().performTextInput("250.00")
+        composeRule.onNodeWithTag("transfer_entry_fx_destination_field").performScrollTo().performTextInput("3.00")
+        composeRule.onNodeWithTag("transfer_entry_save_button").performScrollTo().performClick()
+        waitForTag("transactions_edit_saved_transfer_button")
+
+        // Open Edit mode and request deletion -> Cancel must write nothing
+        composeRule.onNodeWithTag("transactions_edit_saved_transfer_button").performScrollTo().performClick()
+        waitForTag("transfer_entry_pair_card")
+        composeRule.onNodeWithTag("transfer_entry_delete_button").performScrollTo().performClick()
+        waitForTag("transfer_entry_delete_confirm")
+        composeRule
+            .onNodeWithText(
+                activity.getString(
+                    R.string.transfer_entry_delete_body_accounts,
+                    "Main Checking",
+                    "Travel Dollars",
+                ),
+            ).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("transfer_entry_delete_cancel").performClick()
+        composeRule.onNodeWithTag("transfer_entry_delete_confirm").assertDoesNotExist()
+        composeRule.onNodeWithTag("transfer_entry_delete_button").assertIsDisplayed()
+
+        (graph.openTransactionSession() as AppResult.Success).value.use { session ->
+            runBlocking {
+                val stillActive =
+                    requireNotNull((session.transfers.getPair(generatedPairId) as AppResult.Success).value)
+                assertEquals(false, stillActive.isVoided)
+                assertEquals(
+                    75_000L,
+                    (session.accountBalances.getRawBalance(checkingId) as AppResult.Success<AccountRawBalance>)
+                        .value.amount.minorUnits,
+                )
+                assertEquals(
+                    20_300L,
+                    (session.accountBalances.getRawBalance(travelUsdId) as AppResult.Success<AccountRawBalance>)
+                        .value.amount.minorUnits,
+                )
+            }
+        }
+
+        // Request again and confirm deletion -> returns to Transactions, reverts balances, retains historical truth
+        composeRule.onNodeWithTag("transfer_entry_delete_button").performScrollTo().performClick()
+        waitForTag("transfer_entry_delete_confirm")
+        composeRule.onNodeWithTag("transfer_entry_delete_confirm").performClick()
+        waitForTag("transactions_transfer_deleted_banner")
+        composeRule.onNodeWithTag("transactions_edit_saved_transfer_button").assertDoesNotExist()
+
+        (graph.openTransactionSession() as AppResult.Success).value.use { session ->
+            runBlocking {
+                val persisted = requireNotNull((session.transfers.getPair(generatedPairId) as AppResult.Success).value)
+                assertTrue(persisted.isVoided)
+                assertEquals(TransactionStatus.VOIDED, persisted.outLeg.status)
+                assertEquals(TransactionStatus.VOIDED, persisted.inLeg.status)
+                assertNotNull(persisted.exchangeFact)
+
+                val checkingBalance =
+                    (session.accountBalances.getRawBalance(checkingId) as AppResult.Success<AccountRawBalance>).value
+                val usdBalance =
+                    (session.accountBalances.getRawBalance(travelUsdId) as AppResult.Success<AccountRawBalance>).value
+                assertEquals(100_000L, checkingBalance.amount.minorUnits)
+                assertEquals(20_000L, usdBalance.amount.minorUnits)
+
+                val reloadEdit =
+                    loadTransferForEdit(
+                        pairId = generatedPairId,
+                        transfers = session.transfers,
+                        currencies = session.currencies,
+                        accounts = session.accounts,
+                    )
+                val failure = reloadEdit as AppResult.Failure
+                assertTrue(failure.error is AppError.Validation)
             }
         }
     }

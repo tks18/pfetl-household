@@ -1,10 +1,10 @@
 # Phase 038 - Transfer Deletion and Historical Integrity
 
-**Expected effort:** 2-3 hours  
-**Previous:** Phase 037  
-**Next:** Phase 039 - Transfer Fee Semantics and Transfer-as-Expense Policy  
-**Risk:** High - destructive financial operation  
-**Runtime behavior change:** transfers can be deleted through controlled aggregate operation  
+**Expected effort:** 2-3 hours
+**Previous:** Phase 037
+**Next:** Phase 039 - Transfer Fee Semantics and Transfer-as-Expense Policy
+**Risk:** High - destructive financial operation
+**Runtime behavior change:** transfers can be deleted through controlled aggregate operation
 **Schema/persistence change:** none expected
 
 ## 1. Outcome
@@ -67,7 +67,18 @@ Required:
 - UI confirmation/cancel paths;
 - cancel performs zero writes.
 
-Manual proof: record balances, create transfer, delete it, prove both accounts return exactly to original balances and no pair/leg remains active.
+### PFETL Demo acceptance
+
+Open **PFETL Demo** and choose **Open demo ledger**. In **Add transfer**, record the starting balances from the account selector. Save a ₹17.25 transfer from Main Checking to Emergency Savings, then choose **Edit** from the saved-transfer banner. Open **Delete transfer**, check the account direction, and select **Cancel**. Reopen the confirmation and select **Delete**. Transactions shows the deletion banner. Open the source account selector in a fresh transfer to verify the restored balances.
+
+Verified on Pixel 9 Pro with the debug app on 6 December 2026.
+
+| Demo account | Before | After saving and canceling | After confirming deletion |
+|---|---:|---:|---:|
+| Main Checking | ₹65,800.00 | ₹65,782.75 | ₹65,800.00 |
+| Emergency Savings | ₹52,505.00 | ₹52,522.25 | ₹52,505.00 |
+
+The automated SQLite checks verify that no leg remains active, both legs and the pair remain queryable, and the exchange fact is retained for cross-currency transfers. The Android UI suite also covers an empty ledger with no transfer prerequisites.
 
 ## 7. Non-goals
 
@@ -75,11 +86,11 @@ No recycle-bin UI, undo stack, fee lifecycle, evidence lifecycle or migration-so
 
 ## 8. Completion checklist
 
-- [ ] Transfer deletion is implemented as aggregate-only logical voiding.
-- [ ] No public leg-delete path exists.
-- [ ] Balances fully reverse.
-- [ ] Referential safeguards are database-backed where possible.
-- [ ] Destructive UX is explicit and accessible.
+- [x] Transfer deletion is implemented as aggregate-only logical voiding.
+- [x] No public leg-delete path exists.
+- [x] Balances fully reverse.
+- [x] Referential safeguards are database-backed where possible.
+- [x] Destructive UX is explicit and accessible.
 
 ## 9. Commit
 

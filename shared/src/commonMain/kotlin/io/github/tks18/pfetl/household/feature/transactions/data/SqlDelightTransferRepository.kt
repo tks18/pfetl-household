@@ -7,6 +7,7 @@ import io.github.tks18.pfetl.household.feature.transactions.application.port.Tra
 import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPair
@@ -155,7 +156,9 @@ internal class SqlDelightTransferRepository(
 
                     val existingOut = readLeg(pair.outTransactionId)
                     val existingIn = readLeg(pair.inTransactionId)
-                    if (existingOut.status.name != "POSTED" || existingIn.status.name != "POSTED") {
+                    if (existingOut.status != TransactionStatus.POSTED ||
+                        existingIn.status != TransactionStatus.POSTED
+                    ) {
                         rollback(
                             AppResult.Failure(
                                 AppError.Validation(
@@ -208,6 +211,102 @@ internal class SqlDelightTransferRepository(
             }
         }
 
+    override suspend fun voidPair(
+        id: TransferPairId,
+        voidedAt: EpochMillis,
+        expectedUpdatedAt: EpochMillis?,
+    ): AppResult<PersistedTransfer> =
+        withContext(dispatchers.io) {
+            runTransactionWriteCallWithResult(
+                operation = "transfer.voidPair",
+                transactionId = null,
+                accountId = null,
+            ) {
+                database.transactionWithResult {
+                    val transactions = database.transactionQueries
+                    val pairs = database.transferPairQueries
+                    val existingPair =
+                        pairs.selectTransferPair(id.value).executeAsOneOrNull()
+                            ?: rollback(
+                                AppResult.Failure(
+                                    AppError.NotFound(
+                                        entityKind = "TransferPair",
+                                        identifier = id.value,
+                                        message = "Transfer '${id.value}' does not exist.",
+                                    ),
+                                ),
+                            )
+                    if (expectedUpdatedAt != null && existingPair.updated_at_epoch_ms != expectedUpdatedAt.value) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Conflict(
+                                    reason = "stale_transfer_pair",
+                                    message =
+                                        "Transfer '${id.value}' changed after it was loaded. " +
+                                            "Reload before deleting.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (voidedAt.value < existingPair.created_at_epoch_ms) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "voidedAt",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transfer voidedAt must not precede pair createdAt.",
+                                ),
+                            ),
+                        )
+                    }
+
+                    val existingOut = readLeg(TransactionId.fromTrusted(existingPair.transfer_out_transaction_id))
+                    val existingIn = readLeg(TransactionId.fromTrusted(existingPair.transfer_in_transaction_id))
+                    if (existingOut.status != TransactionStatus.POSTED ||
+                        existingIn.status != TransactionStatus.POSTED
+                    ) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "status",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transfer '${id.value}' is already voided.",
+                                ),
+                            ),
+                        )
+                    }
+
+                    val voidedOut =
+                        when (val result = existingOut.markVoided(voidedAt)) {
+                            is AppResult.Success -> result.value
+                            is AppResult.Failure -> rollback(result)
+                        }
+                    val voidedIn =
+                        when (val result = existingIn.markVoided(voidedAt)) {
+                            is AppResult.Success -> result.value
+                            is AppResult.Failure -> rollback(result)
+                        }
+
+                    transactions.voidTransaction(
+                        voidedAtEpochMs = voidedOut.voidedAt?.value,
+                        updatedAtEpochMs = voidedOut.updatedAt.value,
+                        transactionId = voidedOut.id.value,
+                    )
+                    transactions.voidTransaction(
+                        voidedAtEpochMs = voidedIn.voidedAt?.value,
+                        updatedAtEpochMs = voidedIn.updatedAt.value,
+                        transactionId = voidedIn.id.value,
+                    )
+
+                    val persisted =
+                        checkNotNull(readPersistedPairOrNull(id)) {
+                            "Voided transfer pair '${id.value}' disappeared inside transaction."
+                        }
+                    AppResult.Success(persisted)
+                }
+            }
+        }
+
     override suspend fun getPair(id: TransferPairId): AppResult<PersistedTransfer?> =
         withContext(dispatchers.io) {
             runDatabaseCall("transfer.getPair") {
@@ -233,7 +332,7 @@ internal class SqlDelightTransferRepository(
             )
         val outLeg = readLeg(pair.outTransactionId)
         val inLeg = readLeg(pair.inTransactionId)
-        check(pair.validateLegs(outLeg, inLeg) is AppResult.Success) {
+        check(pair.validateLegs(outLeg, inLeg, allowVoided = true) is AppResult.Success) {
             "Stored transfer pair has inconsistent legs."
         }
         return PersistedTransfer(pair, outLeg, inLeg)
