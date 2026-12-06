@@ -17,7 +17,9 @@ import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
 import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
@@ -1097,6 +1099,12 @@ class TransferServiceTest {
             object : TransactionReadRepository {
                 override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> =
                     AppResult.Success(transfers.records[id])
+
+                override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> = unused()
+
+                override suspend fun getWithExchangeFact(
+                    id: TransactionId,
+                ): AppResult<PersistedCategorizedTransaction?> = unused()
 
                 override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
                     unused()

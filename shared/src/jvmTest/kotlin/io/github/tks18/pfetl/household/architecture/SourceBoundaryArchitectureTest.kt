@@ -1039,6 +1039,7 @@ internal object SourceBoundaryValidator {
             "CreateIncomeCommand",
             "CreateExpenseUseCase",
             "CreateExpenseCommand",
+            "CategorizedAmountSpec",
             "TransferService",
             "CreateTransferCommand",
             "TransferAmountSpec",

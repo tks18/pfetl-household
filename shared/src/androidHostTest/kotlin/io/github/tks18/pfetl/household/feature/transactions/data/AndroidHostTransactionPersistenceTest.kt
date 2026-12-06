@@ -32,6 +32,9 @@ import io.github.tks18.pfetl.household.feature.tags.data.SqlDelightTagRepository
 import io.github.tks18.pfetl.household.feature.tags.domain.Tag
 import io.github.tks18.pfetl.household.feature.tags.domain.TagId
 import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
+import io.github.tks18.pfetl.household.feature.transactions.application.CategorizedAmountSpec
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateExpenseCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateExpenseUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransaction
@@ -41,12 +44,14 @@ import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeni
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.domain.CanonicalTransactionPolicy
 import io.github.tks18.pfetl.household.feature.transactions.domain.DerivedTransactionSemantics
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -380,6 +385,70 @@ class AndroidHostTransactionPersistenceTest {
                 assertEquals(TransactionStatus.VOIDED, voidedIncome.status)
                 assertEquals(
                     -5_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        balanceService.getPosition(cardAccount.id),
+                    ).value.rawBalance.minorUnits,
+                )
+
+                clock.nowMillis = EpochMillis(2_900L)
+                val usd =
+                    Currency(
+                        id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002"),
+                        code = CurrencyCode.fromTrusted("USD"),
+                        name = "US Dollar",
+                        symbol = "$",
+                        decimalScale = 2,
+                        symbolPosition = SymbolPosition.BEFORE,
+                        lifecycle = CurrencyLifecycle.ACTIVE,
+                        sortOrder = 2,
+                    )
+                assertIs<AppResult.Success<Unit>>(currencyRepo.insert(usd))
+                val travelCategory =
+                    Category(
+                        id = CategoryId.fromTrusted("50000000-0000-0000-0000-000000000003"),
+                        kind = CategoryKind.EXPENSE,
+                        name = "Travel",
+                        parentId = null,
+                        sortOrder = 1,
+                        lifecycle = CategoryLifecycle.ACTIVE,
+                        visibleInSelectors = true,
+                        createdAt = EpochMillis(500L),
+                        updatedAt = EpochMillis(500L),
+                    )
+                assertIs<AppResult.Success<Unit>>(categoryRepo.insert(travelCategory))
+                val createExpense =
+                    CreateExpenseUseCase(
+                        transactions = transactionRepo,
+                        accounts = accountRepo,
+                        currencies = currencyRepo,
+                        categories = categoryReadRepo,
+                        idGenerator = incomeIdGen,
+                        clock = clock,
+                    )
+                val foreignExpense =
+                    assertIs<AppResult.Success<CreatedTransaction>>(
+                        createExpense(
+                            CreateExpenseCommand(
+                                accountId = cardAccount.id,
+                                categoryId = travelCategory.id,
+                                amountSpec =
+                                    CategorizedAmountSpec.ForeignCurrencyByRate(
+                                        foreignAmount = MoneyAmount(1_000L, usd.code),
+                                        accountCurrency = inr.code,
+                                        rate = ExactRate(85_500_000L, 6),
+                                    ),
+                                financialDate = HouseholdDate(2025, 1, 5),
+                            ),
+                        ),
+                    ).value
+                val persistedFx =
+                    assertIs<AppResult.Success<PersistedCategorizedTransaction?>>(
+                        transactionRepo.getWithExchangeFact(foreignExpense.transactionId),
+                    ).value
+                assertEquals(MoneyAmount(1_000L, usd.code), persistedFx?.exchangeFact?.foreignAmount)
+                assertEquals(MoneyAmount(85_500L, inr.code), persistedFx?.exchangeFact?.accountAmount)
+                assertEquals(
+                    -90_500L,
                     assertIs<AppResult.Success<AccountPosition>>(
                         balanceService.getPosition(cardAccount.id),
                     ).value.rawBalance.minorUnits,

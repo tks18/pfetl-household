@@ -18,11 +18,15 @@ import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -54,6 +58,17 @@ class CreateExpenseUseCaseTest {
             symbolPosition = SymbolPosition.BEFORE,
             lifecycle = CurrencyLifecycle.ACTIVE,
             sortOrder = 0,
+        )
+    private val usd =
+        Currency(
+            id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002"),
+            code = CurrencyCode.fromTrusted("USD"),
+            name = "US Dollar",
+            symbol = "$",
+            decimalScale = 2,
+            symbolPosition = SymbolPosition.BEFORE,
+            lifecycle = CurrencyLifecycle.ACTIVE,
+            sortOrder = 1,
         )
     private val account =
         Account(
@@ -117,7 +132,10 @@ class CreateExpenseUseCaseTest {
         runSynchronousSuspend {
             for (classification in AccountClassification.entries) {
                 val fixture = Fixture(selectedAccount = account.copy(classification = classification))
-                val rebate = command.copy(amount = MoneyAmount(-2_500L, currency.code))
+                val rebate =
+                    command.copy(
+                        amountSpec = CategorizedAmountSpec.AccountCurrency(MoneyAmount(-2_500L, currency.code)),
+                    )
                 val result = assertIs<AppResult.Success<CreatedTransaction>>(fixture.createExpense(rebate))
 
                 val posted = fixture.inserted.single()
@@ -137,7 +155,11 @@ class CreateExpenseUseCaseTest {
             for (amount in listOf(0L, Long.MIN_VALUE)) {
                 val error =
                     assertIs<AppResult.Failure>(
-                        fixture.createExpense(command.copy(amount = MoneyAmount(amount, currency.code))),
+                        fixture.createExpense(
+                            command.copy(
+                                amountSpec = CategorizedAmountSpec.AccountCurrency(MoneyAmount(amount, currency.code)),
+                            ),
+                        ),
                     ).error
                 val validation = assertIs<AppError.Validation>(error)
                 assertEquals("enteredAmountMinor", validation.field)
@@ -175,7 +197,11 @@ class CreateExpenseUseCaseTest {
     fun currency_mismatch_is_rejected() =
         runSynchronousSuspend {
             val wrongCurrency = MoneyAmount(1_200L, CurrencyCode.fromTrusted("USD"))
-            assertInvalidField(Fixture(), command.copy(amount = wrongCurrency), "enteredAmount")
+            assertInvalidField(
+                Fixture(),
+                command.copy(amountSpec = CategorizedAmountSpec.AccountCurrency(wrongCurrency)),
+                "enteredAmount",
+            )
         }
 
     @Test
@@ -204,6 +230,50 @@ class CreateExpenseUseCaseTest {
             assertEquals(emptyList(), fixture.inserted)
         }
 
+    @Test
+    fun cross_currency_expense_and_negative_rebate_persist_account_delta_and_exchange_fact() =
+        runSynchronousSuspend {
+            val fixture =
+                Fixture(
+                    selectedAccount = account.copy(classification = AccountClassification.LIABILITY),
+                    foreignCurrencies = listOf(usd),
+                )
+            val spendCommand =
+                command.copy(
+                    amountSpec =
+                        CategorizedAmountSpec.ForeignCurrencyByRate(
+                            foreignAmount = MoneyAmount(2_000L, usd.code),
+                            accountCurrency = currency.code,
+                            rate = ExactRate(85_500_000L, 6),
+                        ),
+                )
+            val spendReceipt =
+                assertIs<AppResult.Success<CreatedTransaction>>(
+                    fixture.createExpense(spendCommand),
+                ).value
+            val spendFact = fixture.insertedFacts[spendReceipt.transactionId]
+            assertEquals(spendFact, spendReceipt.exchangeFact)
+            assertEquals(MoneyAmount(2_000L, usd.code), spendFact?.foreignAmount)
+            assertEquals(MoneyAmount(171_000L, currency.code), spendFact?.accountAmount)
+            assertEquals(TransactionExchangeDerivation.FOREIGN_AMOUNT_AND_RATE, spendFact?.derivation)
+            assertEquals(171_000L, fixture.inserted.first().enteredMinorUnits)
+            assertEquals(-171_000L, fixture.inserted.first().accountDeltaMinor)
+
+            val rebateCommand =
+                command.copy(
+                    amountSpec =
+                        CategorizedAmountSpec.ForeignCurrencyAmounts(
+                            foreignAmount = MoneyAmount(-500L, usd.code),
+                            accountAmount = MoneyAmount(-42_750L, currency.code),
+                        ),
+                )
+            val rebateReceipt =
+                assertIs<AppResult.Success<CreatedTransaction>>(fixture.createExpense(rebateCommand)).value
+            assertEquals(-42_750L, fixture.inserted[1].enteredMinorUnits)
+            assertEquals(42_750L, fixture.inserted[1].accountDeltaMinor)
+            assertEquals("85.5", rebateReceipt.exchangeFact?.exactRate?.toDecimalString())
+        }
+
     private suspend fun assertInvalidField(
         fixture: Fixture,
         input: CreateExpenseCommand,
@@ -220,9 +290,11 @@ class CreateExpenseUseCaseTest {
         selectedAccount: Account? = account,
         selectedCurrency: Currency? = currency,
         selectedCategory: Category? = category,
+        foreignCurrencies: List<Currency> = emptyList(),
         insertFailure: AppError? = null,
     ) {
         val inserted = mutableListOf<TransactionRecord>()
+        val insertedFacts = mutableMapOf<TransactionId, TransactionExchangeFact>()
 
         private val accounts =
             object : AccountReadRepository {
@@ -249,7 +321,10 @@ class CreateExpenseUseCaseTest {
                 override suspend fun get(id: CurrencyId): AppResult<Currency?> =
                     AppResult.Success(selectedCurrency?.takeIf { it.id == id })
 
-                override suspend fun getByCode(code: CurrencyCode): AppResult<Currency?> = unused()
+                override suspend fun getByCode(code: CurrencyCode): AppResult<Currency?> =
+                    AppResult.Success(
+                        (listOfNotNull(selectedCurrency) + foreignCurrencies).firstOrNull { it.code == code },
+                    )
 
                 override suspend fun listActive(): AppResult<List<Currency>> = unused()
 
@@ -280,13 +355,28 @@ class CreateExpenseUseCaseTest {
 
         private val transactions =
             object : TransactionRepository {
-                override suspend fun insert(record: TransactionRecord): AppResult<Unit> {
+                override suspend fun insert(record: TransactionRecord): AppResult<Unit> =
+                    insertWithExchangeFact(record, exchangeFact = null)
+
+                override suspend fun insertWithExchangeFact(
+                    record: TransactionRecord,
+                    exchangeFact: TransactionExchangeFact?,
+                ): AppResult<Unit> {
                     if (insertFailure != null) return AppResult.Failure(insertFailure)
                     inserted.add(record)
+                    if (exchangeFact != null) {
+                        insertedFacts[record.id] = exchangeFact
+                    }
                     return AppResult.Success(Unit)
                 }
 
                 override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> = unused()
+
+                override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> = unused()
+
+                override suspend fun getWithExchangeFact(
+                    id: TransactionId,
+                ): AppResult<PersistedCategorizedTransaction?> = unused()
 
                 override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
                     unused()
@@ -306,6 +396,11 @@ class CreateExpenseUseCaseTest {
                 ): AppResult<Map<AccountId, Long>> = unused()
 
                 override suspend fun update(record: TransactionRecord): AppResult<TransactionRecord> = unused()
+
+                override suspend fun updateWithExchangeFact(
+                    record: TransactionRecord,
+                    exchangeFact: TransactionExchangeFact?,
+                ): AppResult<PersistedCategorizedTransaction> = unused()
 
                 override suspend fun void(
                     id: TransactionId,

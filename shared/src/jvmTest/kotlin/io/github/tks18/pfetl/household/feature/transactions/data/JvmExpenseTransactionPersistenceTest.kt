@@ -23,14 +23,19 @@ import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
+import io.github.tks18.pfetl.household.feature.transactions.application.CategorizedAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateExpenseCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransaction
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -79,6 +84,17 @@ class JvmExpenseTransactionPersistenceTest {
             symbolPosition = SymbolPosition.BEFORE,
             lifecycle = CurrencyLifecycle.ACTIVE,
             sortOrder = 1,
+        )
+    private val usd =
+        Currency(
+            id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002"),
+            code = CurrencyCode.fromTrusted("USD"),
+            name = "US Dollar",
+            symbol = "$",
+            decimalScale = 2,
+            symbolPosition = SymbolPosition.BEFORE,
+            lifecycle = CurrencyLifecycle.ACTIVE,
+            sortOrder = 2,
         )
     private val assetAccount =
         Account(
@@ -277,6 +293,93 @@ class JvmExpenseTransactionPersistenceTest {
         }
     }
 
+    @Test
+    fun cross_currency_expense_and_rebate_update_card_outstanding_and_rollback_on_invalid_fact() {
+        runBlocking {
+            withExpenseDatabase { driver, session ->
+                val spend =
+                    assertIs<AppResult.Success<CreatedTransaction>>(
+                        session.createExpense(
+                            CreateExpenseCommand(
+                                accountId = liabilityAccount.id,
+                                categoryId = groceriesCategory.id,
+                                amountSpec =
+                                    CategorizedAmountSpec.ForeignCurrencyByRate(
+                                        foreignAmount = MoneyAmount(2_000L, usd.code),
+                                        accountCurrency = inr.code,
+                                        rate = ExactRate(85_500_000L, 6),
+                                    ),
+                                financialDate = expenseDate,
+                            ),
+                        ),
+                    ).value
+                val rebate =
+                    assertIs<AppResult.Success<CreatedTransaction>>(
+                        session.createExpense(
+                            CreateExpenseCommand(
+                                accountId = liabilityAccount.id,
+                                categoryId = groceriesCategory.id,
+                                amountSpec =
+                                    CategorizedAmountSpec.ForeignCurrencyAmounts(
+                                        foreignAmount = MoneyAmount(-500L, usd.code),
+                                        accountAmount = MoneyAmount(-42_750L, inr.code),
+                                    ),
+                                financialDate = expenseDate,
+                            ),
+                        ),
+                    ).value
+
+                assertEquals(-128_250L, rawBalance(session, liabilityAccount.id))
+                val spendPersisted =
+                    assertIs<AppResult.Success<PersistedCategorizedTransaction?>>(
+                        session.transactions.getWithExchangeFact(spend.transactionId),
+                    ).value
+                assertEquals(MoneyAmount(2_000L, usd.code), spendPersisted?.exchangeFact?.foreignAmount)
+                assertEquals(
+                    TransactionExchangeDerivation.FOREIGN_AMOUNT_AND_RATE,
+                    spendPersisted?.exchangeFact?.derivation,
+                )
+
+                val rebatePersisted =
+                    assertIs<AppResult.Success<PersistedCategorizedTransaction?>>(
+                        session.transactions.getWithExchangeFact(rebate.transactionId),
+                    ).value
+                assertEquals(-42_750L, rebatePersisted?.record?.enteredMinorUnits)
+                assertEquals(42_750L, rebatePersisted?.record?.accountDeltaMinor)
+                assertEquals("85.5", rebatePersisted?.exchangeFact?.exactRate?.toDecimalString())
+
+                // Attempting to persist a mismatched TransactionExchangeFact rolls back the record too.
+                val badId =
+                    io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId.fromTrusted(
+                        "49000000-0000-0000-0000-000000000099",
+                    )
+                val badRecord =
+                    spendPersisted!!.record.copy(
+                        id = badId,
+                        enteredMinorUnits = 99_999L,
+                        accountDeltaMinor = -99_999L,
+                    )
+                val badFact =
+                    TransactionExchangeFact(
+                        transactionId = badId,
+                        foreignCurrencyId = usd.id,
+                        accountCurrencyId = inr.id,
+                        foreignAmount = MoneyAmount(1_000L, usd.code),
+                        accountAmount = MoneyAmount(85_500L, inr.code),
+                        exactRate = ExactRate(85_500_000L, 6),
+                        derivation = TransactionExchangeDerivation.EXPLICIT_AMOUNTS,
+                        roundingMode = io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode.HALF_UP,
+                    )
+                val failed =
+                    assertIs<AppResult.Failure>(
+                        session.transactions.insertWithExchangeFact(badRecord, badFact),
+                    ).error
+                assertIs<AppError.Validation>(failed)
+                assertEquals(2L, countTransactions(driver, TransactionKind.EXPENSE))
+            }
+        }
+    }
+
     private suspend fun postExpense(
         session: TransactionWriteSession,
         accountId: AccountId,
@@ -328,6 +431,7 @@ class JvmExpenseTransactionPersistenceTest {
             val categoryRepository = SqlDelightCategoryRepository(driver, testDispatchers)
             assertIs<AppResult.Success<Unit>>(groupRepository.insert(cashGroup))
             assertIs<AppResult.Success<Unit>>(session.currencies.insert(inr))
+            assertIs<AppResult.Success<Unit>>(session.currencies.insert(usd))
             assertIs<AppResult.Success<Unit>>(session.accounts.insert(assetAccount))
             assertIs<AppResult.Success<Unit>>(session.accounts.insert(liabilityAccount))
             assertIs<AppResult.Success<Unit>>(categoryRepository.insert(groceriesCategory))

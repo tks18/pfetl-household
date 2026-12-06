@@ -23,19 +23,29 @@ import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryLifecycle
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyRepository
+import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightExchangeRateRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateFact
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateId
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSource
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
+import io.github.tks18.pfetl.household.feature.transactions.application.CategorizedAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -52,9 +62,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
+import java.sql.SQLException
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -659,6 +671,211 @@ class JvmIncomeTransactionPersistenceTest {
                 val doubleVoid =
                     env.transactionRepo.void(created.transactionId, EpochMillis(5_000L))
                 assertIs<AppError.Validation>(assertIs<AppResult.Failure>(doubleVoid).error)
+            }
+        }
+    }
+
+    @Test
+    fun cross_currency_income_persists_fact_survives_global_rate_changes_updates_and_rejects_bad_triggers() {
+        runBlocking {
+            openInMemoryDriver().use { driver ->
+                val env = setupSchemaAndUseCases(driver)
+                val exchangeRateRepo = SqlDelightExchangeRateRepository(driver, testDispatchers)
+                assertIs<AppResult.Success<Unit>>(
+                    exchangeRateRepo.insert(
+                        ExchangeRateFact(
+                            id = ExchangeRateId.fromTrusted("10000000-0000-0000-0000-000000000001"),
+                            baseCurrencyId = usd.id,
+                            quoteCurrencyId = inr.id,
+                            effectiveDate = HouseholdDate(2025, 2, 1),
+                            rate = ExactRate(84L, 0),
+                            source = ExchangeRateSource.MANUAL,
+                            createdAt = EpochMillis(1_000L),
+                        ),
+                    ),
+                )
+
+                env.clock.nowMillis = EpochMillis(2_000L)
+                val created =
+                    assertIs<AppResult.Success<CreatedTransaction>>(
+                        env.createIncome(
+                            CreateIncomeCommand(
+                                accountId = activeAccount.id,
+                                categoryId = salaryCategory.id,
+                                amountSpec =
+                                    CategorizedAmountSpec.ForeignCurrencyAmounts(
+                                        foreignAmount = MoneyAmount(10_000L, usd.code),
+                                        accountAmount = MoneyAmount(855_000L, inr.code),
+                                    ),
+                                financialDate = HouseholdDate(2025, 2, 2),
+                            ),
+                        ),
+                    ).value
+
+                // Mutate global exchange rates afterward; historical transaction FX fact remains immutable.
+                assertIs<AppResult.Success<Unit>>(
+                    exchangeRateRepo.insert(
+                        ExchangeRateFact(
+                            id = ExchangeRateId.fromTrusted("10000000-0000-0000-0000-000000000002"),
+                            baseCurrencyId = usd.id,
+                            quoteCurrencyId = inr.id,
+                            effectiveDate = HouseholdDate(2025, 2, 2),
+                            rate = ExactRate(99L, 0),
+                            source = ExchangeRateSource.MANUAL,
+                            createdAt = EpochMillis(2_500L),
+                        ),
+                    ),
+                )
+
+                val loaded =
+                    assertIs<AppResult.Success<PersistedCategorizedTransaction?>>(
+                        env.transactionRepo.getWithExchangeFact(created.transactionId),
+                    ).value
+                assertNotNull(loaded)
+                assertEquals(855_000L, loaded.record.accountDeltaMinor)
+                assertEquals(created.exchangeFact, loaded.exchangeFact)
+                assertEquals("85.5", loaded.exchangeFact?.exactRate?.toDecimalString())
+
+                // Update with a new exchange fact atomically, then clear it back to same-currency.
+                val updatedFact =
+                    loaded.exchangeFact!!.copy(
+                        foreignAmount = MoneyAmount(5_000L, usd.code),
+                        accountAmount = MoneyAmount(430_000L, inr.code),
+                        exactRate = ExactRate(86L, 0),
+                    )
+                val updatedRecord =
+                    loaded.record.copy(
+                        enteredMinorUnits = 430_000L,
+                        accountDeltaMinor = 430_000L,
+                        updatedAt = EpochMillis(3_000L),
+                    )
+                val updatedPersisted =
+                    assertIs<AppResult.Success<PersistedCategorizedTransaction>>(
+                        env.transactionRepo.updateWithExchangeFact(updatedRecord, updatedFact),
+                    ).value
+                assertEquals(updatedFact, updatedPersisted.exchangeFact)
+                assertEquals(
+                    430_000L,
+                    assertIs<AppResult.Success<AccountRawBalance>>(
+                        env.balanceService.getRawBalance(activeAccount.id),
+                    ).value.amount.minorUnits,
+                )
+
+                val clearedPersisted =
+                    assertIs<AppResult.Success<PersistedCategorizedTransaction>>(
+                        env.transactionRepo.updateWithExchangeFact(
+                            updatedRecord.copy(
+                                enteredMinorUnits = 200_000L,
+                                accountDeltaMinor = 200_000L,
+                                updatedAt = EpochMillis(3_500L),
+                            ),
+                            exchangeFact = null,
+                        ),
+                    ).value
+                assertNull(clearedPersisted.exchangeFact)
+                assertNull(
+                    assertIs<AppResult.Success<TransactionExchangeFact?>>(
+                        env.transactionRepo.getExchangeFact(created.transactionId),
+                    ).value,
+                )
+
+                // Restore an exchange fact and verify void retains it for audit while zeroing balance.
+                assertIs<AppResult.Success<PersistedCategorizedTransaction>>(
+                    env.transactionRepo.updateWithExchangeFact(updatedRecord, updatedFact),
+                )
+                assertIs<AppResult.Success<TransactionRecord>>(
+                    env.transactionRepo.void(created.transactionId, EpochMillis(4_000L)),
+                )
+                assertNotNull(
+                    assertIs<AppResult.Success<TransactionExchangeFact?>>(
+                        env.transactionRepo.getExchangeFact(created.transactionId),
+                    ).value,
+                )
+                assertEquals(
+                    0L,
+                    assertIs<AppResult.Success<AccountRawBalance>>(
+                        env.balanceService.getRawBalance(activeAccount.id),
+                    ).value.amount.minorUnits,
+                )
+
+                // SQLite triggers reject mismatched FX inserts and corrupting record updates.
+                assertFailsWith<SQLException> {
+                    driver.execute(
+                        null,
+                        "UPDATE transaction_record SET entered_minor_units = 999 WHERE transaction_id = ?;",
+                        1,
+                    ) {
+                        bindString(0, created.transactionId.value)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun v14_database_migrates_cleanly_to_latest_and_accepts_cross_currency_income() {
+        runBlocking {
+            val snapshot = File("src/commonMain/sqldelight/household/schemas/14.db")
+            val tempDir = Files.createTempDirectory("phase035-v14-v15-migration").toFile()
+            try {
+                val dbFile = tempDir.resolve("household.db")
+                snapshot.copyTo(dbFile)
+                openFileDriver(dbFile).use { driver ->
+                    HouseholdDatabase(driver).transaction {
+                        HouseholdDatabase.Schema.migrate(driver, 14L, HouseholdDatabase.Schema.version)
+                    }
+                    val groupRepo = SqlDelightAccountGroupRepository(driver, testDispatchers)
+                    val clock = MutableFakeClock(EpochMillis(1_000L))
+                    val currencyRepo = SqlDelightCurrencyRepository(driver, testDispatchers, clock)
+                    val accountRepo = SqlDelightAccountRepository(driver, testDispatchers)
+                    val categoryRepo = SqlDelightCategoryRepository(driver, testDispatchers)
+                    val categoryReadRepo = SqlDelightCategoryReadRepository(driver, testDispatchers)
+                    val transactionRepo = SqlDelightTransactionRepository(driver, testDispatchers)
+
+                    assertIs<AppResult.Success<Unit>>(groupRepo.insert(cashGroup))
+                    assertIs<AppResult.Success<Unit>>(currencyRepo.insert(inr))
+                    assertIs<AppResult.Success<Unit>>(currencyRepo.insert(usd))
+                    assertIs<AppResult.Success<Unit>>(accountRepo.insert(activeAccount))
+                    assertIs<AppResult.Success<Unit>>(categoryRepo.insert(salaryCategory))
+
+                    val createIncome =
+                        CreateIncomeUseCase(
+                            transactions = transactionRepo,
+                            accounts = accountRepo,
+                            currencies = currencyRepo,
+                            categories = categoryReadRepo,
+                            idGenerator = { "42000000-0000-0000-0000-000000000001" },
+                            clock = clock,
+                        )
+                    val created =
+                        assertIs<AppResult.Success<CreatedTransaction>>(
+                            createIncome(
+                                CreateIncomeCommand(
+                                    accountId = activeAccount.id,
+                                    categoryId = salaryCategory.id,
+                                    amountSpec =
+                                        CategorizedAmountSpec.ForeignCurrencyByRate(
+                                            foreignAmount = MoneyAmount(1_000L, usd.code),
+                                            accountCurrency = inr.code,
+                                            rate = ExactRate(85_500_000L, 6),
+                                            roundingMode = ExactRoundingMode.HALF_UP,
+                                        ),
+                                    financialDate = HouseholdDate(2025, 2, 10),
+                                ),
+                            ),
+                        ).value
+                    val roundTripped =
+                        assertIs<AppResult.Success<PersistedCategorizedTransaction?>>(
+                            transactionRepo.getWithExchangeFact(created.transactionId),
+                        ).value
+                    assertEquals(
+                        TransactionExchangeDerivation.FOREIGN_AMOUNT_AND_RATE,
+                        roundTripped?.exchangeFact?.derivation,
+                    )
+                    assertEquals(85_500L, roundTripped?.record?.accountDeltaMinor)
+                }
+            } finally {
+                tempDir.deleteRecursively()
             }
         }
     }
