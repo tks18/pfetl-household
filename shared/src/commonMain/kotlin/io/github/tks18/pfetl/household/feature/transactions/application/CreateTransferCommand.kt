@@ -94,3 +94,47 @@ data class CreatedTransfer(
     val createdAt: EpochMillis
         get() = pair.createdAt
 }
+
+/**
+ * Explicit command to atomically replace the content of an existing logical transfer while
+ * preserving [transferPairId] and both leg `TransactionId` values.
+ *
+ * When [expectedUpdatedAt] is provided, persistence rejects stale edits if the transfer changed
+ * since it was loaded.
+ */
+data class UpdateTransferCommand(
+    val transferPairId: TransferPairId,
+    val sourceAccountId: AccountId,
+    val destinationAccountId: AccountId,
+    val amountSpec: TransferAmountSpec,
+    val financialDate: HouseholdDate,
+    val occurredAt: EpochMillis? = null,
+    val expectedUpdatedAt: EpochMillis? = null,
+)
+
+/**
+ * Updated logical transfer aggregate returned only after atomic replacement commits.
+ */
+data class UpdatedTransfer(
+    val pair: TransferPair,
+    val outLeg: TransactionRecord,
+    val inLeg: TransactionRecord,
+) {
+    val transferPairId: TransferPairId
+        get() = pair.id
+
+    val outTransactionId: TransactionId
+        get() = outLeg.id
+
+    val inTransactionId: TransactionId
+        get() = inLeg.id
+
+    val exchangeFact: TransferExchangeFact?
+        get() = pair.exchangeFact
+
+    val createdAt: EpochMillis
+        get() = pair.createdAt
+
+    val updatedAt: EpochMillis
+        get() = pair.updatedAt
+}

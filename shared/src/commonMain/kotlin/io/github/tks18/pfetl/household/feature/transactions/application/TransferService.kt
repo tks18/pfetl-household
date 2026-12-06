@@ -16,6 +16,7 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionSt
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPair
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.feature.transactions.domain.nextTransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.nextTransferPairId
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -30,9 +31,9 @@ import io.github.tks18.pfetl.household.foundation.result.map
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 
 /**
- * Canonical application service for creating validated same-currency and cross-currency transfers
- * as one atomic [TransferPair] with outgoing (`TRANSFER_OUT`) and incoming (`TRANSFER_IN`) ledger
- * legs and, for cross-currency transfers, an immutable [TransferExchangeFact].
+ * Canonical application service for creating and atomically replacing validated same-currency
+ * and cross-currency transfers as one [TransferPair] with outgoing (`TRANSFER_OUT`) and incoming
+ * (`TRANSFER_IN`) ledger legs and, for cross-currency transfers, a [TransferExchangeFact].
  */
 class TransferService(
     private val transfers: TransferRepository,
@@ -43,46 +44,12 @@ class TransferService(
     private val policy: TransactionPolicy = CanonicalTransactionPolicy,
 ) {
     suspend fun createTransfer(command: CreateTransferCommand): AppResult<CreatedTransfer> {
-        validateAmountSpecShape(command.amountSpec)?.let { return AppResult.Failure(it) }
-
-        if (command.sourceAccountId == command.destinationAccountId) {
-            return AppResult.Failure(
-                AppError.Validation(
-                    field = "destinationAccountId",
-                    reason = ValidationReason.INVALID_STATE,
-                    message = "Source and destination accounts must differ.",
-                ),
-            )
-        }
-
-        val source =
-            loadActiveAccount(
-                accountId = command.sourceAccountId,
-                field = "sourceAccountId",
-                roleLabel = "Source",
+        val prepared =
+            validateAndResolveTransfer(
+                sourceAccountId = command.sourceAccountId,
+                destinationAccountId = command.destinationAccountId,
+                amountSpec = command.amountSpec,
             ).fold({ it }, { return AppResult.Failure(it) })
-
-        val destination =
-            loadActiveAccount(
-                accountId = command.destinationAccountId,
-                field = "destinationAccountId",
-                roleLabel = "Destination",
-            ).fold({ it }, { return AppResult.Failure(it) })
-
-        val resolved =
-            if (source.currencyId == destination.currencyId) {
-                resolveSameCurrency(
-                    spec = command.amountSpec,
-                    source = source,
-                    destination = destination,
-                ).fold({ it }, { return AppResult.Failure(it) })
-            } else {
-                resolveCrossCurrency(
-                    spec = command.amountSpec,
-                    source = source,
-                    destination = destination,
-                ).fold({ it }, { return AppResult.Failure(it) })
-            }
 
         val pairId = idGenerator.nextTransferPairId()
         val outTransactionId = idGenerator.nextTransactionId()
@@ -100,21 +67,6 @@ class TransferService(
         }
 
         val createdAt = clock.now()
-        val exchangeFact =
-            resolved.exchangeTemplate?.let { template ->
-                TransferExchangeFact(
-                    transferPairId = pairId,
-                    sourceCurrencyId = template.sourceCurrencyId,
-                    destinationCurrencyId = template.destinationCurrencyId,
-                    sourceAmount = resolved.sourceAmount,
-                    destinationAmount = resolved.destinationAmount,
-                    exactRate = template.exactRate,
-                    rateDirection = RateDirection.DIRECT,
-                    derivation = template.derivation,
-                    roundingMode = template.roundingMode,
-                    roundingDeltaMinor = template.roundingDeltaMinor,
-                )
-            }
         val pair =
             TransferPair(
                 id = pairId,
@@ -122,7 +74,7 @@ class TransferService(
                 inTransactionId = inTransactionId,
                 createdAt = createdAt,
                 updatedAt = createdAt,
-                exchangeFact = exchangeFact,
+                exchangeFact = buildExchangeFact(pairId, prepared.resolved),
             )
         val outLeg =
             TransactionRecord(
@@ -131,11 +83,11 @@ class TransferService(
                 status = TransactionStatus.POSTED,
                 financialDate = command.financialDate,
                 occurredAt = command.occurredAt,
-                accountId = source.id,
-                currencyId = source.currencyId,
+                accountId = prepared.source.id,
+                currencyId = prepared.source.currencyId,
                 categoryId = null,
-                enteredMinorUnits = resolved.sourceAmount.minorUnits,
-                accountDeltaMinor = resolved.outDeltaMinor,
+                enteredMinorUnits = prepared.resolved.sourceAmount.minorUnits,
+                accountDeltaMinor = prepared.resolved.outDeltaMinor,
                 createdAt = createdAt,
                 updatedAt = createdAt,
                 voidedAt = null,
@@ -148,11 +100,11 @@ class TransferService(
                 status = TransactionStatus.POSTED,
                 financialDate = command.financialDate,
                 occurredAt = command.occurredAt,
-                accountId = destination.id,
-                currencyId = destination.currencyId,
+                accountId = prepared.destination.id,
+                currencyId = prepared.destination.currencyId,
                 categoryId = null,
-                enteredMinorUnits = resolved.destinationAmount.minorUnits,
-                accountDeltaMinor = resolved.inDeltaMinor,
+                enteredMinorUnits = prepared.resolved.destinationAmount.minorUnits,
+                accountDeltaMinor = prepared.resolved.inDeltaMinor,
                 createdAt = createdAt,
                 updatedAt = createdAt,
                 voidedAt = null,
@@ -167,6 +119,199 @@ class TransferService(
             )
         }
     }
+
+    suspend fun updateTransfer(command: UpdateTransferCommand): AppResult<UpdatedTransfer> {
+        validateAmountSpecShape(command.amountSpec)?.let { return AppResult.Failure(it) }
+
+        if (command.sourceAccountId == command.destinationAccountId) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "destinationAccountId",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Source and destination accounts must differ.",
+                ),
+            )
+        }
+
+        val existing =
+            transfers.getPair(command.transferPairId).fold({ it }, { return AppResult.Failure(it) })
+                ?: return AppResult.Failure(
+                    AppError.NotFound(
+                        entityKind = "TransferPair",
+                        identifier = command.transferPairId.value,
+                        message = "Transfer '${command.transferPairId.value}' does not exist.",
+                    ),
+                )
+
+        if (existing.outLeg.status != TransactionStatus.POSTED ||
+            existing.inLeg.status != TransactionStatus.POSTED
+        ) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "status",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Voided transfer '${command.transferPairId.value}' cannot be edited.",
+                ),
+            )
+        }
+
+        if (command.expectedUpdatedAt != null && existing.pair.updatedAt != command.expectedUpdatedAt) {
+            return AppResult.Failure(
+                AppError.Conflict(
+                    reason = "stale_transfer_pair",
+                    message = "This transfer changed after it was loaded. Reload before saving.",
+                ),
+            )
+        }
+
+        val prepared =
+            resolveAccountsAndAmounts(
+                sourceAccountId = command.sourceAccountId,
+                destinationAccountId = command.destinationAccountId,
+                amountSpec = command.amountSpec,
+            ).fold({ it }, { return AppResult.Failure(it) })
+
+        val updatedAt = clock.now()
+        if (updatedAt < existing.pair.createdAt ||
+            updatedAt < existing.outLeg.createdAt ||
+            updatedAt < existing.inLeg.createdAt
+        ) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "updatedAt",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Transfer updatedAt must not precede createdAt.",
+                ),
+            )
+        }
+
+        val updatedPair =
+            TransferPair(
+                id = existing.pair.id,
+                outTransactionId = existing.pair.outTransactionId,
+                inTransactionId = existing.pair.inTransactionId,
+                createdAt = existing.pair.createdAt,
+                updatedAt = updatedAt,
+                exchangeFact = buildExchangeFact(existing.pair.id, prepared.resolved),
+            )
+        val updatedOutLeg =
+            existing.outLeg.copy(
+                financialDate = command.financialDate,
+                occurredAt = command.occurredAt,
+                accountId = prepared.source.id,
+                currencyId = prepared.source.currencyId,
+                categoryId = null,
+                enteredMinorUnits = prepared.resolved.sourceAmount.minorUnits,
+                accountDeltaMinor = prepared.resolved.outDeltaMinor,
+                updatedAt = updatedAt,
+                voidedAt = null,
+            )
+        val updatedInLeg =
+            existing.inLeg.copy(
+                financialDate = command.financialDate,
+                occurredAt = command.occurredAt,
+                accountId = prepared.destination.id,
+                currencyId = prepared.destination.currencyId,
+                categoryId = null,
+                enteredMinorUnits = prepared.resolved.destinationAmount.minorUnits,
+                accountDeltaMinor = prepared.resolved.inDeltaMinor,
+                updatedAt = updatedAt,
+                voidedAt = null,
+            )
+
+        return transfers
+            .replacePair(
+                pair = updatedPair,
+                outLeg = updatedOutLeg,
+                inLeg = updatedInLeg,
+                expectedUpdatedAt = command.expectedUpdatedAt,
+            ).map { persisted ->
+                UpdatedTransfer(
+                    pair = persisted.pair,
+                    outLeg = persisted.outLeg,
+                    inLeg = persisted.inLeg,
+                )
+            }
+    }
+
+    private suspend fun validateAndResolveTransfer(
+        sourceAccountId: AccountId,
+        destinationAccountId: AccountId,
+        amountSpec: TransferAmountSpec,
+    ): AppResult<PreparedTransfer> {
+        validateAmountSpecShape(amountSpec)?.let { return AppResult.Failure(it) }
+
+        if (sourceAccountId == destinationAccountId) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "destinationAccountId",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Source and destination accounts must differ.",
+                ),
+            )
+        }
+
+        return resolveAccountsAndAmounts(
+            sourceAccountId = sourceAccountId,
+            destinationAccountId = destinationAccountId,
+            amountSpec = amountSpec,
+        )
+    }
+
+    private suspend fun resolveAccountsAndAmounts(
+        sourceAccountId: AccountId,
+        destinationAccountId: AccountId,
+        amountSpec: TransferAmountSpec,
+    ): AppResult<PreparedTransfer> {
+        val source =
+            loadActiveAccount(
+                accountId = sourceAccountId,
+                field = "sourceAccountId",
+                roleLabel = "Source",
+            ).fold({ it }, { return AppResult.Failure(it) })
+
+        val destination =
+            loadActiveAccount(
+                accountId = destinationAccountId,
+                field = "destinationAccountId",
+                roleLabel = "Destination",
+            ).fold({ it }, { return AppResult.Failure(it) })
+
+        val resolved =
+            if (source.currencyId == destination.currencyId) {
+                resolveSameCurrency(
+                    spec = amountSpec,
+                    source = source,
+                    destination = destination,
+                ).fold({ it }, { return AppResult.Failure(it) })
+            } else {
+                resolveCrossCurrency(
+                    spec = amountSpec,
+                    source = source,
+                    destination = destination,
+                ).fold({ it }, { return AppResult.Failure(it) })
+            }
+        return AppResult.Success(PreparedTransfer(source = source, destination = destination, resolved = resolved))
+    }
+
+    private fun buildExchangeFact(
+        pairId: TransferPairId,
+        resolved: ResolvedTransfer,
+    ): TransferExchangeFact? =
+        resolved.exchangeTemplate?.let { template ->
+            TransferExchangeFact(
+                transferPairId = pairId,
+                sourceCurrencyId = template.sourceCurrencyId,
+                destinationCurrencyId = template.destinationCurrencyId,
+                sourceAmount = resolved.sourceAmount,
+                destinationAmount = resolved.destinationAmount,
+                exactRate = template.exactRate,
+                rateDirection = RateDirection.DIRECT,
+                derivation = template.derivation,
+                roundingMode = template.roundingMode,
+                roundingDeltaMinor = template.roundingDeltaMinor,
+            )
+        }
 
     private fun validateAmountSpecShape(spec: TransferAmountSpec): AppError.Validation? =
         when (spec) {
@@ -547,6 +692,12 @@ class TransferService(
                 )
         return account.requireActiveForNewFinancialActivity(field = field)
     }
+
+    private data class PreparedTransfer(
+        val source: Account,
+        val destination: Account,
+        val resolved: ResolvedTransfer,
+    )
 
     private data class ResolvedTransfer(
         val sourceAmount: MoneyAmount,
