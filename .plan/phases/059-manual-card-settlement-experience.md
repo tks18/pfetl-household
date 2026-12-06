@@ -1,11 +1,11 @@
 # Phase 059 - Manual Card Settlement Experience
 
-**Target release:** `v0.4.0`  
-**Expected effort:** 3-4 focused hours  
-**Previous:** Phase 058 - Card Settlement Persistence  
-**Next:** Phase 060 - Automatic Card Settlement Rule  
-**Risk:** Medium  
-**Runtime behavior change:** Android can explicitly settle a closed card statement  
+**Target release:** `v0.4.0`
+**Expected effort:** 3-4 focused hours
+**Previous:** Phase 058 - Card Settlement Persistence
+**Next:** Phase 060 - Automatic Card Settlement Rule
+**Risk:** Medium
+**Runtime behavior change:** Android can explicitly settle a closed card statement
 **Schema/persistence change:** None
 
 ## 1. Outcome
@@ -190,6 +190,10 @@ Large font must not truncate account/amount semantics.
 - transaction sign policy;
 - auto settlement;
 - generic transfer editor.
+
+## Debug demo acceptance
+
+Seed a card profile, funding account, a closed statement with an amount due, and pending-cycle activity through the owning services. In PFETL Demo, compare the displayed balances, settle the statement, and reopen it to see the recorded settlement. Reset the demo to repeat the walkthrough.
 
 ## 15. Required tests
 

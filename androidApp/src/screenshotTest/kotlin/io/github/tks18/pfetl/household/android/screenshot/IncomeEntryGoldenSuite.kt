@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import io.github.tks18.pfetl.household.android.debug.DemoLedgerContent
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeAccountOption
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeAmountError
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeCategoryOption
@@ -253,6 +254,26 @@ fun IncomeEntryDarkGoldenTest() {
             uiState = IncomeEntryGoldenFixtures.validState(),
             onAction = {},
         )
+    }
+}
+
+@PreviewTest
+@Preview(
+    name = "Income Entry Demo Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 870,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+fun IncomeEntryDemoDarkGoldenTest() {
+    HouseholdGoldenSurface {
+        DemoLedgerContent {
+            IncomeEntryScreen(
+                uiState = IncomeEntryGoldenFixtures.validState(),
+                onAction = {},
+            )
+        }
     }
 }
 

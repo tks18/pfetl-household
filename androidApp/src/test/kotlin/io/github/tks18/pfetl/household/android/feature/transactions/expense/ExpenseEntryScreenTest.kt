@@ -75,7 +75,8 @@ class ExpenseEntryScreenTest {
         composeRule.onNodeWithTag("transactions_add_expense_button").performScrollTo().performClick()
         waitForTag("expense_entry_amount_field")
         composeRule.onNodeWithTag("shell_navigation_bar").assertDoesNotExist()
-        composeRule.onNodeWithText(activity.getString(R.string.expense_entry_expense)).assertIsDisplayed()
+        composeRule.onNodeWithTag("expense_entry_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("expense_entry_amount_meaning").assertDoesNotExist()
         composeRule.onNodeWithTag("expense_entry_amount_field").performTextInput("-25.00")
         composeRule.onNodeWithText(activity.getString(R.string.expense_entry_rebate)).assertIsDisplayed()
 

@@ -47,6 +47,7 @@ internal fun HouseholdSelectorField(
     enabled: Boolean = true,
     readOnly: Boolean = false,
     clearFocusOnOpen: Boolean = true,
+    compact: Boolean = false,
 ) {
     val spacing = HouseholdTheme.spacing
     val dimensions = HouseholdTheme.dimensions
@@ -66,13 +67,14 @@ internal fun HouseholdSelectorField(
         when {
             effectiveIsError -> MaterialTheme.colorScheme.error
             !enabled -> MaterialTheme.colorScheme.outline.copy(alpha = DISABLED_BORDER_ALPHA)
-            readOnly -> MaterialTheme.colorScheme.outlineVariant
+            readOnly || compact -> MaterialTheme.colorScheme.outlineVariant
             else -> MaterialTheme.colorScheme.outline
         }
     val containerColor =
         when {
             readOnly -> MaterialTheme.colorScheme.surfaceContainerLow
             !enabled -> MaterialTheme.colorScheme.surfaceContainerLowest
+            compact -> MaterialTheme.colorScheme.surfaceContainerLow
             else -> MaterialTheme.colorScheme.surface
         }
     val labelColor =
@@ -112,7 +114,7 @@ internal fun HouseholdSelectorField(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = spacing.lg, vertical = spacing.md),
+                        .padding(horizontal = spacing.lg, vertical = if (compact) spacing.sm else spacing.md),
                 horizontalArrangement = Arrangement.spacedBy(spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

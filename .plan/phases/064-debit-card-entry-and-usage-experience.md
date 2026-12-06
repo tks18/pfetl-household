@@ -1,10 +1,10 @@
 # Phase 064 - Debit Card Entry and Usage Experience
 
-**Target release:** `v0.4.0`  
-**Expected effort:** 2-3 focused hours  
-**Previous:** Phase 063 - Debit Card Purchase Semantics  
-**Next:** Phase 065 - Installment Plan Financial Model  
-**Risk:** Medium: UX routing clarity  
+**Target release:** `v0.4.0`
+**Expected effort:** 2-3 focused hours
+**Previous:** Phase 063 - Debit Card Purchase Semantics
+**Next:** Phase 065 - Installment Plan Financial Model
+**Risk:** Medium: UX routing clarity
 **Schema/persistence change:** No new financial schema
 
 ## Outcome
@@ -64,6 +64,10 @@ Cover:
 - archived funding Account;
 - profile relinked after historical purchase;
 - currency mismatch discovered before save.
+
+## Debug demo acceptance
+
+Provide a debit card linked to a seeded funding account in PFETL Demo. Post through the normal expense form and verify the funding account receives the balance delta.
 
 ## Accessibility and device acceptance
 

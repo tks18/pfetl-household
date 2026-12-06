@@ -1,11 +1,11 @@
 # Phase 101 - Income Analytics Experience
 
-**Target release:** `v0.7.0`  
-**Expected effort:** 4-5 focused hours  
-**Previous:** Phase 100 - Charting Foundation and PFETL Chart Wrappers  
-**Next:** Phase 102 - Expense Analytics Experience  
-**Risk:** Medium  
-**Runtime behavior change:** Yes - Income Statistics becomes a production Android destination  
+**Target release:** `v0.7.0`
+**Expected effort:** 4-5 focused hours
+**Previous:** Phase 100 - Charting Foundation and PFETL Chart Wrappers
+**Next:** Phase 102 - Expense Analytics Experience
+**Risk:** Medium
+**Runtime behavior change:** Yes - Income Statistics becomes a production Android destination
 **Schema/persistence change:** None beyond read indexes already introduced
 
 ## 1. Outcome
@@ -220,6 +220,10 @@ UI/goldens:
 - unresolved category bucket;
 - 200% font;
 - TalkBack semantics.
+
+## Debug demo acceptance
+
+Provide income across multiple periods and categories through the canonical posting use case. Include enough history to exercise comparison, drill-down, and empty filters from PFETL Demo. Phase 102 extends this fixture coverage to expenses and rebates.
 
 ## 16. Manual acceptance
 

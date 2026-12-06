@@ -977,6 +977,16 @@ Macrobenchmark critical journeys, Baseline Profile, startup, scrolling and repre
 
 Byte-for-byte evidence reproduction, corrupt snapshot rejection, MMBAK dry-run/idempotence and zero-unexplained-delta reconciliation.
 
+### Manual QA with PFETL Demo
+
+Run the Android debug build and open **PFETL Demo** from the launcher. **Open demo ledger** runs the normal screens against synthetic data in the app-private `no_backup/pfetl-demo` directory. The normal launcher uses the regular ledger. Demo writes persist across launches. **Reset demo data** restores the fixtures after confirmation and discards entries in the demo ledger.
+
+The initial fixtures through Phase 033 include INR and USD with a sample historical rate, account groups, assets and a liability, category roots and children, tags, opening balances, income, expenses, a rebate, and a paired transfer. Income and Expense are available from Transactions. Transfer Entry, the Daily ledger, Accounts, and other roadmap screens become available in their owning phases.
+
+Until the Settings entry flows are complete, every phase adding a manually testable experience must include a PFETL Demo acceptance walkthrough. Reuse existing fixtures when they exercise the new behavior. Add the smallest representative dataset through the owning repository or application use case when the current data cannot exercise it. Provide a confirmed reset path to newly added fixtures and preserve tester-created data on ordinary relaunches and upgrades. Include a fresh regular-ledger check for empty states that seeded data would hide.
+
+Keep the launcher, seed and cleanup code in debug sources. Keep demo data out of normal startup, migrations, evidence, backups, exports and sync. Phases 128 and 130 validate independent household setup. Phase 130 owns retirement of the temporary demo launcher and cleanup of its isolated data once the clean-start checks pass.
+
 ### Permanent Gradle gates
 
 Phase 001 creates stable aliases/scripts so agents do not invent commands:

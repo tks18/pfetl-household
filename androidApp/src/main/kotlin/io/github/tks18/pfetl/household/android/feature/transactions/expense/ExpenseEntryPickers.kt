@@ -1,18 +1,11 @@
 package io.github.tks18.pfetl.household.android.feature.transactions.expense
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
@@ -27,16 +20,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
-import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionPickerOption
 import io.github.tks18.pfetl.household.android.ui.component.form.HouseholdSelectionSheet
 import io.github.tks18.pfetl.household.android.ui.haptics.HapticIntent
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
@@ -60,7 +52,7 @@ internal fun ExpenseEntryPickers(
                 onDismiss = dismiss,
             ) {
                 state.options?.accounts.orEmpty().forEach { account ->
-                    ExpensePickerOption(
+                    TransactionPickerOption(
                         title = expenseAccountLabel(account),
                         supporting =
                             if (account.includeInTotals) {
@@ -85,7 +77,7 @@ internal fun ExpenseEntryPickers(
                 onDismiss = dismiss,
             ) {
                 state.options?.categories.orEmpty().forEach { category ->
-                    ExpensePickerOption(
+                    TransactionPickerOption(
                         title = category.name,
                         supporting = category.parentName,
                         selected = category.id == state.selectedCategoryId,
@@ -93,7 +85,10 @@ internal fun ExpenseEntryPickers(
                             haptics.perform(HapticIntent.SELECTION)
                             onAction(ExpenseEntryAction.CategorySelected(category.id))
                         },
-                        modifier = Modifier.testTag("expense_category_option_${category.id.value}"),
+                        modifier =
+                            Modifier
+                                .padding(start = if (category.parentName == null) 0.dp else HouseholdTheme.spacing.md)
+                                .testTag("expense_category_option_${category.id.value}"),
                     )
                 }
             }
@@ -121,39 +116,6 @@ internal fun expenseCategoryLabel(option: ExpenseCategoryOption): String =
 @Composable
 internal fun expenseAccountLabel(option: ExpenseAccountOption): String =
     stringResource(R.string.expense_entry_account_display, option.name, option.currencyCode.value)
-
-@Composable
-private fun ExpensePickerOption(
-    title: String,
-    supporting: String?,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val spacing = HouseholdTheme.spacing
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .householdMinimumTouchTarget(HouseholdTheme.dimensions.minTouchTarget)
-                .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-                .padding(horizontal = spacing.md, vertical = spacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = HouseholdTheme.typographyRoles.rowTitle)
-            if (supporting != null) {
-                Text(
-                    text = supporting,
-                    style = HouseholdTheme.typographyRoles.supportingText,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -216,22 +178,14 @@ private fun ExpenseTimeDialog(
     val heightPx = LocalWindowInfo.current.containerSize.height
     val heightDp = with(density) { heightPx.toDp() }
     val preferTextEntry = density.fontScale >= 1.5f || heightDp.value < 480f
-    var displayMode by rememberSaveable {
-        mutableStateOf(if (preferTextEntry) TimePickerDisplayMode.Input else TimePickerDisplayMode.Picker)
-    }
+    var useTextEntry by rememberSaveable { mutableStateOf(preferTextEntry) }
+    val displayMode = if (useTextEntry) TimePickerDisplayMode.Input else TimePickerDisplayMode.Picker
     TimePickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.expense_entry_time)) },
         modeToggleButton = {
             TimePickerDialogDefaults.DisplayModeToggle(
-                onDisplayModeChange = {
-                    displayMode =
-                        if (displayMode == TimePickerDisplayMode.Picker) {
-                            TimePickerDisplayMode.Input
-                        } else {
-                            TimePickerDisplayMode.Picker
-                        }
-                },
+                onDisplayModeChange = { useTextEntry = !useTextEntry },
                 displayMode = displayMode,
             )
         },
@@ -244,10 +198,10 @@ private fun ExpenseTimeDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.expense_entry_cancel)) }
         },
     ) {
-        if (displayMode == TimePickerDisplayMode.Picker) {
-            TimePicker(state = timeState)
-        } else {
+        if (useTextEntry) {
             TimeInput(state = timeState)
+        } else {
+            TimePicker(state = timeState)
         }
     }
 }

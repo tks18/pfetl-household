@@ -126,6 +126,27 @@ class ExpenseEntryDeviceTest {
     }
 
     @Test
+    fun expenseTimePickerOpensAndAppliesOnDevice() {
+        val app = instrumentation.targetContext
+        val context = IsolatedExpenseDatabaseContext(app)
+        try {
+            val graph = AndroidAppGraph.create(BuildConfig.VERSION_NAME, applicationContext = context)
+            seed(graph)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.showHousehold(graph)
+                openExpense()
+                openSelector("expense_entry_time_selector")
+                val apply = app.getString(R.string.expense_entry_apply)
+                val clearTime = app.getString(R.string.expense_entry_clear_time)
+                composeRule.onNodeWithText(apply).assertIsDisplayed().performClick()
+                composeRule.onNodeWithContentDescription(clearTime).assertIsDisplayed()
+            }
+        } finally {
+            context.deleteDatabase(DatabaseKind.HOUSEHOLD.fileName)
+        }
+    }
+
+    @Test
     fun talkback_can_focus_the_rebate_and_expense_controls() {
         val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val app = instrumentation.targetContext

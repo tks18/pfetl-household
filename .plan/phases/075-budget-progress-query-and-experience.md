@@ -1,11 +1,11 @@
 # Phase 075 - Budget Progress Query and Experience
 
-**Target release:** `v0.5.0`  
-**Expected effort:** 5-6 focused hours  
-**Previous:** Phase 074  
-**Next:** Phase 076 - Budget Settings Experience  
-**Risk:** High  
-**Runtime behavior change:** Budget progress becomes queryable and visible on Android  
+**Target release:** `v0.5.0`
+**Expected effort:** 5-6 focused hours
+**Previous:** Phase 074
+**Next:** Phase 076 - Budget Settings Experience
+**Risk:** High
+**Runtime behavior change:** Budget progress becomes queryable and visible on Android
 **Schema/persistence change:** Read queries/indexes only; no progress table
 
 ## 1. Outcome
@@ -148,6 +148,10 @@ Changing period cancels/stales prior async result using the project's existing c
 - amounts use canonical money formatting;
 - dark/light goldens required;
 - zero-spend and over-budget goldens required.
+
+## Debug demo acceptance
+
+Provide budgets with transactions in the current and previous periods in PFETL Demo. Verify empty, near-limit and exceeded progress, including the effect of a rebate.
 
 ## 10. Required tests
 

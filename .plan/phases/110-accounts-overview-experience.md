@@ -1,11 +1,11 @@
 # Phase 110 - Accounts Overview Experience
 
-**Target release:** `v0.8.0`  
-**Expected effort:** 4-5 focused hours  
-**Previous:** Phase 109 - Accounts Overview Read Model  
-**Next:** Phase 111 - Account Detail Shell and Scoped Query Contract  
-**Risk:** Medium - information-dense financial surface  
-**Runtime behavior change:** Yes  
+**Target release:** `v0.8.0`
+**Expected effort:** 4-5 focused hours
+**Previous:** Phase 109 - Accounts Overview Read Model
+**Next:** Phase 111 - Account Detail Shell and Scoped Query Contract
+**Risk:** Medium - information-dense financial surface
+**Runtime behavior change:** Yes
 **Schema/persistence change:** Read queries/indexes only unless stated below
 
 ## 1. Outcome
@@ -199,6 +199,10 @@ credit_card_due_and_outstanding_are_not_swapped
 archived_mode_is_explicit
 refresh_preserves_valid_old_state_during_transient_failure_where_policy_allows
 ```
+
+## Debug demo acceptance
+
+Use the seeded groups, INR/USD assets, and liability to verify group and net positions and open Account Detail when available. Add excluded-account and card/instrument examples through their owning services if the current fixtures cannot exercise the corresponding account states.
 
 ## 16. Manual acceptance
 

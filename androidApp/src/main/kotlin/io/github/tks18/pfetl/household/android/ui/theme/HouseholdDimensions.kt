@@ -18,6 +18,7 @@ data class HouseholdDimensions(
     val expandedWidthBreakpoint: Dp = 840.dp,
     val compactHeightBreakpoint: Dp = 480.dp,
     val expandedWorkspaceMaxWidth: Dp = 960.dp,
+    val transactionEntryMaxWidth: Dp = 560.dp,
 )
 
 internal val HouseholdDefaultDimensions: HouseholdDimensions = HouseholdDimensions()
