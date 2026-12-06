@@ -1576,6 +1576,7 @@ class TransferServiceTest {
                 currencies = currencies,
                 idGenerator = idGenerator,
                 clock = clock,
+                getCategory = { AppResult.Success(null) },
             )
 
         fun seedBalance(
@@ -1620,6 +1621,7 @@ class TransferServiceTest {
             pair: TransferPair,
             outLeg: TransactionRecord,
             inLeg: TransactionRecord,
+            fee: TransactionRecord?,
         ): AppResult<Unit> {
             insertAttempts++
             if (insertFailure != null) {
@@ -1628,6 +1630,7 @@ class TransferServiceTest {
             pairs[pair.id] = pair
             records[outLeg.id] = outLeg
             records[inLeg.id] = inLeg
+            if (fee != null) records[fee.id] = fee
             return AppResult.Success(Unit)
         }
 
@@ -1636,6 +1639,7 @@ class TransferServiceTest {
             outLeg: TransactionRecord,
             inLeg: TransactionRecord,
             expectedUpdatedAt: EpochMillis?,
+            fee: TransactionRecord?,
         ): AppResult<PersistedTransfer> {
             replaceAttempts++
             val validation = pair.validateLegs(outLeg, inLeg)
@@ -1672,7 +1676,8 @@ class TransferServiceTest {
             }
             records[inLeg.id] = inLeg
             pairs[pair.id] = pair
-            return AppResult.Success(PersistedTransfer(pair, outLeg, inLeg))
+            if (fee != null) records[fee.id] = fee
+            return AppResult.Success(PersistedTransfer(pair, outLeg, inLeg, fee))
         }
 
         override suspend fun voidPair(

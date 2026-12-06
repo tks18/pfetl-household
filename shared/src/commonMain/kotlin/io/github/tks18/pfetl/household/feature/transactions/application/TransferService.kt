@@ -3,6 +3,9 @@ package io.github.tks18.pfetl.household.feature.transactions.application
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.categories.domain.Category
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
@@ -29,7 +32,9 @@ import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.result.ValidationReason
 import io.github.tks18.pfetl.household.foundation.result.fold
 import io.github.tks18.pfetl.household.foundation.result.map
+import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
+import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 
 /**
  * Canonical application service for creating and atomically replacing validated same-currency
@@ -42,6 +47,7 @@ class TransferService(
     private val currencies: CurrencyReadRepository,
     private val idGenerator: IdGenerator,
     private val clock: HouseholdClock,
+    private val getCategory: suspend (CategoryId) -> AppResult<Category?>,
     private val policy: TransactionPolicy = CanonicalTransactionPolicy,
 ) {
     suspend fun createTransfer(command: CreateTransferCommand): AppResult<CreatedTransfer> {
@@ -68,6 +74,19 @@ class TransferService(
         }
 
         val createdAt = clock.now()
+        val fee =
+            command.fee?.let {
+                prepareFee(it, command.financialDate, command.occurredAt, createdAt)
+                    .fold({ it }, { return AppResult.Failure(it) })
+            }
+        if (fee != null && (fee.id == outTransactionId || fee.id == inTransactionId || fee.id.value == pairId.value)) {
+            return AppResult.Failure(
+                AppError.Conflict(
+                    reason = "duplicate_generated_transfer_identity",
+                    message = "Generated transfer fee identifier must be distinct from its pair and legs.",
+                ),
+            )
+        }
         val pair =
             TransferPair(
                 id = pairId,
@@ -76,6 +95,7 @@ class TransferService(
                 createdAt = createdAt,
                 updatedAt = createdAt,
                 exchangeFact = buildExchangeFact(pairId, prepared.resolved),
+                feeTransactionId = fee?.id,
             )
         val outLeg =
             TransactionRecord(
@@ -112,11 +132,12 @@ class TransferService(
                 transferPairId = pairId,
             )
 
-        return transfers.insertPair(pair = pair, outLeg = outLeg, inLeg = inLeg).map {
+        return transfers.insertPair(pair = pair, outLeg = outLeg, inLeg = inLeg, fee = fee).map {
             CreatedTransfer(
                 pair = pair,
                 outLeg = outLeg,
                 inLeg = inLeg,
+                fee = fee,
             )
         }
     }
@@ -172,10 +193,10 @@ class TransferService(
                 amountSpec = command.amountSpec,
             ).fold({ it }, { return AppResult.Failure(it) })
 
-        val updatedAt = clock.now()
-        if (updatedAt < existing.pair.createdAt ||
-            updatedAt < existing.outLeg.createdAt ||
-            updatedAt < existing.inLeg.createdAt
+        val now = clock.now()
+        if (now < existing.pair.createdAt ||
+            now < existing.outLeg.createdAt ||
+            now < existing.inLeg.createdAt
         ) {
             return AppResult.Failure(
                 AppError.Validation(
@@ -186,6 +207,32 @@ class TransferService(
             )
         }
 
+        val priorUpdate = existing.pair.updatedAt.value
+        if (priorUpdate == Long.MAX_VALUE) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "updatedAt",
+                    reason = ValidationReason.OUT_OF_RANGE,
+                    message = "Transfer update timestamp cannot be advanced.",
+                ),
+            )
+        }
+        val updatedAt = EpochMillis(maxOf(now.value, priorUpdate + 1))
+        val fee =
+            when (val change = command.feeChange) {
+                TransferFeeChange.Keep ->
+                    existing.fee?.copy(
+                        financialDate = command.financialDate,
+                        occurredAt = command.occurredAt,
+                        updatedAt = maxOf(updatedAt, existing.fee.updatedAt),
+                    )
+
+                TransferFeeChange.Remove -> null
+
+                is TransferFeeChange.Set ->
+                    prepareFee(change.fee, command.financialDate, command.occurredAt, updatedAt, existing.fee)
+                        .fold({ it }, { return AppResult.Failure(it) })
+            }
         val updatedPair =
             TransferPair(
                 id = existing.pair.id,
@@ -194,6 +241,7 @@ class TransferService(
                 createdAt = existing.pair.createdAt,
                 updatedAt = updatedAt,
                 exchangeFact = buildExchangeFact(existing.pair.id, prepared.resolved),
+                feeTransactionId = fee?.id,
             )
         val updatedOutLeg =
             existing.outLeg.copy(
@@ -225,12 +273,14 @@ class TransferService(
                 pair = updatedPair,
                 outLeg = updatedOutLeg,
                 inLeg = updatedInLeg,
-                expectedUpdatedAt = command.expectedUpdatedAt,
+                expectedUpdatedAt = existing.pair.updatedAt,
+                fee = fee,
             ).map { persisted ->
                 UpdatedTransfer(
                     pair = persisted.pair,
                     outLeg = persisted.outLeg,
                     inLeg = persisted.inLeg,
+                    fee = persisted.fee,
                 )
             }
     }
@@ -278,13 +328,14 @@ class TransferService(
         return transfers
             .voidPair(
                 id = command.transferPairId,
-                voidedAt = voidedAt,
-                expectedUpdatedAt = command.expectedUpdatedAt,
+                voidedAt = maxOf(voidedAt, existing.pair.updatedAt),
+                expectedUpdatedAt = existing.pair.updatedAt,
             ).map { persisted ->
                 DeletedTransfer(
                     pair = persisted.pair,
                     outLeg = persisted.outLeg,
                     inLeg = persisted.inLeg,
+                    fee = persisted.fee,
                 )
             }
     }
@@ -725,6 +776,64 @@ class TransferService(
                 outDeltaMinor = outSemantics.accountDeltaMinor,
                 inDeltaMinor = inSemantics.accountDeltaMinor,
                 exchangeTemplate = template,
+            ),
+        )
+    }
+
+    private suspend fun prepareFee(
+        spec: TransferFeeSpec,
+        financialDate: HouseholdDate,
+        occurredAt: EpochMillis?,
+        updatedAt: EpochMillis,
+        existing: TransactionRecord? = null,
+    ): AppResult<TransactionRecord> {
+        if (spec.amount.minorUnits <= 0) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "feeAmount",
+                    reason = ValidationReason.OUT_OF_RANGE,
+                    message = "Transfer fee must be greater than zero.",
+                ),
+            )
+        }
+        val account =
+            loadActiveAccount(spec.accountId, field = "feeAccountId", roleLabel = "Fee")
+                .fold({ it }, { return AppResult.Failure(it) })
+        if (existing?.accountId != account.id) {
+            val selectable = account.requireSelectableForNewUserEntry(field = "feeAccountId")
+            if (selectable is AppResult.Failure) return selectable
+        }
+        val currency = loadCurrency(account.currencyId).fold({ it }, { return AppResult.Failure(it) })
+        val category =
+            getCategory(spec.categoryId).fold({ it }, { return AppResult.Failure(it) })
+                ?: return AppResult.Failure(
+                    AppError.NotFound(
+                        entityKind = "Category",
+                        identifier = spec.categoryId.value,
+                        message = "Transfer fee category does not exist.",
+                    ),
+                )
+        val eligible =
+            category.requireSelectableForNewUserEntry(expectedKind = CategoryKind.EXPENSE, field = "feeCategoryId")
+        if (eligible is AppResult.Failure) return eligible
+        val delta =
+            policy
+                .validateAndDerive(TransactionKind.EXPENSE, spec.amount, account, currency, category)
+                .fold({ it.accountDeltaMinor }, { return AppResult.Failure(it) })
+        return AppResult.Success(
+            TransactionRecord(
+                id = existing?.id ?: idGenerator.nextTransactionId(),
+                kind = TransactionKind.EXPENSE,
+                status = TransactionStatus.POSTED,
+                financialDate = financialDate,
+                occurredAt = occurredAt,
+                accountId = account.id,
+                currencyId = currency.id,
+                categoryId = category.id,
+                enteredMinorUnits = spec.amount.minorUnits,
+                accountDeltaMinor = delta,
+                createdAt = existing?.createdAt ?: updatedAt,
+                updatedAt = if (existing == null) updatedAt else maxOf(existing.updatedAt, updatedAt),
             ),
         )
     }
