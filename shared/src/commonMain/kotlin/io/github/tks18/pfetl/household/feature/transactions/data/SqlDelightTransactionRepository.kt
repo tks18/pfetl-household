@@ -19,6 +19,7 @@ import io.github.tks18.pfetl.household.feature.transactions.application.CreateEx
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceUseCase
+import io.github.tks18.pfetl.household.feature.transactions.application.TransferService
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
@@ -646,6 +647,15 @@ class TransactionWriteSession internal constructor(
             accounts = accounts,
             currencies = currencies,
             categories = categories,
+            idGenerator = idGenerator,
+            clock = clock,
+        )
+
+    val transferService: TransferService =
+        TransferService(
+            transfers = transfers,
+            accounts = accounts,
+            currencies = currencies,
             idGenerator = idGenerator,
             clock = clock,
         )

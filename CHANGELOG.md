@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.8](https://github.com/tks18/pfetl-household/compare/v0.2.7...v0.2.8) (2026-12-06)
+
+
+### Features 🔥
+
+* **transfers:** add validated transfer creation service ([084682c](https://github.com/tks18/pfetl-household/commit/084682c13f339be60e0447e8a1b4bf2af06718d7))
+
+
+### Tests 🧪
+
+* **transfers:** verify transfer validation, wiring, and balances ([a0b5f4b](https://github.com/tks18/pfetl-household/commit/a0b5f4bd12b0826629b905a6cec319d84396240f))
+
+
+### Docs 📃
+
+* **plan:** mark phase 034 complete ([4340944](https://github.com/tks18/pfetl-household/commit/4340944c97f9a7940b49f9f678cd51bf11527697))
+
 ### [0.2.7](https://github.com/tks18/pfetl-household/compare/v0.2.6...v0.2.7) (2026-12-06)
 
 
