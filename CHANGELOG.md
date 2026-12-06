@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.14](https://github.com/tks18/pfetl-household/compare/v0.2.13...v0.2.14) (2026-12-06)
+
+
+### Features 🔥
+
+* **db:** add transfer fee and reporting schema ([ab3d545](https://github.com/tks18/pfetl-household/commit/ab3d5457c68996bfe38c88e9e2998b525bfdcf7a))
+* **transfers:** add atomic fees and expense reporting ([149cf44](https://github.com/tks18/pfetl-household/commit/149cf44a799688455b73597785aececa2e4dc681))
+
+
+### Tests 🧪
+
+* **transfers:** verify fee rollback and reporting ([251c398](https://github.com/tks18/pfetl-household/commit/251c398d227d0308998e1c2ac02091e3ad7ff2d4))
+
+
+### Docs 📃
+
+* **plan:** record phase 039 fee and reporting verification ([a4d798e](https://github.com/tks18/pfetl-household/commit/a4d798e18ae3a6201db8fcace5613d5cd9502b7f))
+
 ### [0.2.13](https://github.com/tks18/pfetl-household/compare/v0.2.12...v0.2.13) (2026-12-06)
 
 
