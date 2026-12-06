@@ -11,27 +11,42 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.CanonicalTran
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionPolicy
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
-import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
-import io.github.tks18.pfetl.household.foundation.result.ValidationReason
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 
 /**
- * A signed expense in the account's currency. A negative amount records a rebate or correction.
+ * Explicit command to create a signed expense (positive spend or negative rebate/correction),
+ * either directly in the account's currency or settled from a foreign currency.
  *
- * Expense analytics and budgets use the signed entered amount. Account balances use its checked negation.
+ * Expense analytics and budgets use the signed settled account-currency amount (and retain any
+ * foreign-currency amount/rate provenance in `TransactionExchangeFact`). Account balances use its
+ * checked negation.
  */
 data class CreateExpenseCommand(
     val accountId: AccountId,
     val categoryId: CategoryId,
-    val amount: MoneyAmount,
+    val amountSpec: CategorizedAmountSpec,
     val financialDate: HouseholdDate,
     val occurredAt: EpochMillis? = null,
-)
+) {
+    constructor(
+        accountId: AccountId,
+        categoryId: CategoryId,
+        amount: MoneyAmount,
+        financialDate: HouseholdDate,
+        occurredAt: EpochMillis? = null,
+    ) : this(
+        accountId = accountId,
+        categoryId = categoryId,
+        amountSpec = CategorizedAmountSpec.AccountCurrency(amount),
+        financialDate = financialDate,
+        occurredAt = occurredAt,
+    )
+}
 
-/** Posts a non-zero expense using the canonical transaction policy and ledger. */
+/** Posts a non-zero same-currency or cross-currency expense using canonical policy and ledger. */
 class CreateExpenseUseCase(
     transactions: TransactionRepository,
     accounts: AccountReadRepository,
@@ -44,24 +59,13 @@ class CreateExpenseUseCase(
     private val postTransaction =
         PostCategorizedTransaction(transactions, accounts, currencies, categories, idGenerator, clock, policy)
 
-    suspend operator fun invoke(command: CreateExpenseCommand): AppResult<CreatedTransaction> {
-        if (command.amount.minorUnits == 0L) {
-            return AppResult.Failure(
-                AppError.Validation(
-                    field = "enteredAmountMinor",
-                    reason = ValidationReason.OUT_OF_RANGE,
-                    message = "Expense entered amount must be non-zero.",
-                ),
-            )
-        }
-
-        return postTransaction(
+    suspend operator fun invoke(command: CreateExpenseCommand): AppResult<CreatedTransaction> =
+        postTransaction(
             categoryKind = CategoryKind.EXPENSE,
             accountId = command.accountId,
             categoryId = command.categoryId,
-            amount = command.amount,
+            amountSpec = command.amountSpec,
             financialDate = command.financialDate,
             occurredAt = command.occurredAt,
         )
-    }
 }
