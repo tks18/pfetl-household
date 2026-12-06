@@ -3,6 +3,22 @@
 
     <application>
         <activity
+            android:name="io.github.tks18.pfetl.household.android.debug.DemoActivity"
+            android:exported="true"
+            android:label="@string/demo_app_name"
+            android:taskAffinity="${applicationId}.demo">
+            <intent-filter android:priority="-1">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="io.github.tks18.pfetl.household.android.debug.DemoLedgerActivity"
+            android:exported="false"
+            android:label="@string/demo_app_name"
+            android:taskAffinity="${applicationId}.demo"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name="io.github.tks18.pfetl.household.android.debug.FormHarnessDebugActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />

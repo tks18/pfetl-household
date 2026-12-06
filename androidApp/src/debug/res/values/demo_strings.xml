@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="demo_app_name">PFETL Demo</string>
+    <string name="demo_intro">Try entry screens with sample accounts, categories, and transactions. Changes are saved in this demo ledger.</string>
+    <string name="demo_open">Open demo ledger</string>
+    <string name="demo_reset">Reset demo data</string>
+    <string name="demo_reset_title">Reset the demo ledger?</string>
+    <string name="demo_reset_body">This deletes entries made in the demo and restores the sample data.</string>
+    <string name="demo_cancel">Cancel</string>
+    <string name="demo_reset_complete">Sample data restored.</string>
+    <string name="demo_prepare_failed">Couldn’t prepare the demo ledger. Try again.</string>
+    <string name="demo_ledger_label">Demo ledger</string>
+</resources>
