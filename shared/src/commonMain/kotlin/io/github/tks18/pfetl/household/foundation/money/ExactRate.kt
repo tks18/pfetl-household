@@ -255,6 +255,91 @@ data class ExactRate(
             return AppResult.Success(ExactRate(unscaled = unscaled, scale = scale))
         }
 
+        /**
+         * Derives an [ExactRate] (`1 source = rate destination`) from positive [sourceMinorUnits]
+         * (at [sourceScale]) and positive [destinationMinorUnits] (at [destinationScale]).
+         *
+         * Preserves the exact minimal terminating decimal when representable within `0..MAX_SCALE`;
+         * otherwise rounds to the highest representable scale `<= MAX_SCALE` using [roundingMode].
+         */
+        fun deriveFromAmounts(
+            sourceMinorUnits: Long,
+            sourceScale: Int,
+            destinationMinorUnits: Long,
+            destinationScale: Int,
+            roundingMode: ExactRoundingMode = ExactRoundingMode.HALF_UP,
+        ): ExactRate {
+            require(sourceMinorUnits > 0L) { "sourceMinorUnits must be strictly positive." }
+            require(destinationMinorUnits > 0L) { "destinationMinorUnits must be strictly positive." }
+            validateMoneyScale("sourceScale", sourceScale)
+            validateMoneyScale("destinationScale", destinationScale)
+
+            fun fractionForScale(candidateScale: Int): Pair<UInt256, UInt256> {
+                val exp = candidateScale + sourceScale - destinationScale
+                return if (exp >= 0) {
+                    UInt256.fromULong(destinationMinorUnits.toULong()).multiplyByPow10(exp) to
+                        UInt256.fromULong(sourceMinorUnits.toULong())
+                } else {
+                    UInt256.fromULong(destinationMinorUnits.toULong()) to
+                        UInt256.fromULong(sourceMinorUnits.toULong()).multiplyByPow10(-exp)
+                }
+            }
+
+            // 1. Prefer an exact minimal terminating representation when one fits in 0..MAX_SCALE.
+            for (candidateScale in 0..MAX_SCALE) {
+                val (numerator, denominator) = fractionForScale(candidateScale)
+                val (quotient, remainder) = UInt256.divide(numerator, denominator)
+                if (remainder.isZero) {
+                    val fitsLong =
+                        quotient.w1 == 0uL &&
+                            quotient.w2 == 0uL &&
+                            quotient.w3 == 0uL &&
+                            quotient.w0 <= Long.MAX_VALUE.toULong()
+                    if (fitsLong && quotient.w0 > 0uL) {
+                        return ExactRate(unscaled = quotient.w0.toLong(), scale = candidateScale)
+                    }
+                    if (candidateScale == 0) {
+                        throw ArithmeticException("Long overflow deriving ExactRate from amounts.")
+                    }
+                }
+            }
+
+            // 2. Non-terminating (or scale > MAX_SCALE): select highest scale fitting in signed Long.
+            for (candidateScale in MAX_SCALE downTo 0) {
+                val (numerator, denominator) = fractionForScale(candidateScale)
+                val conversion =
+                    try {
+                        divideAndRoundToConversionResult(
+                            numerator = numerator,
+                            denominator = denominator,
+                            isNegative = false,
+                            roundingMode = roundingMode,
+                            operationDescription = "rate derivation at scale $candidateScale",
+                        )
+                    } catch (arithmetic: ArithmeticException) {
+                        val message = arithmetic.message.orEmpty()
+                        if (message.contains("Rounding necessary", ignoreCase = true) || candidateScale == 0) {
+                            throw arithmetic
+                        }
+                        continue
+                    }
+                if (conversion.targetMinorUnits <= 0L) {
+                    throw ArithmeticException(
+                        "Derived ExactRate underflows to zero at scale $candidateScale.",
+                    )
+                }
+                var unscaled = conversion.targetMinorUnits
+                var finalScale = candidateScale
+                while (finalScale > 0 && unscaled % 10L == 0L) {
+                    unscaled /= 10L
+                    finalScale--
+                }
+                return ExactRate(unscaled = unscaled, scale = finalScale)
+            }
+
+            throw ArithmeticException("Long overflow deriving ExactRate from amounts.")
+        }
+
         private fun isAsciiDigit(ch: Char): Boolean = ch in '0'..'9'
 
         private fun validateMoneyScale(
