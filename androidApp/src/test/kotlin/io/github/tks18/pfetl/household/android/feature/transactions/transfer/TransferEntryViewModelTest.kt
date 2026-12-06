@@ -6,6 +6,8 @@ import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
+import io.github.tks18.pfetl.household.feature.transactions.application.DeleteTransferCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.DeletedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.TransferAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.application.UpdateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.UpdatedTransfer
@@ -663,7 +665,136 @@ class TransferEntryViewModelTest {
         assertNull(archivedVm.uiState.value.selectedSourceAccountId)
         assertEquals(TransferAccountError.Unavailable, archivedVm.uiState.value.sourceAccountError)
         assertEquals("50.00", archivedVm.uiState.value.amountText)
+        assertTrue(archivedVm.uiState.value.canDelete)
     }
+
+    @Test
+    fun create_mode_cannot_request_or_confirm_delete() {
+        var deleteCalled = false
+        val vm =
+            TransferEntryViewModel(
+                loadOptions = { AppResult.Success(allOptions) },
+                lookupDirectRate = { _, _, _ -> AppResult.Success(null) },
+                createTransfer = { error("Unused") },
+                clock = clock,
+                deleteTransfer = {
+                    deleteCalled = true
+                    error("Delete should not be called in create mode")
+                },
+            ).also { ShadowLooper.idleMainLooper() }
+
+        assertFalse(vm.uiState.value.canDelete)
+        vm.onAction(TransferEntryAction.DeleteRequested)
+        assertFalse(vm.uiState.value.showDeleteConfirmation)
+        vm.onAction(TransferEntryAction.DeleteConfirmed)
+        ShadowLooper.idleMainLooper()
+        assertFalse(vm.uiState.value.isDeleting)
+        assertFalse(deleteCalled)
+    }
+
+    @Test
+    fun edit_mode_delete_confirmation_cancel_succeeds_and_failure_retains_edit_screen() =
+        runBlocking {
+            val pairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000055")
+            val seed =
+                TransferEditSeed(
+                    transferPairId = pairId,
+                    sourceAccountId = checkingId,
+                    destinationAccountId = savingsId,
+                    sourceAccountName = "Main Checking",
+                    destinationAccountName = "Emergency Savings",
+                    sourceEnteredMinorUnits = 15_000L,
+                    sourceDecimalScale = 2,
+                    destinationEnteredMinorUnits = 15_000L,
+                    destinationDecimalScale = 2,
+                    financialDate = yesterday,
+                    occurredAt = null,
+                    updatedAt = EpochMillis(42_000L),
+                    exchangeFact = null,
+                )
+            var returnConflict = true
+            val deleteCalls = mutableListOf<DeleteTransferCommand>()
+            val vm =
+                TransferEntryViewModel(
+                    loadOptions = { AppResult.Success(allOptions) },
+                    lookupDirectRate = { _, _, _ -> AppResult.Success(null) },
+                    createTransfer = { error("Unused") },
+                    clock = clock,
+                    editingPairId = pairId,
+                    loadTransfer = { AppResult.Success(seed) },
+                    updateTransfer = { error("Unused") },
+                    deleteTransfer = { command ->
+                        deleteCalls += command
+                        if (returnConflict) {
+                            AppResult.Failure(
+                                AppError.Conflict(
+                                    reason = "stale_transfer_pair",
+                                    message = "Transfer changed after loading.",
+                                ),
+                            )
+                        } else {
+                            AppResult.Success(sampleDeletedTransfer(command.transferPairId))
+                        }
+                    },
+                ).also { ShadowLooper.idleMainLooper() }
+
+            val effects = mutableListOf<TransferEntryEffect>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.effects.collect { effects += it } }
+            try {
+                assertTrue(vm.uiState.value.canDelete)
+                assertEquals("Main Checking", vm.uiState.value.deleteDialogSourceName)
+                assertEquals("Emergency Savings", vm.uiState.value.deleteDialogDestinationName)
+
+                // Back dismisses delete dialog without leaving Edit mode.
+                vm.onAction(TransferEntryAction.DeleteRequested)
+                assertTrue(vm.uiState.value.showDeleteConfirmation)
+                vm.onAction(TransferEntryAction.BackRequested)
+                assertFalse(vm.uiState.value.showDeleteConfirmation)
+                assertFalse(vm.uiState.value.showDiscardConfirmation)
+                assertTrue(effects.isEmpty())
+
+                // Cancel closes dialog with zero repository writes.
+                vm.onAction(TransferEntryAction.DeleteRequested)
+                assertTrue(vm.uiState.value.showDeleteConfirmation)
+                vm.onAction(TransferEntryAction.DeleteCancelled)
+                vm.onAction(TransferEntryAction.DeleteConfirmed)
+                ShadowLooper.idleMainLooper()
+                assertFalse(vm.uiState.value.showDeleteConfirmation)
+                assertTrue(deleteCalls.isEmpty())
+
+                // Failed deletion keeps user on Edit screen with error and Rejected haptic effect.
+                vm.onAction(TransferEntryAction.DeleteRequested)
+                vm.onAction(TransferEntryAction.DeleteConfirmed)
+                ShadowLooper.idleMainLooper()
+                yield()
+
+                assertEquals(1, deleteCalls.size)
+                assertEquals(pairId, deleteCalls.single().transferPairId)
+                assertEquals(42_000L, deleteCalls.single().expectedUpdatedAt?.value)
+                assertFalse(vm.uiState.value.isDeleting)
+                assertFalse(vm.uiState.value.showDeleteConfirmation)
+                assertEquals("Transfer changed after loading.", vm.uiState.value.deletionError)
+                assertEquals(listOf(TransferEntryEffect.Rejected), effects)
+
+                // Confirmed deletion succeeds, emits DeletedAndExit, and locks further actions.
+                returnConflict = false
+                vm.onAction(TransferEntryAction.DeleteRequested)
+                vm.onAction(TransferEntryAction.DeleteConfirmed)
+                ShadowLooper.idleMainLooper()
+                yield()
+
+                assertEquals(2, deleteCalls.size)
+                assertFalse(vm.uiState.value.isDeleting)
+                assertEquals(
+                    listOf(TransferEntryEffect.Rejected, TransferEntryEffect.DeletedAndExit(pairId)),
+                    effects,
+                )
+                vm.onAction(TransferEntryAction.SourceAmountChanged("999.00"))
+                assertEquals("150.00", vm.uiState.value.amountText)
+            } finally {
+                collector.cancel()
+            }
+        }
 
     private fun viewModel(
         entryOptions: TransferEntryOptions = allOptions,
@@ -746,6 +877,42 @@ class TransferEntryViewModelTest {
             )
         return UpdatedTransfer(
             pair = TransferPair(command.transferPairId, outId, inId, created, updated),
+            outLeg = outLeg,
+            inLeg = inLeg,
+        )
+    }
+
+    private fun sampleDeletedTransfer(pairId: TransferPairId): DeletedTransfer {
+        val outId = TransactionId.fromTrusted("50000000-0000-0000-0000-000000000001")
+        val inId = TransactionId.fromTrusted("50000000-0000-0000-0000-000000000002")
+        val created = EpochMillis(10_000L)
+        val voided = clock.now()
+        val outLeg =
+            TransactionRecord(
+                id = outId,
+                kind = TransactionKind.TRANSFER_OUT,
+                status = TransactionStatus.VOIDED,
+                financialDate = yesterday,
+                occurredAt = null,
+                accountId = checkingId,
+                currencyId = inrId,
+                categoryId = null,
+                enteredMinorUnits = 15_000L,
+                accountDeltaMinor = -15_000L,
+                createdAt = created,
+                updatedAt = voided,
+                voidedAt = voided,
+                transferPairId = pairId,
+            )
+        val inLeg =
+            outLeg.copy(
+                id = inId,
+                kind = TransactionKind.TRANSFER_IN,
+                accountId = savingsId,
+                accountDeltaMinor = 15_000L,
+            )
+        return DeletedTransfer(
+            pair = TransferPair(pairId, outId, inId, created, created),
             outLeg = outLeg,
             inLeg = inLeg,
         )

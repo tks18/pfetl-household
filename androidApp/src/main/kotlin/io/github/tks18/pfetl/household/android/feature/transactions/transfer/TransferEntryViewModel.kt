@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
+import io.github.tks18.pfetl.household.feature.transactions.application.DeleteTransferCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.DeletedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.TransferAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.application.UpdateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.UpdatedTransfer
@@ -42,6 +44,7 @@ internal class TransferEntryViewModel(
     private val editingPairId: TransferPairId? = null,
     private val loadTransfer: (suspend (TransferPairId) -> AppResult<TransferEditSeed?>)? = null,
     private val updateTransfer: (suspend (UpdateTransferCommand) -> AppResult<UpdatedTransfer>)? = null,
+    private val deleteTransfer: (suspend (DeleteTransferCommand) -> AppResult<DeletedTransfer>)? = null,
     private val initialLoadError: String? = null,
 ) : ViewModel() {
     private val state =
@@ -70,7 +73,7 @@ internal class TransferEntryViewModel(
 
     fun onAction(action: TransferEntryAction) {
         val current = state.value
-        if (exited || current.isSaving) return
+        if (exited || current.isSaving || current.isDeleting) return
         when (action) {
             is TransferEntryAction.SourceAmountChanged ->
                 if (action.text != current.amountText) {
@@ -232,6 +235,7 @@ internal class TransferEntryViewModel(
             TransferEntryAction.BackRequested ->
                 when {
                     current.picker != null -> state.value = current.copy(picker = null)
+                    current.showDeleteConfirmation -> state.value = current.copy(showDeleteConfirmation = false)
                     current.hasUnsavedChanges -> state.value = current.copy(showDiscardConfirmation = true)
                     else -> exit()
                 }
@@ -243,6 +247,22 @@ internal class TransferEntryViewModel(
 
             TransferEntryAction.KeepEditing ->
                 state.value = current.copy(showDiscardConfirmation = false)
+
+            TransferEntryAction.DeleteRequested ->
+                if (current.canDelete) {
+                    state.value =
+                        current.copy(
+                            picker = null,
+                            showDiscardConfirmation = false,
+                            showDeleteConfirmation = true,
+                            deletionError = null,
+                        )
+                }
+
+            TransferEntryAction.DeleteCancelled ->
+                state.value = current.copy(showDeleteConfirmation = false)
+
+            TransferEntryAction.DeleteConfirmed -> confirmDelete()
         }
     }
 
@@ -378,6 +398,8 @@ internal class TransferEntryViewModel(
             baselineOccurredTime = loadedTime,
             baselineSourceAccountId = seed.sourceAccountId.takeIf { sourceAvailable },
             baselineDestinationAccountId = seed.destinationAccountId.takeIf { destinationAvailable },
+            baselineSourceAccountName = seed.sourceAccountName.takeIf { it.isNotBlank() },
+            baselineDestinationAccountName = seed.destinationAccountName.takeIf { it.isNotBlank() },
             baselineAmountText = loadedAmountText,
             baselineFxInputMode = loadedFxMode,
             baselineDestinationAmountText = loadedDestinationText,
@@ -694,6 +716,51 @@ internal class TransferEntryViewModel(
         }
     }
 
+    private fun confirmDelete() {
+        val current = state.value
+        val pairId = editingPairId ?: return
+        if (!current.showDeleteConfirmation || !current.canDelete) return
+        val deleter = deleteTransfer
+        if (deleter == null) {
+            state.value =
+                current.copy(
+                    showDeleteConfirmation = false,
+                    deletionError = "Transfer deletion handler is unavailable.",
+                )
+            effectChannel.trySend(TransferEntryEffect.Rejected)
+            return
+        }
+        state.value =
+            current.copy(
+                showDeleteConfirmation = false,
+                isDeleting = true,
+                picker = null,
+                submissionError = null,
+            )
+        viewModelScope.launch {
+            val result =
+                deleter(
+                    DeleteTransferCommand(
+                        transferPairId = pairId,
+                        expectedUpdatedAt = current.expectedUpdatedAt,
+                    ),
+                )
+            when (result) {
+                is AppResult.Failure -> {
+                    state.update { it.copy(isDeleting = false, deletionError = result.error.message) }
+                    effectChannel.trySend(TransferEntryEffect.Rejected)
+                }
+
+                is AppResult.Success -> {
+                    exited = true
+                    rateLookupJob?.cancel()
+                    state.update { it.copy(isDeleting = false) }
+                    effectChannel.trySend(TransferEntryEffect.DeletedAndExit(result.value.transferPairId))
+                }
+            }
+        }
+    }
+
     private fun exit() {
         exited = true
         rateLookupJob?.cancel()
@@ -717,6 +784,7 @@ internal class TransferEntryViewModel(
         private val editingPairId: TransferPairId? = null,
         private val loadTransfer: (suspend (TransferPairId) -> AppResult<TransferEditSeed?>)? = null,
         private val updateTransfer: (suspend (UpdateTransferCommand) -> AppResult<UpdatedTransfer>)? = null,
+        private val deleteTransfer: (suspend (DeleteTransferCommand) -> AppResult<DeletedTransfer>)? = null,
         private val initialLoadError: String? = null,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -730,6 +798,7 @@ internal class TransferEntryViewModel(
                         editingPairId = editingPairId,
                         loadTransfer = loadTransfer,
                         updateTransfer = updateTransfer,
+                        deleteTransfer = deleteTransfer,
                         initialLoadError = initialLoadError,
                     ),
                 ),

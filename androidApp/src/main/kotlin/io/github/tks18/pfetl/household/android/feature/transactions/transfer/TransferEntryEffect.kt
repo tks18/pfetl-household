@@ -9,6 +9,10 @@ internal sealed interface TransferEntryEffect {
 
     data object SavedAndContinue : TransferEntryEffect
 
+    data class DeletedAndExit(
+        val pairId: TransferPairId,
+    ) : TransferEntryEffect
+
     data object Exit : TransferEntryEffect
 
     data object Rejected : TransferEntryEffect

@@ -939,6 +939,54 @@ class AndroidAppGraphTest {
                 assertEquals(127_500L, persisted.inLeg.enteredMinorUnits)
             }
         }
+
+        // Delete the edited transfer through AndroidAppGraph and verify atomic void & balance reversal
+        val deleteStore = ViewModelStore()
+        try {
+            val deleteVm =
+                ViewModelProvider(
+                    deleteStore,
+                    graph.createTransferEntryViewModelFactory(editingPairId = savedPairId),
+                )[TransferEntryViewModel::class.java]
+            val loadDeadline = System.currentTimeMillis() + 5_000L
+            while (deleteVm.uiState.value.isLoading && System.currentTimeMillis() < loadDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertTrue(deleteVm.uiState.value.canDelete)
+            assertEquals("Travel USD", deleteVm.uiState.value.deleteDialogSourceName)
+            assertEquals("Main INR", deleteVm.uiState.value.deleteDialogDestinationName)
+
+            deleteVm.onAction(TransferEntryAction.DeleteRequested)
+            assertTrue(deleteVm.uiState.value.showDeleteConfirmation)
+            deleteVm.onAction(TransferEntryAction.DeleteConfirmed)
+            val deleteDeadline = System.currentTimeMillis() + 5_000L
+            while (deleteVm.uiState.value.isDeleting && System.currentTimeMillis() < deleteDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertFalse(deleteVm.uiState.value.isDeleting)
+            assertEquals(null, deleteVm.uiState.value.submissionError)
+        } finally {
+            deleteStore.clear()
+        }
+
+        (graph.openTransactionSession() as AppResult.Success).value.use { session ->
+            runBlocking {
+                val persisted = requireNotNull((session.transfers.getPair(savedPairId) as AppResult.Success).value)
+                assertTrue(persisted.isVoided)
+                assertEquals(TransactionStatus.VOIDED, persisted.outLeg.status)
+                assertEquals(TransactionStatus.VOIDED, persisted.inLeg.status)
+                assertNotNull(persisted.exchangeFact)
+
+                val usdPosition =
+                    (session.accountBalances.getPosition(usdAccountId) as AppResult.Success<AccountPosition>).value
+                val inrPosition =
+                    (session.accountBalances.getPosition(inrAccountId) as AppResult.Success<AccountPosition>).value
+                assertEquals(0L, usdPosition.rawBalance.minorUnits)
+                assertEquals(0L, inrPosition.rawBalance.minorUnits)
+            }
+        }
     }
 
     @Test

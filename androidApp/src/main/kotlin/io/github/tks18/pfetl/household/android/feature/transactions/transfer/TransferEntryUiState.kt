@@ -150,6 +150,8 @@ internal data class TransferEntryUiState(
     val baselineOccurredTime: LocalWallTime? = null,
     val baselineSourceAccountId: AccountId? = null,
     val baselineDestinationAccountId: AccountId? = null,
+    val baselineSourceAccountName: String? = null,
+    val baselineDestinationAccountName: String? = null,
     val baselineAmountText: String = "",
     val baselineFxInputMode: TransferFxInputMode = TransferFxInputMode.DESTINATION_AMOUNT,
     val baselineDestinationAmountText: String = "",
@@ -157,10 +159,13 @@ internal data class TransferEntryUiState(
     val options: TransferEntryOptions? = null,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
+    val isDeleting: Boolean = false,
     val picker: TransferEntryPicker? = null,
     val showDiscardConfirmation: Boolean = false,
+    val showDeleteConfirmation: Boolean = false,
     val loadError: String? = null,
     val submissionError: String? = null,
+    val deletionError: String? = null,
     val amountError: TransferAmountError? = null,
     val sourceAccountError: TransferAccountError? = null,
     val destinationAccountError: TransferAccountError? = null,
@@ -171,11 +176,26 @@ internal data class TransferEntryUiState(
     val isEditMode: Boolean
         get() = editingPairId != null
 
+    val canDelete: Boolean
+        get() = isEditMode && options != null && !isLoading && loadError == null
+
     val sourceAccount: TransferAccountOption?
         get() = selectedSourceAccountId?.let { id -> options?.accounts?.firstOrNull { it.id == id } }
 
     val destinationAccount: TransferAccountOption?
         get() = selectedDestinationAccountId?.let { id -> options?.accounts?.firstOrNull { it.id == id } }
+
+    val deleteDialogSourceName: String?
+        get() =
+            baselineSourceAccountName?.takeIf { it.isNotBlank() }
+                ?: baselineSourceAccountId?.let { id -> options?.accounts?.firstOrNull { it.id == id }?.name }
+                ?: sourceAccount?.name
+
+    val deleteDialogDestinationName: String?
+        get() =
+            baselineDestinationAccountName?.takeIf { it.isNotBlank() }
+                ?: baselineDestinationAccountId?.let { id -> options?.accounts?.firstOrNull { it.id == id }?.name }
+                ?: destinationAccount?.name
 
     val destinationCandidates: List<TransferAccountOption>
         get() =

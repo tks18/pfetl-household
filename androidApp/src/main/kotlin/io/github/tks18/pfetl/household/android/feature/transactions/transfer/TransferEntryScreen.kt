@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -23,11 +28,15 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.South
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -35,6 +44,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -109,7 +119,7 @@ internal fun TransferEntryScreen(
             ),
         backDescription = stringResource(R.string.transfer_entry_navigate_back),
         tag = "transfer_entry",
-        isSaving = uiState.isSaving,
+        isSaving = uiState.isSaving || uiState.isDeleting,
         onBack = { onAction(TransferEntryAction.BackRequested) },
         snackbarHostState = snackbarHostState,
         modifier = modifier,
@@ -204,6 +214,66 @@ internal fun TransferEntryScreen(
             },
         )
     }
+    if (uiState.showDeleteConfirmation) {
+        val sourceName = uiState.deleteDialogSourceName
+        val destinationName = uiState.deleteDialogDestinationName
+        val confirmationBody =
+            if (!sourceName.isNullOrBlank() && !destinationName.isNullOrBlank()) {
+                stringResource(
+                    R.string.transfer_entry_delete_body_accounts,
+                    sourceName,
+                    destinationName,
+                )
+            } else {
+                stringResource(R.string.transfer_entry_delete_body_generic)
+            }
+        AlertDialog(
+            onDismissRequest = { onAction(TransferEntryAction.DeleteCancelled) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.transfer_entry_delete_title),
+                    modifier = Modifier.householdHeading(),
+                )
+            },
+            text = {
+                Text(text = confirmationBody)
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onAction(TransferEntryAction.DeleteConfirmed) },
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    modifier =
+                        Modifier
+                            .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                            .testTag("transfer_entry_delete_confirm"),
+                ) {
+                    Text(stringResource(R.string.transfer_entry_delete_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { onAction(TransferEntryAction.DeleteCancelled) },
+                    modifier =
+                        Modifier
+                            .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                            .testTag("transfer_entry_delete_cancel"),
+                ) {
+                    Text(stringResource(R.string.transfer_entry_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -211,7 +281,7 @@ private fun TransferEntryForm(
     state: TransferEntryUiState,
     onAction: (TransferEntryAction) -> Unit,
 ) {
-    val enabled = !state.isSaving && !state.isLoading
+    val enabled = !state.isSaving && !state.isDeleting && !state.isLoading
     val source = state.sourceAccount
     val destination = state.destinationAccount
     val fxFocusRequester = remember { FocusRequester() }
@@ -321,6 +391,66 @@ private fun TransferEntryForm(
         },
         showContinue = !state.isEditMode,
     )
+
+    if (state.canDelete) {
+        val spacing = HouseholdTheme.spacing
+        val dimensions = HouseholdTheme.dimensions
+        val haptics = HouseholdTheme.haptics
+        HorizontalDivider(
+            modifier = Modifier.padding(top = spacing.xs),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        state.deletionError?.let { message ->
+            val requester = remember { BringIntoViewRequester() }
+            Box(Modifier.bringIntoViewRequester(requester)) {
+                TransferSubmissionError(message)
+            }
+            LaunchedEffect(message) { requester.bringIntoView() }
+        }
+        OutlinedButton(
+            onClick = {
+                haptics.perform(HapticIntent.SELECTION)
+                onAction(TransferEntryAction.DeleteRequested)
+            },
+            enabled = enabled,
+            shape = MaterialTheme.shapes.medium,
+            border =
+                BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 0.5f else 0.2f),
+                ),
+            colors =
+                ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                    .testTag("transfer_entry_delete_button"),
+        ) {
+            if (state.isDeleting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(imageVector = Icons.Rounded.DeleteOutline, contentDescription = null)
+            }
+            Spacer(modifier = Modifier.width(spacing.sm))
+            Text(
+                text =
+                    stringResource(
+                        if (state.isDeleting) {
+                            R.string.transfer_entry_deleting
+                        } else {
+                            R.string.transfer_entry_delete_action
+                        },
+                    ),
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

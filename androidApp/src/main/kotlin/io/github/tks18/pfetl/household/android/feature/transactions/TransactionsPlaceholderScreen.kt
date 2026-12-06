@@ -47,6 +47,7 @@ internal fun TransactionsPlaceholderScreen(
     onAddTransfer: () -> Unit = {},
     showSavedTransferBanner: Boolean = false,
     onEditSavedTransfer: (() -> Unit)? = null,
+    showDeletedTransferBanner: Boolean = false,
 ) {
     val spacing = HouseholdTheme.spacing
     val dimensions = HouseholdTheme.dimensions
@@ -69,9 +70,21 @@ internal fun TransactionsPlaceholderScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (showSavedIncomeBanner || showSavedExpenseBanner || showSavedTransferBanner) {
+                    if (showSavedIncomeBanner ||
+                        showSavedExpenseBanner ||
+                        showSavedTransferBanner ||
+                        showDeletedTransferBanner
+                    ) {
                         val (bannerContainer, bannerColor, bannerText, tagSuffix) =
                             when {
+                                showDeletedTransferBanner ->
+                                    BannerStyle(
+                                        container = MaterialTheme.colorScheme.secondaryContainer,
+                                        content = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        textRes = R.string.transactions_transfer_deleted_banner,
+                                        tagSuffix = "transfer_deleted",
+                                    )
+
                                 showSavedTransferBanner ->
                                     BannerStyle(
                                         container = MaterialTheme.colorScheme.primaryContainer,
@@ -96,10 +109,16 @@ internal fun TransactionsPlaceholderScreen(
                                         tagSuffix = "income",
                                     )
                             }
+                        val bannerTag =
+                            if (showDeletedTransferBanner) {
+                                "transactions_transfer_deleted_banner"
+                            } else {
+                                "transactions_${tagSuffix}_saved_banner"
+                            }
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = bannerContainer,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_${tagSuffix}_saved_banner"),
+                            modifier = Modifier.fillMaxWidth().testTag(bannerTag),
                         ) {
                             Row(
                                 modifier =

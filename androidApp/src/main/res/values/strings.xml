@@ -354,5 +354,13 @@
     <string name="transfer_entry_edit_discard_title">Discard changes?</string>
     <string name="transfer_entry_edit_discard_body">Your unsaved edits to this transfer will be lost if you leave now.</string>
     <string name="transfer_entry_edit_not_found">This transfer could not be found.</string>
+    <string name="transfer_entry_edit_already_deleted">This transfer has already been deleted.</string>
+    <string name="transfer_entry_delete_action">Delete transfer</string>
+    <string name="transfer_entry_deleting">Deleting…</string>
+    <string name="transfer_entry_delete_title">Delete transfer?</string>
+    <string name="transfer_entry_delete_body_accounts">Delete the transfer from %1$s to %2$s? Both the outgoing and incoming entries will be removed from active ledger balances.</string>
+    <string name="transfer_entry_delete_body_generic">Delete this transfer? Both the outgoing and incoming entries will be removed from active ledger balances.</string>
+    <string name="transfer_entry_delete_confirm">Delete</string>
     <string name="transactions_edit_transfer_cta">Edit</string>
+    <string name="transactions_transfer_deleted_banner">Transfer deleted from household ledger</string>
 </resources>
