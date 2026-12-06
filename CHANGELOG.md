@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.10](https://github.com/tks18/pfetl-household/compare/v0.2.9...v0.2.10) (2026-12-06)
+
+
+### Features 🔥
+
+* **android:** add cross-currency FX UX for income and expense entry ([2f46c5c](https://github.com/tks18/pfetl-household/commit/2f46c5c412282b1107a30ae90ab5827738b840d5))
+* **money:** support signed rate derivation for cross-currency facts ([dcc758f](https://github.com/tks18/pfetl-household/commit/dcc758f7f8589d333cad25fc282045d04234704d))
+* **transactions:** add cross-currency exchange fact schema and repo ([23fed70](https://github.com/tks18/pfetl-household/commit/23fed70fe3a4c4619b9c77908112948d94764585))
+* **transactions:** support cross-currency income and expense posting ([7be5fcd](https://github.com/tks18/pfetl-household/commit/7be5fcd00abbebbeaa6757f216b47736192465b6))
+
+
+### Tests 🧪
+
+* **android:** verify cross-currency entry UX and golden screenshots ([fd03573](https://github.com/tks18/pfetl-household/commit/fd035732fac57e346f49a79f98ffe84354d767ce))
+* **transactions:** verify cross-currency income and expense logic ([349ce09](https://github.com/tks18/pfetl-household/commit/349ce097644e96fc25ec3574bee5d2149ad3135b))
+
+
+### Docs 📃
+
+* **plan:** document cross-currency income and expense support ([c6270e0](https://github.com/tks18/pfetl-household/commit/c6270e05d29bbcf4045cbf56e87a3821f639cc07))
+
 ### [0.2.9](https://github.com/tks18/pfetl-household/compare/v0.2.8...v0.2.9) (2026-12-06)
 
 
