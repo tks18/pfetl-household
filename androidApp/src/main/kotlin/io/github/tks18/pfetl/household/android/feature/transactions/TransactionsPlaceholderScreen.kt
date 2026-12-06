@@ -46,6 +46,7 @@ internal fun TransactionsPlaceholderScreen(
     showSavedExpenseBanner: Boolean = false,
     onAddTransfer: () -> Unit = {},
     showSavedTransferBanner: Boolean = false,
+    onEditSavedTransfer: (() -> Unit)? = null,
 ) {
     val spacing = HouseholdTheme.spacing
     val dimensions = HouseholdTheme.dimensions
@@ -118,7 +119,22 @@ internal fun TransactionsPlaceholderScreen(
                                     text = stringResource(bannerText),
                                     style = typographyRoles.supportingText,
                                     color = bannerColor,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                if (showSavedTransferBanner && onEditSavedTransfer != null) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = onEditSavedTransfer,
+                                        modifier =
+                                            Modifier
+                                                .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                                                .testTag("transactions_edit_saved_transfer_button"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.transactions_edit_transfer_cta),
+                                            color = bannerColor,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

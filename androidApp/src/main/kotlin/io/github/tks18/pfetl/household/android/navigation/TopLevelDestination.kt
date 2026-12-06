@@ -38,7 +38,9 @@ sealed interface HouseholdRoute : NavKey {
     data object ExpenseEntry : HouseholdRoute
 
     @Serializable
-    data object TransferEntry : HouseholdRoute
+    data class TransferEntry(
+        val transferPairId: String? = null,
+    ) : HouseholdRoute
 }
 
 enum class TopLevelDestination(

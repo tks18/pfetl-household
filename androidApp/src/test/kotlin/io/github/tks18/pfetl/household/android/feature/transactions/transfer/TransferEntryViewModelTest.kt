@@ -3,17 +3,23 @@ package io.github.tks18.pfetl.household.android.feature.transactions.transfer
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.TransferAmountSpec
+import io.github.tks18.pfetl.household.feature.transactions.application.UpdateTransferCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.UpdatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPair
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -450,6 +456,215 @@ class TransferEntryViewModelTest {
             }
         }
 
+    @Test
+    fun edit_mode_prefills_fields_tracks_semantic_dirty_state_and_exits_cleanly_when_unchanged() =
+        runBlocking {
+            val pairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000099")
+            val fact =
+                TransferExchangeFact(
+                    transferPairId = pairId,
+                    sourceCurrencyId = usdId,
+                    destinationCurrencyId = inrId,
+                    sourceAmount = MoneyAmount(1_250L, usd),
+                    destinationAmount = MoneyAmount(106_250L, inr),
+                    exactRate = ExactRate(85L, 0),
+                    rateDirection = RateDirection.DIRECT,
+                    derivation = TransferExchangeDerivation.SOURCE_AMOUNT_AND_RATE,
+                    roundingMode = ExactRoundingMode.HALF_UP,
+                    roundingDeltaMinor = 0L,
+                )
+            val seed =
+                TransferEditSeed(
+                    transferPairId = pairId,
+                    sourceAccountId = travelUsdId,
+                    destinationAccountId = checkingId,
+                    sourceEnteredMinorUnits = 1_250L,
+                    sourceDecimalScale = 2,
+                    destinationEnteredMinorUnits = 106_250L,
+                    destinationDecimalScale = 2,
+                    financialDate = yesterday,
+                    occurredAt = EpochMillis(1_778_492_700_000L),
+                    updatedAt = EpochMillis(1_778_500_000_000L),
+                    exchangeFact = fact,
+                )
+            val vm =
+                TransferEntryViewModel(
+                    loadOptions = { AppResult.Success(allOptions) },
+                    lookupDirectRate = { _, _, _ -> AppResult.Success(null) },
+                    createTransfer = { error("Unexpected createTransfer in edit mode") },
+                    clock = clock,
+                    editingPairId = pairId,
+                    loadTransfer = { AppResult.Success(seed) },
+                    updateTransfer = { error("Unexpected updateTransfer") },
+                ).also { ShadowLooper.idleMainLooper() }
+
+            val state = vm.uiState.value
+            assertTrue(state.isEditMode)
+            assertEquals(travelUsdId, state.selectedSourceAccountId)
+            assertEquals(checkingId, state.selectedDestinationAccountId)
+            assertEquals("12.50", state.amountText)
+            assertEquals(TransferFxInputMode.EXCHANGE_RATE, state.fxInputMode)
+            assertEquals("85", state.exchangeRateText)
+            assertEquals("", state.destinationAmountText)
+            assertEquals(yesterday, state.financialDate)
+            assertEquals(LocalWallTime(9, 45), state.occurredTime)
+            assertEquals(1_778_500_000_000L, state.expectedUpdatedAt?.value)
+            assertFalse(state.hasUnsavedChanges)
+
+            // Dirty on change, clean again if restored to baseline
+            vm.onAction(TransferEntryAction.SourceAmountChanged("15.00"))
+            assertTrue(vm.uiState.value.hasUnsavedChanges)
+            vm.onAction(TransferEntryAction.SourceAmountChanged("12.50"))
+            assertFalse(vm.uiState.value.hasUnsavedChanges)
+
+            val effects = mutableListOf<TransferEntryEffect>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.effects.collect { effects += it } }
+            try {
+                vm.onAction(TransferEntryAction.BackRequested)
+                yield()
+                assertFalse(vm.uiState.value.showDiscardConfirmation)
+                assertEquals(listOf(TransferEntryEffect.Exit), effects)
+            } finally {
+                collector.cancel()
+            }
+        }
+
+    @Test
+    fun edit_mode_submits_update_command_and_retains_inputs_on_conflict() =
+        runBlocking {
+            val pairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000088")
+            val seed =
+                TransferEditSeed(
+                    transferPairId = pairId,
+                    sourceAccountId = checkingId,
+                    destinationAccountId = savingsId,
+                    sourceEnteredMinorUnits = 20_000L,
+                    sourceDecimalScale = 2,
+                    destinationEnteredMinorUnits = 20_000L,
+                    destinationDecimalScale = 2,
+                    financialDate = yesterday,
+                    occurredAt = null,
+                    updatedAt = EpochMillis(42_000L),
+                    exchangeFact = null,
+                )
+            var returnConflict = true
+            val updateCalls = mutableListOf<UpdateTransferCommand>()
+            val vm =
+                TransferEntryViewModel(
+                    loadOptions = { AppResult.Success(allOptions) },
+                    lookupDirectRate = { _, _, _ -> AppResult.Success(null) },
+                    createTransfer = { error("Unexpected createTransfer in edit mode") },
+                    clock = clock,
+                    editingPairId = pairId,
+                    loadTransfer = { AppResult.Success(seed) },
+                    updateTransfer = { command ->
+                        updateCalls += command
+                        if (returnConflict) {
+                            AppResult.Failure(
+                                AppError.Conflict(
+                                    reason = "stale_transfer_pair",
+                                    message = "This transfer changed after it was loaded.",
+                                ),
+                            )
+                        } else {
+                            AppResult.Success(sampleUpdatedTransfer(command))
+                        }
+                    },
+                ).also { ShadowLooper.idleMainLooper() }
+
+            val effects = mutableListOf<TransferEntryEffect>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { vm.effects.collect { effects += it } }
+            try {
+                // SaveAndContinue is ignored in edit mode
+                vm.onAction(TransferEntryAction.SaveAndContinue)
+                ShadowLooper.idleMainLooper()
+                assertTrue(updateCalls.isEmpty())
+
+                vm.onAction(TransferEntryAction.SourceAmountChanged("350.00"))
+                vm.onAction(TransferEntryAction.DestinationAccountSelected(travelUsdId))
+                vm.onAction(TransferEntryAction.DestinationAmountChanged("4.20"))
+                vm.onAction(TransferEntryAction.Save)
+                ShadowLooper.idleMainLooper()
+                yield()
+
+                assertEquals(1, updateCalls.size)
+                assertEquals(42_000L, updateCalls.single().expectedUpdatedAt?.value)
+                assertEquals("This transfer changed after it was loaded.", vm.uiState.value.submissionError)
+                assertEquals("350.00", vm.uiState.value.amountText)
+                assertEquals("4.20", vm.uiState.value.destinationAmountText)
+                assertEquals(travelUsdId, vm.uiState.value.selectedDestinationAccountId)
+                assertEquals(listOf(TransferEntryEffect.Rejected), effects)
+
+                returnConflict = false
+                vm.onAction(TransferEntryAction.Save)
+                ShadowLooper.idleMainLooper()
+                yield()
+
+                assertEquals(2, updateCalls.size)
+                assertEquals(
+                    TransferAmountSpec.CrossCurrencyAmounts(
+                        sourceAmount = MoneyAmount(35_000L, inr),
+                        destinationAmount = MoneyAmount(420L, usd),
+                    ),
+                    updateCalls[1].amountSpec,
+                )
+                assertEquals(
+                    listOf(TransferEntryEffect.Rejected, TransferEntryEffect.SavedAndExit(pairId)),
+                    effects,
+                )
+            } finally {
+                collector.cancel()
+            }
+        }
+
+    @Test
+    fun edit_mode_handles_missing_transfer_and_unavailable_account_cleanly() {
+        val pairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000077")
+        val missingVm =
+            TransferEntryViewModel(
+                loadOptions = { AppResult.Success(allOptions) },
+                lookupDirectRate = { _, _, _ -> AppResult.Success(null) },
+                createTransfer = { error("Unused") },
+                clock = clock,
+                editingPairId = pairId,
+                loadTransfer = { AppResult.Success(null) },
+                updateTransfer = { error("Unused") },
+            ).also { ShadowLooper.idleMainLooper() }
+        assertFalse(missingVm.uiState.value.isLoading)
+        assertEquals("This transfer could not be found.", missingVm.uiState.value.loadError)
+
+        val archivedId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000099")
+        val archivedVm =
+            TransferEntryViewModel(
+                loadOptions = { AppResult.Success(allOptions) },
+                lookupDirectRate = { _, _, _ -> AppResult.Success(null) },
+                createTransfer = { error("Unused") },
+                clock = clock,
+                editingPairId = pairId,
+                loadTransfer = {
+                    AppResult.Success(
+                        TransferEditSeed(
+                            transferPairId = pairId,
+                            sourceAccountId = archivedId,
+                            destinationAccountId = savingsId,
+                            sourceEnteredMinorUnits = 5_000L,
+                            sourceDecimalScale = 2,
+                            destinationEnteredMinorUnits = 5_000L,
+                            destinationDecimalScale = 2,
+                            financialDate = today,
+                            occurredAt = null,
+                            updatedAt = clock.now(),
+                            exchangeFact = null,
+                        ),
+                    )
+                },
+                updateTransfer = { error("Unused") },
+            ).also { ShadowLooper.idleMainLooper() }
+        assertNull(archivedVm.uiState.value.selectedSourceAccountId)
+        assertEquals(TransferAccountError.Unavailable, archivedVm.uiState.value.sourceAccountError)
+        assertEquals("50.00", archivedVm.uiState.value.amountText)
+    }
+
     private fun viewModel(
         entryOptions: TransferEntryOptions = allOptions,
         lookupDirectRate: suspend (CurrencyId, CurrencyId, HouseholdDate) -> AppResult<TransferSavedRateHint?> =
@@ -495,6 +710,42 @@ class TransferEntryViewModelTest {
             )
         return CreatedTransfer(
             pair = TransferPair(pairId, outId, inId, now, now),
+            outLeg = outLeg,
+            inLeg = inLeg,
+        )
+    }
+
+    private fun sampleUpdatedTransfer(command: UpdateTransferCommand): UpdatedTransfer {
+        val outId = TransactionId.fromTrusted("50000000-0000-0000-0000-000000000001")
+        val inId = TransactionId.fromTrusted("50000000-0000-0000-0000-000000000002")
+        val created = EpochMillis(10_000L)
+        val updated = clock.now()
+        val outLeg =
+            TransactionRecord(
+                id = outId,
+                kind = TransactionKind.TRANSFER_OUT,
+                status = TransactionStatus.POSTED,
+                financialDate = command.financialDate,
+                occurredAt = command.occurredAt,
+                accountId = command.sourceAccountId,
+                currencyId = inrId,
+                categoryId = null,
+                enteredMinorUnits = 100L,
+                accountDeltaMinor = -100L,
+                createdAt = created,
+                updatedAt = updated,
+                voidedAt = null,
+                transferPairId = command.transferPairId,
+            )
+        val inLeg =
+            outLeg.copy(
+                id = inId,
+                kind = TransactionKind.TRANSFER_IN,
+                accountId = command.destinationAccountId,
+                accountDeltaMinor = 100L,
+            )
+        return UpdatedTransfer(
+            pair = TransferPair(command.transferPairId, outId, inId, created, updated),
             outLeg = outLeg,
             inLeg = inLeg,
         )

@@ -183,3 +183,21 @@ FROM transfer_pair AS tp
 LEFT JOIN currency AS src_cur ON src_cur.currency_id = tp.fx_source_currency_id
 LEFT JOIN currency AS dst_cur ON dst_cur.currency_id = tp.fx_destination_currency_id
 WHERE tp.transfer_pair_id = :transferPairId;
+
+updateTransferPair:
+UPDATE transfer_pair
+SET
+    updated_at_epoch_ms = :updatedAtEpochMs,
+    fx_source_currency_id = :fxSourceCurrencyId,
+    fx_destination_currency_id = :fxDestinationCurrencyId,
+    fx_source_minor_units = :fxSourceMinorUnits,
+    fx_destination_minor_units = :fxDestinationMinorUnits,
+    fx_rate_unscaled = :fxRateUnscaled,
+    fx_rate_scale = :fxRateScale,
+    fx_rate_direction = :fxRateDirection,
+    fx_derivation = :fxDerivation,
+    fx_rounding_mode = :fxRoundingMode,
+    fx_rounding_delta_minor = :fxRoundingDeltaMinor
+WHERE transfer_pair_id = :transferPairId
+  AND transfer_out_transaction_id = :transferOutTransactionId
+  AND transfer_in_transaction_id = :transferInTransactionId;

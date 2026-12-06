@@ -9,6 +9,7 @@ import io.github.tks18.pfetl.household.android.feature.transactions.income.Incom
 import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferEntryViewModel
 import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferSavedRateHint
 import io.github.tks18.pfetl.household.android.feature.transactions.transfer.loadTransferEntryOptions
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.loadTransferForEdit
 import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountGroupWriteSession
@@ -31,6 +32,7 @@ import io.github.tks18.pfetl.household.feature.transactions.application.port.Tra
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
 import io.github.tks18.pfetl.household.feature.transactions.data.TransactionWriteSession
 import io.github.tks18.pfetl.household.feature.transactions.data.openTransactionWriteSession
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -259,7 +261,10 @@ class AndroidAppGraph(
             clock = clock,
         )
 
-    internal fun createTransferEntryViewModelFactory(): ViewModelProvider.Factory =
+    internal fun createTransferEntryViewModelFactory(
+        editingPairId: TransferPairId? = null,
+        initialLoadError: String? = null,
+    ): ViewModelProvider.Factory =
         TransferEntryViewModel.Factory(
             loadOptions = {
                 withTransactionSession { session ->
@@ -300,6 +305,22 @@ class AndroidAppGraph(
                 }
             },
             clock = clock,
+            editingPairId = editingPairId,
+            loadTransfer = { pairId ->
+                withTransactionSession { session ->
+                    loadTransferForEdit(
+                        pairId = pairId,
+                        transfers = session.transfers,
+                        currencies = session.currencies,
+                    )
+                }
+            },
+            updateTransfer = { command ->
+                withTransactionSession { session ->
+                    session.transferService.updateTransfer(command)
+                }
+            },
+            initialLoadError = initialLoadError,
         )
 
     private suspend fun <T> withTransactionSession(

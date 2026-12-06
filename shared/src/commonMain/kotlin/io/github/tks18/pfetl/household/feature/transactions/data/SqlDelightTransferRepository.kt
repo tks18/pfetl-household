@@ -18,6 +18,7 @@ import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
+import io.github.tks18.pfetl.household.foundation.result.ValidationReason
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.infrastructure.database.household.SelectTransferPair
 import io.github.tks18.pfetl.household.infrastructure.database.household.generated.HouseholdDatabase
@@ -86,37 +87,178 @@ internal class SqlDelightTransferRepository(
             }
         }
 
+    override suspend fun replacePair(
+        pair: TransferPair,
+        outLeg: TransactionRecord,
+        inLeg: TransactionRecord,
+        expectedUpdatedAt: EpochMillis?,
+    ): AppResult<PersistedTransfer> =
+        withContext(dispatchers.io) {
+            val validation = pair.validateLegs(outLeg, inLeg)
+            if (validation is AppResult.Failure) return@withContext validation
+
+            runTransactionWriteCallWithResult(
+                operation = "transfer.replacePair",
+                transactionId = null,
+                accountId = null,
+            ) {
+                database.transactionWithResult {
+                    val transactions = database.transactionQueries
+                    val pairs = database.transferPairQueries
+                    val existingPair =
+                        pairs.selectTransferPair(pair.id.value).executeAsOneOrNull()
+                            ?: rollback(
+                                AppResult.Failure(
+                                    AppError.NotFound(
+                                        entityKind = "TransferPair",
+                                        identifier = pair.id.value,
+                                        message = "Transfer '${pair.id.value}' does not exist.",
+                                    ),
+                                ),
+                            )
+                    if (expectedUpdatedAt != null && existingPair.updated_at_epoch_ms != expectedUpdatedAt.value) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Conflict(
+                                    reason = "stale_transfer_pair",
+                                    message =
+                                        "Transfer '${pair.id.value}' changed after it was loaded. " +
+                                            "Reload before saving.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (existingPair.transfer_out_transaction_id != pair.outTransactionId.value ||
+                        existingPair.transfer_in_transaction_id != pair.inTransactionId.value
+                    ) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "transferPair",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Editing a transfer must preserve both existing leg transaction IDs.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (pair.createdAt.value != existingPair.created_at_epoch_ms) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "createdAt",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transfer edit must preserve createdAt.",
+                                ),
+                            ),
+                        )
+                    }
+
+                    val existingOut = readLeg(pair.outTransactionId)
+                    val existingIn = readLeg(pair.inTransactionId)
+                    if (existingOut.status.name != "POSTED" || existingIn.status.name != "POSTED") {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "status",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Voided transfer '${pair.id.value}' cannot be edited.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (outLeg.createdAt != existingOut.createdAt || inLeg.createdAt != existingIn.createdAt) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "createdAt",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transfer leg edits must preserve createdAt.",
+                                ),
+                            ),
+                        )
+                    }
+
+                    transactions.updateLeg(outLeg)
+                    transactions.updateLeg(inLeg)
+
+                    val fact = pair.exchangeFact
+                    pairs.updateTransferPair(
+                        updatedAtEpochMs = pair.updatedAt.value,
+                        fxSourceCurrencyId = fact?.sourceCurrencyId?.value,
+                        fxDestinationCurrencyId = fact?.destinationCurrencyId?.value,
+                        fxSourceMinorUnits = fact?.sourceAmount?.minorUnits,
+                        fxDestinationMinorUnits = fact?.destinationAmount?.minorUnits,
+                        fxRateUnscaled = fact?.exactRate?.unscaled,
+                        fxRateScale = fact?.exactRate?.scale?.toLong(),
+                        fxRateDirection = fact?.rateDirection?.toDatabaseToken(),
+                        fxDerivation = fact?.derivation?.toDatabaseToken(),
+                        fxRoundingMode = fact?.roundingMode?.toDatabaseToken(),
+                        fxRoundingDeltaMinor = fact?.roundingDeltaMinor,
+                        transferPairId = pair.id.value,
+                        transferOutTransactionId = pair.outTransactionId.value,
+                        transferInTransactionId = pair.inTransactionId.value,
+                    )
+
+                    val persisted =
+                        checkNotNull(readPersistedPairOrNull(pair.id)) {
+                            "Updated transfer pair '${pair.id.value}' disappeared inside transaction."
+                        }
+                    AppResult.Success(persisted)
+                }
+            }
+        }
+
     override suspend fun getPair(id: TransferPairId): AppResult<PersistedTransfer?> =
         withContext(dispatchers.io) {
             runDatabaseCall("transfer.getPair") {
                 database.transactionWithResult {
-                    val row =
-                        database.transferPairQueries.selectTransferPair(id.value).executeAsOneOrNull()
-                            ?: return@transactionWithResult null
-                    val pairId = TransferPairId.fromTrusted(row.transfer_pair_id)
-                    val pair =
-                        TransferPair(
-                            id = pairId,
-                            outTransactionId = TransactionId.fromTrusted(row.transfer_out_transaction_id),
-                            inTransactionId = TransactionId.fromTrusted(row.transfer_in_transaction_id),
-                            createdAt = EpochMillis(row.created_at_epoch_ms),
-                            updatedAt = EpochMillis(row.updated_at_epoch_ms),
-                            exchangeFact = row.toExchangeFactOrNull(pairId),
-                        )
-                    val outLeg = readLeg(pair.outTransactionId)
-                    val inLeg = readLeg(pair.inTransactionId)
-                    check(pair.validateLegs(outLeg, inLeg) is AppResult.Success) {
-                        "Stored transfer pair has inconsistent legs."
-                    }
-                    PersistedTransfer(pair, outLeg, inLeg)
+                    readPersistedPairOrNull(id)
                 }
             }
         }
+
+    private fun readPersistedPairOrNull(id: TransferPairId): PersistedTransfer? {
+        val row =
+            database.transferPairQueries.selectTransferPair(id.value).executeAsOneOrNull()
+                ?: return null
+        val pairId = TransferPairId.fromTrusted(row.transfer_pair_id)
+        val pair =
+            TransferPair(
+                id = pairId,
+                outTransactionId = TransactionId.fromTrusted(row.transfer_out_transaction_id),
+                inTransactionId = TransactionId.fromTrusted(row.transfer_in_transaction_id),
+                createdAt = EpochMillis(row.created_at_epoch_ms),
+                updatedAt = EpochMillis(row.updated_at_epoch_ms),
+                exchangeFact = row.toExchangeFactOrNull(pairId),
+            )
+        val outLeg = readLeg(pair.outTransactionId)
+        val inLeg = readLeg(pair.inTransactionId)
+        check(pair.validateLegs(outLeg, inLeg) is AppResult.Success) {
+            "Stored transfer pair has inconsistent legs."
+        }
+        return PersistedTransfer(pair, outLeg, inLeg)
+    }
 
     private fun readLeg(id: TransactionId): TransactionRecord =
         checkNotNull(database.transactionQueries.selectTransactionById(id.value).executeAsOneOrNull()) {
             "Stored transfer pair references a missing transaction."
         }.toDomain()
+}
+
+private fun io.github.tks18.pfetl.household.infrastructure.database.household.TransactionQueries.updateLeg(
+    record: TransactionRecord,
+) {
+    updateTransaction(
+        financialDate = record.financialDate.toIsoString(),
+        occurredAtEpochMs = record.occurredAt?.value,
+        accountId = record.accountId.value,
+        currencyId = record.currencyId.value,
+        categoryId = null,
+        enteredMinorUnits = record.enteredMinorUnits,
+        accountDeltaMinor = record.accountDeltaMinor,
+        updatedAtEpochMs = record.updatedAt.value,
+        transactionId = record.id.value,
+    )
 }
 
 private fun SelectTransferPair.toExchangeFactOrNull(pairId: TransferPairId): TransferExchangeFact? {

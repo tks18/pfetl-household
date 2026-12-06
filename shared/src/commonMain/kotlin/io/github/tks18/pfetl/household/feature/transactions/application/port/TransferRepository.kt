@@ -5,6 +5,7 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRe
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPair
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.result.AppResult
+import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 
 /** Persistence boundary for complete transfer pairs. */
 interface TransferRepository {
@@ -13,6 +14,13 @@ interface TransferRepository {
         outLeg: TransactionRecord,
         inLeg: TransactionRecord,
     ): AppResult<Unit>
+
+    suspend fun replacePair(
+        pair: TransferPair,
+        outLeg: TransactionRecord,
+        inLeg: TransactionRecord,
+        expectedUpdatedAt: EpochMillis? = null,
+    ): AppResult<PersistedTransfer>
 
     suspend fun getPair(id: TransferPairId): AppResult<PersistedTransfer?>
 }

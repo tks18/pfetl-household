@@ -15,6 +15,7 @@ import io.github.tks18.pfetl.household.android.feature.transactions.transfer.Tra
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.ExactRate
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
@@ -194,4 +195,20 @@ fun Transfer2xGolden() {
 @Composable
 fun TransferWideGolden() {
     TransferGolden(TransferGoldenFixtures.crossCurrencyRate)
+}
+
+@PreviewTest
+@Preview(name = "Transfer Edit", showBackground = true, widthDp = 360, heightDp = 1280)
+@Composable
+fun TransferEditGolden() {
+    TransferGolden(
+        TransferGoldenFixtures.crossCurrencyRate.copy(
+            editingPairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000001"),
+            baselineSourceAccountId = TransferGoldenFixtures.travelUsd.id,
+            baselineDestinationAccountId = TransferGoldenFixtures.checking.id,
+            baselineAmountText = "50.00",
+            baselineFxInputMode = TransferFxInputMode.EXCHANGE_RATE,
+            baselineExchangeRateText = "85",
+        ),
+    )
 }

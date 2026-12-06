@@ -379,6 +379,104 @@ class TransferEntryScreenTest {
         waitForTag("transactions_add_transfer_button")
     }
 
+    @Test
+    fun create_then_edit_transfer_preserves_ids_and_updates_balances_and_fx_in_sqlite() {
+        val activity = composeRule.activity
+        activity.deleteDatabase(DatabaseKind.HOUSEHOLD.fileName)
+        var nextIdIndex = 0
+        val generatedPairId = TransferPairId.fromTrusted("60000000-0000-0000-0000-000000000001")
+        val generatedOutId = "50000000-0000-0000-0000-000000000001"
+        val generatedInId = "50000000-0000-0000-0000-000000000002"
+        val ids = listOf(generatedPairId.value, generatedOutId, generatedInId)
+        val baseGraph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+                applicationContext = activity,
+            )
+        seedDatabase(baseGraph, includeUsdAndRate = true)
+        val graph =
+            AndroidAppGraph(
+                versionName = baseGraph.versionName,
+                platformInfo = baseGraph.platformInfo,
+                clock = baseGraph.clock,
+                idGenerator = {
+                    val idx = nextIdIndex.coerceAtMost(ids.lastIndex)
+                    nextIdIndex += 1
+                    ids[idx]
+                },
+                dispatchers = baseGraph.dispatchers,
+                logger = baseGraph.logger,
+                databaseDriverFactory = baseGraph.databaseDriverFactory,
+            )
+
+        composeRule.activityRule.scenario.onActivity {
+            it.setContent {
+                HouseholdTheme(dynamicColor = false) {
+                    HouseholdAppScaffold(
+                        metadata = graph.bootstrapMetadata,
+                        appGraph = graph,
+                    )
+                }
+            }
+        }
+
+        // 1. Create a same-currency transfer (Checking -> Savings for 250.00)
+        composeRule.onNodeWithTag("transactions_add_transfer_button").performScrollTo().performClick()
+        waitForTag("transfer_entry_pair_card")
+        openSelector("transfer_entry_source_selector")
+        composeRule.onNodeWithTag("transfer_source_account_option_${checkingId.value}").performClick()
+        openSelector("transfer_entry_destination_selector")
+        composeRule.onNodeWithTag("transfer_destination_account_option_${savingsId.value}").performClick()
+        composeRule.onNodeWithTag("transfer_entry_amount_field").performScrollTo().performTextInput("250.00")
+        composeRule.onNodeWithTag("transfer_entry_save_button").performScrollTo().performClick()
+        waitForTag("transactions_edit_saved_transfer_button")
+
+        // 2. Reopen in Edit mode from Transactions banner
+        composeRule.onNodeWithTag("transactions_edit_saved_transfer_button").performScrollTo().performClick()
+        waitForTag("transfer_entry_pair_card")
+        composeRule.onNodeWithText(activity.getString(R.string.transfer_entry_edit_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("transfer_entry_save_and_continue_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("transfer_entry_amount_field").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("250.00").assertIsDisplayed()
+
+        // 3. Edit destination to Travel USD and supply destination amount (same -> cross currency)
+        openSelector("transfer_entry_destination_selector")
+        composeRule.onNodeWithTag("transfer_destination_account_option_${travelUsdId.value}").performClick()
+        composeRule.onNodeWithTag("transfer_entry_fx_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("transfer_entry_fx_destination_field").performScrollTo().performTextInput("3.00")
+        composeRule
+            .onNodeWithText(activity.getString(R.string.transfer_entry_save_changes))
+            .performScrollTo()
+            .performClick()
+        waitForTag("transactions_transfer_saved_banner")
+
+        // 4. Verify identities preserved, FX fact created, and balances exact in SQLite
+        (graph.openTransactionSession() as AppResult.Success).value.use { session ->
+            runBlocking {
+                val persisted = requireNotNull((session.transfers.getPair(generatedPairId) as AppResult.Success).value)
+                assertEquals(generatedPairId, persisted.pair.id)
+                assertEquals(generatedOutId, persisted.outLeg.id.value)
+                assertEquals(generatedInId, persisted.inLeg.id.value)
+                assertEquals(checkingId, persisted.outLeg.accountId)
+                assertEquals(travelUsdId, persisted.inLeg.accountId)
+                assertEquals(25_000L, persisted.outLeg.enteredMinorUnits)
+                assertEquals(300L, persisted.inLeg.enteredMinorUnits)
+                assertNotNull(persisted.exchangeFact)
+
+                val checkingBalance =
+                    (session.accountBalances.getRawBalance(checkingId) as AppResult.Success<AccountRawBalance>).value
+                val savingsBalance =
+                    (session.accountBalances.getRawBalance(savingsId) as AppResult.Success<AccountRawBalance>).value
+                val usdBalance =
+                    (session.accountBalances.getRawBalance(travelUsdId) as AppResult.Success<AccountRawBalance>).value
+                assertEquals(75_000L, checkingBalance.amount.minorUnits)
+                assertEquals(50_000L, savingsBalance.amount.minorUnits)
+                assertEquals(20_300L, usdBalance.amount.minorUnits)
+            }
+        }
+    }
+
     private fun openSelector(tag: String) {
         composeRule.onNodeWithTag(tag).performScrollTo()
         composeRule
