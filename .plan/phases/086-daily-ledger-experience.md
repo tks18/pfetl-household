@@ -1,10 +1,10 @@
 # Phase 086 - Daily Ledger Experience
 
-**Target release:** `v0.6.0`  
-**Expected effort:** 2-4 focused hours  
-**Previous:** Phase 085 - Daily Ledger Read Model  
-**Next:** Phase 087 - Daily Date Navigation and Swipe Behavior  
-**Risk:** Medium  
+**Target release:** `v0.6.0`
+**Expected effort:** 2-4 focused hours
+**Previous:** Phase 085 - Daily Ledger Read Model
+**Next:** Phase 087 - Daily Date Navigation and Swipe Behavior
+**Risk:** Medium
 
 ## 1. Outcome
 
@@ -129,6 +129,10 @@ No swipe/date navigation yet, no calendar, no search field, no long-form notes, 
 - add transaction receives selected financial date;
 - TalkBack conveys amount + type + label without relying on color;
 - 200% font remains usable.
+
+## Debug demo acceptance
+
+Open Daily in PFETL Demo. Verify categorized income, ordinary and rebate expenses, and the paired transfer through the read model. Include both a populated recent date and an empty date. Add fixture records through the repositories if the existing date or kind coverage is insufficient.
 
 ## 14. Manual acceptance
 

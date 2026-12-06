@@ -1,8 +1,8 @@
 # Phase 130 - Category and Tag Settings Experience
 
-**Target release:** `v0.10.0`  
-**Expected effort:** 4-6 focused hours  
-**Previous:** Phase 129 - Account Inclusion, Visibility and Transfer-Expense Settings UX  
+**Target release:** `v0.10.0`
+**Expected effort:** 4-6 focused hours
+**Previous:** Phase 129 - Account Inclusion, Visibility and Transfer-Expense Settings UX
 **Next:** Phase 131 - Transaction Input Preferences
 
 ## 1. Outcome
@@ -142,6 +142,12 @@ Test:
 - ordering persists;
 - stale edit/domain conflict handling;
 - 200% font/TalkBack reorder alternative.
+
+## Clean setup and demo retirement
+
+On a fresh install or isolated QA profile, enter through the regular launcher. Create an account group, an account, an income category, an expense category, and a tag in Settings. Post income and expense using the created account and categories. Confirm the regular ledger remains usable after relaunch.
+
+After this walkthrough passes, retire the temporary PFETL Demo launcher, seed catalog and reset controls. Include debug-only upgrade cleanup for the app-private `no_backup/pfetl-demo` directory, including its household and evidence databases, SQLite sidecars and readiness marker. Verify that cleanup preserves the regular ledger and Settings. Keep automated fixture sources that still serve tests.
 
 ## 21. Manual acceptance
 Build a small Income and Expense tree, post transactions, rename/re-parent/archive categories, then verify Daily, Search, Statistics and old transaction detail remain coherent.

@@ -1,11 +1,11 @@
 # Phase 051 - Unified Transaction Editing UX
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 3-4 focused hours  
-**Previous:** Phase 050 - Transaction Detail Screen  
-**Next:** Phase 052 - Transaction Entry Experience Completion Gate  
-**Risk:** High  
-**Runtime behavior change:** Yes  
+**Target release:** `v0.3.0`
+**Expected effort:** 3-4 focused hours
+**Previous:** Phase 050 - Transaction Detail Screen
+**Next:** Phase 052 - Transaction Entry Experience Completion Gate
+**Risk:** High
+**Runtime behavior change:** Yes
 **Schema/persistence change:** No new schema; uses existing transaction/transfer contracts
 
 ## 1. Outcome
@@ -13,6 +13,8 @@
 Make the same unified editor architecture used for creation safely edit existing Income, Expense and Transfer aggregates while preserving canonical identities, atomicity and dirty-back safety.
 
 At phase end there is no parallel “edit transaction form”. Create and edit share field components/draft validation, while their application commands remain explicitly different.
+
+Reuse the shared transaction entry app bar, picker rows, and adaptive Save actions for create and edit. Verify the same field rhythm and action order across Income, Expense, and Transfer on a compact phone, with large text and in an expanded window.
 
 ## 2. Identity invariants
 

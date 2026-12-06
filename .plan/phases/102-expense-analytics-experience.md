@@ -1,11 +1,11 @@
 # Phase 102 - Expense Analytics Experience
 
-**Target release:** `v0.7.0`  
-**Expected effort:** 5 focused hours  
-**Previous:** Phase 101 - Income Analytics Experience  
-**Next:** Phase 103 - Category Drill-Down Query and Trend  
-**Risk:** High - expense policies are richer than income  
-**Runtime behavior change:** Yes - Expense Statistics becomes production-ready  
+**Target release:** `v0.7.0`
+**Expected effort:** 5 focused hours
+**Previous:** Phase 101 - Income Analytics Experience
+**Next:** Phase 103 - Category Drill-Down Query and Trend
+**Risk:** High - expense policies are richer than income
+**Runtime behavior change:** Yes - Expense Statistics becomes production-ready
 **Schema/persistence change:** None beyond focused read/index fixes
 
 ## 1. Outcome
@@ -160,6 +160,10 @@ deferred_card_amount_not_added_to_recognized_total
 settled_card_contribution_uses_recognition_date
 period_switch_is_stale_result_safe
 ```
+
+## Debug demo acceptance
+
+Extend the Phase 101 demo history with multiple expense categories, a rebate and a comparable prior period. Verify signed totals and drill-down from the live Expenses Statistics surface.
 
 ## 15. Manual acceptance
 

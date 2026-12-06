@@ -1,10 +1,10 @@
 # Phase 040 - Hierarchical Category Picker
 
-**Expected effort:** 2-3 focused hours  
-**Previous:** Phase 039  
-**Next:** Phase 041 - Grouped Account Picker  
-**Risk:** Medium  
-**Runtime behavior change:** Yes  
+**Expected effort:** 2-3 focused hours
+**Previous:** Phase 039
+**Next:** Phase 041 - Grouped Account Picker
+**Risk:** Medium
+**Runtime behavior change:** Yes
 **Schema/persistence change:** No
 
 ## 1. Outcome
@@ -43,6 +43,8 @@ Expense editor
 ```
 
 Back inside a child level returns to its parent level. Back at the root dismisses the sheet. Search is intentionally deferred; the hierarchy must first be excellent without it.
+
+On compact windows or with large text, show one level at a time. Where the window can fit two readable panes, show parent categories beside the selected parent's children. Use the same selected-category treatment and picker interaction for Income and Expense.
 
 ## 5. Files and symbols in scope
 

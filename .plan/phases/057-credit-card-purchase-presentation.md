@@ -1,11 +1,11 @@
 # Phase 057 - Credit Card Purchase Presentation
 
-**Target release:** `v0.4.0`  
-**Expected effort:** 3-4 focused hours  
-**Previous:** Phase 056 - Card Outstanding and Payable Engine  
-**Next:** Phase 058 - Card Settlement Persistence  
-**Risk:** Medium  
-**Runtime behavior change:** Android can present card purchases and card-specific context without a second transaction editor  
+**Target release:** `v0.4.0`
+**Expected effort:** 3-4 focused hours
+**Previous:** Phase 056 - Card Outstanding and Payable Engine
+**Next:** Phase 058 - Card Settlement Persistence
+**Risk:** Medium
+**Runtime behavior change:** Android can present card purchases and card-specific context without a second transaction editor
 **Schema/persistence change:** None
 
 ## 1. Outcome
@@ -228,6 +228,10 @@ Do not silently display zero when a query fails.
 - card statement math;
 - settlement persistence;
 - recognition calculation.
+
+## Debug demo acceptance
+
+Make a valid credit card and a purchase from an open cycle available in PFETL Demo. Verify card selection, expense posting and the cycle presentation with the real card policy.
 
 ## 14. Required UI tests
 

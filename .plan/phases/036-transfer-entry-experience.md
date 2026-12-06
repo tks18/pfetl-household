@@ -1,10 +1,10 @@
 # Phase 036 - Transfer Entry Experience
 
-**Expected effort:** 2-3 hours  
-**Previous:** Phase 035  
-**Next:** Phase 037 - Transfer Editing and Atomic Replacement  
-**Risk:** Medium/High - high-frequency financial UI  
-**Runtime behavior change:** Android users can create transfers  
+**Expected effort:** 2-3 hours
+**Previous:** Phase 035
+**Next:** Phase 037 - Transfer Editing and Atomic Replacement
+**Risk:** Medium/High - high-frequency financial UI
+**Runtime behavior change:** Android users can create transfers
 **Schema/persistence change:** none expected
 
 ## 1. Outcome
@@ -95,6 +95,10 @@ Required preview/golden states:
 ## 8. Accessibility
 
 TalkBack must announce source/destination roles, account names/balances through existing safe display models, amount currency, errors and Save state. Direction cannot rely on arrows/color alone. Predictive back and sheet dismissal must remain coherent.
+
+## Debug demo acceptance
+
+From PFETL Demo, use the production form to post a same-currency transfer between Main Checking and Emergency Savings. Add a valid cross-currency sample through the Phase 035 service or rate repository if INR/USD fixtures need further facts, then verify both the available-rate and missing-rate paths. Preserve the existing paired transfer for later list and detail QA.
 
 ## 9. Tests
 

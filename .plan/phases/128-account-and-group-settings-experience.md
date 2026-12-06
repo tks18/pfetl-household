@@ -1,9 +1,9 @@
 # Phase 128 - Account and Group Settings Experience
 
-**Target release:** `v0.10.0`  
-**Expected effort:** 4-6 focused hours  
-**Previous:** Phase 127 - Typed Household and Device Settings Architecture  
-**Next:** Phase 129 - Account Inclusion, Visibility and Transfer-Expense Settings UX  
+**Target release:** `v0.10.0`
+**Expected effort:** 4-6 focused hours
+**Previous:** Phase 127 - Typed Household and Device Settings Architecture
+**Next:** Phase 129 - Account Inclusion, Visibility and Transfer-Expense Settings UX
 **Risk:** Medium domain-management UX
 
 ## 1. Outcome
@@ -213,6 +213,10 @@ Cover:
 - stale edit revalidation;
 - failed mutation retains form input;
 - accessibility semantics for lifecycle/destructive actions.
+
+## Clean setup and debug demo acceptance
+
+On a fresh install or isolated QA profile, open the regular launcher and complete Phase 127's household currency bootstrap. Confirm there are zero groups, accounts, and transactions. Create a group and an account through Settings, then verify the account appears in both entry selectors once appropriate categories exist. Use PFETL Demo separately to exercise account-group operations against a populated household. Keep the temporary demo available through Phase 130 while category setup remains scheduled there.
 
 ## 25. Manual acceptance
 On device create at least:

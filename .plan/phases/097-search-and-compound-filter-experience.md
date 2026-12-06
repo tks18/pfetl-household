@@ -1,10 +1,10 @@
 # Phase 097 - Search and Compound Filter Experience
 
-**Target release:** `v0.6.0`  
-**Expected effort:** 2-4 focused hours  
-**Previous:** Phase 096 - Search Query Engine  
-**Next:** Phase 098 - Ledger, Calendar and Search Completion Gate  
-**Risk:** High  
+**Target release:** `v0.6.0`
+**Expected effort:** 2-4 focused hours
+**Previous:** Phase 096 - Search Query Engine
+**Next:** Phase 098 - Ledger, Calendar and Search Completion Gate
+**Risk:** High
 
 ## 1. Outcome
 
@@ -78,6 +78,10 @@ Create Search route/screen/ViewModel, filter spec/builder, filter sheet, result 
 ## 10. Non-goals
 
 No bulk edit/delete, saved searches, recommendation ranking, or arbitrary user-authored SQL/filter expressions.
+
+## Debug demo acceptance
+
+Include recognizable synthetic descriptions and payees, tags and entries in distinct periods. From PFETL Demo, verify matching results, compound filters, and a no-results query.
 
 ## 11. Required tests
 

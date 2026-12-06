@@ -1,10 +1,10 @@
 # Phase 067 - Installment Entry and Plan Experience
 
-**Target release:** `v0.4.0`  
-**Expected effort:** 2-3 focused hours  
-**Previous:** Phase 066 - Installment Schedule Materialization and Editing  
-**Next:** Phase 068 - Cards, Debit Cards and Installments Completion Gate  
-**Risk:** Medium-high: communicating future financial intent  
+**Target release:** `v0.4.0`
+**Expected effort:** 2-3 focused hours
+**Previous:** Phase 066 - Installment Schedule Materialization and Editing
+**Next:** Phase 068 - Cards, Debit Cards and Installments Completion Gate
+**Risk:** Medium-high: communicating future financial intent
 **Schema/persistence change:** No new financial schema expected
 
 ## Outcome
@@ -89,6 +89,10 @@ No destructive "delete whole plan and transactions" action.
 ## Credit-card presentation
 
 For card plans, preview may show expected statement placement only if it uses the Phase-054 billing engine. Treat it as derived preview, not persisted statement truth.
+
+## Debug demo acceptance
+
+Provide a supported installment account and an in-progress plan in PFETL Demo. Enter a new plan and verify the installment schedule in the plan experience.
 
 ## Accessibility/manual QA
 

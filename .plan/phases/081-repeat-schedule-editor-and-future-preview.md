@@ -1,11 +1,11 @@
 # Phase 081 - Repeat Schedule Editor and Future Preview
 
-**Target release:** `v0.5.0`  
-**Expected effort:** 5-6 focused hours  
-**Previous:** Phase 080  
-**Next:** Phase 082 - Android WorkManager Automation Execution  
-**Risk:** Medium-High  
-**Runtime behavior change:** Users can create/edit/pause/archive repeat rules and preview future dates  
+**Target release:** `v0.5.0`
+**Expected effort:** 5-6 focused hours
+**Previous:** Phase 080
+**Next:** Phase 082 - Android WorkManager Automation Execution
+**Risk:** Medium-High
+**Runtime behavior change:** Users can create/edit/pause/archive repeat rules and preview future dates
 **Schema/persistence change:** Uses Phase-077 rule persistence only
 
 ## 1. Outcome
@@ -121,6 +121,10 @@ Android:
 - duplicate submit protection;
 - dirty back;
 - accessibility/goldens at 200% font.
+
+## Debug demo acceptance
+
+Provide representative synthetic schedules in PFETL Demo. Walk through creating, editing and previewing occurrences. Demo rules must stay isolated from normal-ledger WorkManager jobs when Phase 082 lands.
 
 ## 10. Manual acceptance
 
