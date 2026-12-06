@@ -271,6 +271,61 @@ data class ExactRate(
         ): ExactRate {
             require(sourceMinorUnits > 0L) { "sourceMinorUnits must be strictly positive." }
             require(destinationMinorUnits > 0L) { "destinationMinorUnits must be strictly positive." }
+            return deriveFromPositiveAmounts(
+                sourceMinorUnits = sourceMinorUnits,
+                sourceScale = sourceScale,
+                destinationMinorUnits = destinationMinorUnits,
+                destinationScale = destinationScale,
+                roundingMode = roundingMode,
+            )
+        }
+
+        /**
+         * Derives an [ExactRate] (`1 source = rate destination`) from non-zero signed
+         * [sourceMinorUnits] and [destinationMinorUnits] that share the same sign (for example,
+         * positive purchases/income or negative rebates/deductions).
+         */
+        fun deriveFromSignedSameSignAmounts(
+            sourceMinorUnits: Long,
+            sourceScale: Int,
+            destinationMinorUnits: Long,
+            destinationScale: Int,
+            roundingMode: ExactRoundingMode = ExactRoundingMode.HALF_UP,
+        ): ExactRate {
+            require(sourceMinorUnits != 0L) { "sourceMinorUnits must be non-zero." }
+            require(destinationMinorUnits != 0L) { "destinationMinorUnits must be non-zero." }
+            require(
+                (sourceMinorUnits > 0L && destinationMinorUnits > 0L) ||
+                    (sourceMinorUnits < 0L && destinationMinorUnits < 0L),
+            ) {
+                "sourceMinorUnits and destinationMinorUnits must share the same sign."
+            }
+            val positiveSource =
+                if (sourceMinorUnits < 0L) ExactArithmetic.negateExact(sourceMinorUnits) else sourceMinorUnits
+            val positiveDestination =
+                if (destinationMinorUnits <
+                    0L
+                ) {
+                    ExactArithmetic.negateExact(destinationMinorUnits)
+                } else {
+                    destinationMinorUnits
+                }
+            return deriveFromPositiveAmounts(
+                sourceMinorUnits = positiveSource,
+                sourceScale = sourceScale,
+                destinationMinorUnits = positiveDestination,
+                destinationScale = destinationScale,
+                roundingMode = roundingMode,
+            )
+        }
+
+        private fun deriveFromPositiveAmounts(
+            sourceMinorUnits: Long,
+            sourceScale: Int,
+            destinationMinorUnits: Long,
+            destinationScale: Int,
+            roundingMode: ExactRoundingMode,
+        ): ExactRate {
             validateMoneyScale("sourceScale", sourceScale)
             validateMoneyScale("destinationScale", destinationScale)
 
