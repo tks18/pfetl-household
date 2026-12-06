@@ -2,6 +2,7 @@ package io.github.tks18.pfetl.household.android.feature.transactions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,17 +15,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdScreen
@@ -38,11 +44,14 @@ internal fun TransactionsPlaceholderScreen(
     showSavedIncomeBanner: Boolean = false,
     onAddExpense: () -> Unit = {},
     showSavedExpenseBanner: Boolean = false,
+    onAddTransfer: () -> Unit = {},
+    showSavedTransferBanner: Boolean = false,
 ) {
     val spacing = HouseholdTheme.spacing
     val dimensions = HouseholdTheme.dimensions
     val financeColors = HouseholdTheme.financeColors
     val typographyRoles = HouseholdTheme.typographyRoles
+    val fontScale = LocalDensity.current.fontScale
 
     HouseholdScreen(
         modifier = modifier,
@@ -59,26 +68,33 @@ internal fun TransactionsPlaceholderScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (showSavedIncomeBanner || showSavedExpenseBanner) {
-                        val bannerContainer =
-                            if (showSavedExpenseBanner) {
-                                financeColors.expenseContainer
-                            } else {
-                                financeColors.incomeContainer
+                    if (showSavedIncomeBanner || showSavedExpenseBanner || showSavedTransferBanner) {
+                        val (bannerContainer, bannerColor, bannerText, tagSuffix) =
+                            when {
+                                showSavedTransferBanner ->
+                                    BannerStyle(
+                                        container = MaterialTheme.colorScheme.primaryContainer,
+                                        content = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        textRes = R.string.transactions_transfer_saved_banner,
+                                        tagSuffix = "transfer",
+                                    )
+
+                                showSavedExpenseBanner ->
+                                    BannerStyle(
+                                        container = financeColors.expenseContainer,
+                                        content = financeColors.onExpenseContainer,
+                                        textRes = R.string.transactions_expense_saved_banner,
+                                        tagSuffix = "expense",
+                                    )
+
+                                else ->
+                                    BannerStyle(
+                                        container = financeColors.incomeContainer,
+                                        content = financeColors.onIncomeContainer,
+                                        textRes = R.string.transactions_income_saved_banner,
+                                        tagSuffix = "income",
+                                    )
                             }
-                        val bannerColor =
-                            if (showSavedExpenseBanner) {
-                                financeColors.onExpenseContainer
-                            } else {
-                                financeColors.onIncomeContainer
-                            }
-                        val bannerText =
-                            if (showSavedExpenseBanner) {
-                                R.string.transactions_expense_saved_banner
-                            } else {
-                                R.string.transactions_income_saved_banner
-                            }
-                        val tagSuffix = if (showSavedExpenseBanner) "expense" else "income"
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = bannerContainer,
@@ -114,36 +130,84 @@ internal fun TransactionsPlaceholderScreen(
                         statusLabel = stringResource(R.string.shell_placeholder_badge),
                     )
 
-                    FilledTonalButton(
-                        onClick = onAddIncome,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .householdMinimumTouchTarget(dimensions.minTouchTarget)
-                                .testTag("transactions_add_income_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                        )
-                        Spacer(modifier = Modifier.width(spacing.sm))
-                        Text(text = stringResource(R.string.transactions_add_income_cta))
+                    val incomeButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                        FilledTonalButton(
+                            onClick = onAddIncome,
+                            modifier =
+                                buttonModifier
+                                    .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                                    .testTag("transactions_add_income_button"),
+                        ) {
+                            Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(spacing.xs))
+                            Text(
+                                text = stringResource(R.string.transactions_add_income_cta),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
-                    Button(
-                        onClick = onAddExpense,
+                    val expenseButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                        Button(
+                            onClick = onAddExpense,
+                            modifier =
+                                buttonModifier
+                                    .householdMinimumTouchTarget(dimensions.minTouchTarget)
+                                    .testTag("transactions_add_expense_button"),
+                        ) {
+                            Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(spacing.xs))
+                            Text(
+                                text = stringResource(R.string.transactions_add_expense_cta),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth >= 320.dp * fontScale) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                incomeButton(Modifier.weight(1f))
+                                expenseButton(Modifier.weight(1f))
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                            ) {
+                                incomeButton(Modifier.fillMaxWidth())
+                                expenseButton(Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onAddTransfer,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .householdMinimumTouchTarget(dimensions.minTouchTarget)
-                                .testTag("transactions_add_expense_button"),
+                                .testTag("transactions_add_transfer_button"),
                     ) {
-                        Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+                        Icon(imageVector = Icons.Rounded.SwapHoriz, contentDescription = null)
                         Spacer(modifier = Modifier.width(spacing.sm))
-                        Text(text = stringResource(R.string.transactions_add_expense_cta))
+                        Text(text = stringResource(R.string.transactions_add_transfer_cta))
                     }
                 }
             }
         },
     ) {}
 }
+
+private data class BannerStyle(
+    val container: androidx.compose.ui.graphics.Color,
+    val content: androidx.compose.ui.graphics.Color,
+    val textRes: Int,
+    val tagSuffix: String,
+)

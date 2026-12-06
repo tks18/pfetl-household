@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelStore
 import io.github.tks18.pfetl.household.android.BuildConfig
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryAction
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferEntryAction
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferEntryViewModel
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
@@ -706,6 +708,165 @@ class AndroidAppGraphTest {
                 Thread.sleep(10L)
             }
             assertEquals(1, viewModel.uiState.value.savedTransactionCount)
+        } finally {
+            store.clear()
+        }
+    }
+
+    @Test
+    fun createTransferEntryViewModelFactoryHandlesMissingContextAndWiresRealDatabase() {
+        val noContextGraph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+            )
+        val missingStore = ViewModelStore()
+        try {
+            val missingVm =
+                ViewModelProvider(missingStore, noContextGraph.createTransferEntryViewModelFactory())[
+                    TransferEntryViewModel::class.java,
+                ]
+            val missingDeadline = System.currentTimeMillis() + 5_000L
+            while (missingVm.uiState.value.isLoading && System.currentTimeMillis() < missingDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertFalse(missingVm.uiState.value.isLoading)
+            assertNotNull(missingVm.uiState.value.loadError)
+        } finally {
+            missingStore.clear()
+        }
+
+        val appContext = RuntimeEnvironment.getApplication()
+        appContext.deleteDatabase(DatabaseKind.HOUSEHOLD.fileName)
+        val graph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+                applicationContext = appContext,
+            )
+        val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+        val usdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002")
+        val usdAccountId: io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+        val inrAccountId: io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+        runBlocking {
+            (graph.openCurrencySession() as AppResult.Success).value.use { session ->
+                assertTrue(
+                    session.currencies.insert(
+                        Currency(
+                            id = inrId,
+                            code = CurrencyCode.fromTrusted("INR"),
+                            name = "Indian Rupee",
+                            symbol = "₹",
+                            decimalScale = 2,
+                            symbolPosition = SymbolPosition.BEFORE,
+                            lifecycle = CurrencyLifecycle.ACTIVE,
+                            sortOrder = 0,
+                        ),
+                    ) is AppResult.Success,
+                )
+                assertTrue(
+                    session.currencies.insert(
+                        Currency(
+                            id = usdId,
+                            code = CurrencyCode.fromTrusted("USD"),
+                            name = "US Dollar",
+                            symbol = "$",
+                            decimalScale = 2,
+                            symbolPosition = SymbolPosition.BEFORE,
+                            lifecycle = CurrencyLifecycle.ACTIVE,
+                            sortOrder = 1,
+                        ),
+                    ) is AppResult.Success,
+                )
+            }
+            (graph.openExchangeRateSession() as AppResult.Success).value.use { fxSession ->
+                assertTrue(
+                    fxSession.exchangeRates.insert(
+                        ExchangeRateFact(
+                            id = ExchangeRateId.fromTrusted("10000000-0000-0000-0000-000000000001"),
+                            baseCurrencyId = usdId,
+                            quoteCurrencyId = inrId,
+                            effectiveDate = HouseholdDate(2025, 1, 1),
+                            rate = ExactRate(unscaled = 85L, scale = 0),
+                            source = ExchangeRateSource.MANUAL,
+                            createdAt = graph.clock.now(),
+                        ),
+                    ) is AppResult.Success,
+                )
+            }
+            val group =
+                (graph.openAccountGroupSession() as AppResult.Success).value.use { session ->
+                    (session.createAccountGroup("Cash", sortOrder = 0) as AppResult.Success<AccountGroup>).value
+                }
+            (graph.openAccountSession() as AppResult.Success).value.use { session ->
+                usdAccountId =
+                    (
+                        session.createAccount(
+                            name = "Travel USD",
+                            groupId = group.id,
+                            currencyId = usdId,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.STANDARD,
+                            sortOrder = 0,
+                        ) as AppResult.Success<Account>
+                    ).value.id
+                inrAccountId =
+                    (
+                        session.createAccount(
+                            name = "Main INR",
+                            groupId = group.id,
+                            currencyId = inrId,
+                            classification = AccountClassification.ASSET,
+                            behavior = AccountBehavior.STANDARD,
+                            sortOrder = 1,
+                        ) as AppResult.Success<Account>
+                    ).value.id
+            }
+        }
+
+        val store = ViewModelStore()
+        try {
+            val viewModel =
+                ViewModelProvider(store, graph.createTransferEntryViewModelFactory())[
+                    TransferEntryViewModel::class.java,
+                ]
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (viewModel.uiState.value.isLoading && System.currentTimeMillis() < deadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(
+                2,
+                viewModel.uiState.value.options
+                    ?.accounts
+                    ?.size,
+            )
+
+            viewModel.onAction(TransferEntryAction.SourceAccountSelected(usdAccountId))
+            viewModel.onAction(TransferEntryAction.DestinationAccountSelected(inrAccountId))
+            val rateDeadline = System.currentTimeMillis() + 5_000L
+            while (viewModel.uiState.value.isRateLookupLoading && System.currentTimeMillis() < rateDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertEquals(
+                85L,
+                viewModel.uiState.value.savedRateHint
+                    ?.rate
+                    ?.unscaled,
+            )
+
+            viewModel.onAction(TransferEntryAction.SourceAmountChanged("10.00"))
+            viewModel.onAction(TransferEntryAction.ApplySavedRate)
+            viewModel.onAction(TransferEntryAction.SaveAndContinue)
+            val saveDeadline = System.currentTimeMillis() + 5_000L
+            while (viewModel.uiState.value.isSaving && System.currentTimeMillis() < saveDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertEquals(1, viewModel.uiState.value.formRevision)
         } finally {
             store.clear()
         }

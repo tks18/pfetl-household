@@ -36,6 +36,9 @@ sealed interface HouseholdRoute : NavKey {
 
     @Serializable
     data object ExpenseEntry : HouseholdRoute
+
+    @Serializable
+    data object TransferEntry : HouseholdRoute
 }
 
 enum class TopLevelDestination(

@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.11](https://github.com/tks18/pfetl-household/compare/v0.2.10...v0.2.11) (2026-12-06)
+
+
+### Features 🔥
+
+* **android:** add transfer entry screen, pickers, and navigation ([36741c1](https://github.com/tks18/pfetl-household/commit/36741c19fc8be7d694b76a8d380b81e40ce7d7f5))
+* **android:** add transfer entry state, evaluator, and viewmodel ([548e5ba](https://github.com/tks18/pfetl-household/commit/548e5bab8111f222a75a5cf87f4b55a68016b701))
+
+
+### Tests 🧪
+
+* **android:** add transfer entry unit, UI, and golden tests ([cd62f81](https://github.com/tks18/pfetl-household/commit/cd62f817b6a1d19def5edc9866da92bc4809a421))
+
+
+### Docs 📃
+
+* **plan:** mark phase 036 transfer entry complete ([02a54a4](https://github.com/tks18/pfetl-household/commit/02a54a403f003000c72177a17624eecc77e5c367))
+
 ### [0.2.10](https://github.com/tks18/pfetl-household/compare/v0.2.9...v0.2.10) (2026-12-06)
 
 
