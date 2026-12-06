@@ -70,7 +70,7 @@ On compact windows or with large text, show one level at a time. Where the windo
 ## 6. Picker contract
 
 Input:
-- required `CategoryKind` derived from transaction kind;
+- required `CategoryKind` supplied by the caller. Phase 041 will request `EXPENSE` for the linked transfer fee through the same contract as the Expense editor;
 - optional current `CategoryId`;
 - read-only category hierarchy.
 
@@ -151,4 +151,4 @@ Do not add category search, favorites, recents, icons management, category editi
 
 ## 15. Handoff to Phase 041
 
-Phase 041 may assume category selection is production-quality and reusable. It must now provide an equally fast account-selection experience without changing category or financial semantics.
+Phase 041 reuses the expense category picker for the optional transfer fee and adds the grouped picker for its paying account. The category belongs to the linked expense. Phase 040 integrates the shared picker into Income and Expense entry.

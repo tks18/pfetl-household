@@ -1,15 +1,17 @@
 # Phase 041 - Grouped Account Picker
 
-**Expected effort:** 2-3 focused hours  
-**Previous:** Phase 040 - Hierarchical Category Picker  
-**Next:** Phase 042 - Tag Picker and Tag Chips  
-**Risk:** Medium  
-**Runtime behavior change:** Yes  
+**Expected effort:** 3-4 focused hours
+**Previous:** Phase 040 - Hierarchical Category Picker
+**Next:** Phase 042 - Tag Picker and Tag Chips
+**Risk:** Medium
+**Runtime behavior change:** Yes
 **Schema/persistence change:** No
 
 ## 1. Outcome
 
 Build the canonical account-selection experience for transaction entry. The picker must expose grouped, eligible accounts with useful balance/currency context while keeping account eligibility rules in the application/domain layer rather than in Compose.
+
+Expose the Phase 039 fee in transfer creation and editing through the shared account and expense category pickers.
 
 ## 2. Inherited state
 
@@ -27,6 +29,7 @@ INCOME_DESTINATION
 EXPENSE_SOURCE
 TRANSFER_SOURCE
 TRANSFER_DESTINATION(excluding source)
+TRANSFER_FEE_PAYER
 ```
 
 The role is converted to an application query/policy. Compose receives already-eligible rows.
@@ -48,6 +51,7 @@ Each row may show:
 
 ### Modify
 - income, expense and transfer editor account-field wiring
+- transfer fee draft, existing-fee loading, validation feedback, and command wiring
 - account read repository only for a focused selectable-account query
 
 ### Do not modify
@@ -76,6 +80,13 @@ Respect persisted account-group/account ordering. Do not alphabetically reshuffl
 - switching transfer source invalidates a destination only when the destination becomes illegal;
 - account selection uses one confirmation haptic.
 
+### Transfer fee entry
+
+- Offer an optional **Add fee** section in transfer create and edit. Collect a positive amount, paying account, and expense category. The fee inherits the transfer’s financial date.
+- Use the grouped picker for the fee-paying account and the Phase 040 picker with `CategoryKind.EXPENSE`. Either transfer account or another eligible account may pay the fee.
+- Label the amount in the paying account’s currency. Require amount re-entry if changing the paying account changes the currency.
+- Load the current fee in edit mode. Use the Phase 039 create command to attach a fee and `TransferFeeChange.Keep`, `Set`, or `Remove` on edit. Apply changes on save. Include the fee in dirty-draft and discard behavior, and preserve its inputs on failure.
+
 ## 8. Implementation sequence
 
 1. Introduce typed `AccountSelectionRole`.
@@ -85,7 +96,8 @@ Respect persisted account-group/account ordering. Do not alphabetically reshuffl
 5. Add balance/currency secondary presentation.
 6. Wire income, expense and transfer editors.
 7. Add transfer source->destination exclusion behavior.
-8. Add previews and UI tests.
+8. Wire fee creation, editing, and removal into the transfer editor.
+9. Add previews and UI tests.
 
 ## 9. Tests
 
@@ -98,10 +110,15 @@ Respect persisted account-group/account ordering. Do not alphabetically reshuffl
 - balance formatting uses account currency;
 - no account row computes balance in Compose;
 - 200% font and TalkBack expose name, group/currency and balance coherently.
+- Create transfers with and without fees, update an existing fee, and remove it on save.
+- Cancel an edit or removal and verify the persisted fee is preserved.
+- Exercise different fee and source currencies, paying-account currency changes, and fee validation failures.
 
 ## 10. Manual proof
 
 Use synthetic accounts across at least three groups and two currencies. Exercise income, expense and transfer pickers, including negative/zero balances and a hidden account. Verify no invalid account can be chosen through UI, while domain validation still remains active underneath.
+
+In the Demo ledger, save a transfer with a fee paid from an account in another currency. Reopen and edit the fee, discard one removal attempt, then save a removal and verify the fee is voided and remains linked in history.
 
 ## 11. Non-goals
 
@@ -112,6 +129,7 @@ No account creation/editing from the picker, favorites, account search, card-spe
 - [ ] Account eligibility is application-owned.
 - [ ] All three transaction flows use the shared picker.
 - [ ] Transfer source/destination exclusion is correct.
+- [ ] The transfer editor creates, edits, and removes fees through the Phase 039 aggregate.
 - [ ] Grouping/order/balance/currency context are correct.
 - [ ] Accessibility and visual states pass.
 
