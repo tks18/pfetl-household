@@ -4,16 +4,24 @@ import io.github.tks18.pfetl.household.feature.accounts.application.port.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
+import io.github.tks18.pfetl.household.feature.currency.domain.Currency
+import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.CanonicalTransactionPolicy
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionPolicy
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPair
 import io.github.tks18.pfetl.household.feature.transactions.domain.nextTransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.nextTransferPairId
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
+import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.result.ValidationReason
@@ -22,8 +30,9 @@ import io.github.tks18.pfetl.household.foundation.result.map
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 
 /**
- * Canonical application service for creating validated same-currency transfers as one atomic
- * [TransferPair] with outgoing (`TRANSFER_OUT`) and incoming (`TRANSFER_IN`) ledger legs.
+ * Canonical application service for creating validated same-currency and cross-currency transfers
+ * as one atomic [TransferPair] with outgoing (`TRANSFER_OUT`) and incoming (`TRANSFER_IN`) ledger
+ * legs and, for cross-currency transfers, an immutable [TransferExchangeFact].
  */
 class TransferService(
     private val transfers: TransferRepository,
@@ -34,15 +43,8 @@ class TransferService(
     private val policy: TransactionPolicy = CanonicalTransactionPolicy,
 ) {
     suspend fun createTransfer(command: CreateTransferCommand): AppResult<CreatedTransfer> {
-        if (command.amount.minorUnits <= 0L) {
-            return AppResult.Failure(
-                AppError.Validation(
-                    field = "enteredAmountMinor",
-                    reason = ValidationReason.OUT_OF_RANGE,
-                    message = "Transfer amount must be strictly positive.",
-                ),
-            )
-        }
+        validateAmountSpecShape(command.amountSpec)?.let { return AppResult.Failure(it) }
+
         if (command.sourceAccountId == command.destinationAccountId) {
             return AppResult.Failure(
                 AppError.Validation(
@@ -67,57 +69,20 @@ class TransferService(
                 roleLabel = "Destination",
             ).fold({ it }, { return AppResult.Failure(it) })
 
-        if (source.currencyId != destination.currencyId) {
-            return AppResult.Failure(
-                AppError.Validation(
-                    field = "destinationAccountId",
-                    reason = ValidationReason.INVALID_STATE,
-                    message =
-                        "Source account currency '${source.currencyId.value}' does not match " +
-                            "destination account currency '${destination.currencyId.value}'.",
-                ),
-            )
-        }
-
-        val currency =
-            currencies.get(source.currencyId).fold({ it }, { return AppResult.Failure(it) })
-                ?: return AppResult.Failure(
-                    AppError.NotFound(
-                        entityKind = "Currency",
-                        identifier = source.currencyId.value,
-                        message = "Currency '${source.currencyId.value}' does not exist.",
-                    ),
-                )
-        if (currency.code != command.amount.currency) {
-            return AppResult.Failure(
-                AppError.Validation(
-                    field = "enteredAmount",
-                    reason = ValidationReason.INVALID_STATE,
-                    message =
-                        "Transfer currency '${command.amount.currency.value}' does not match " +
-                            "account currency '${currency.code.value}'.",
-                ),
-            )
-        }
-
-        val outSemantics =
-            policy
-                .validateAndDerive(
-                    kind = TransactionKind.TRANSFER_OUT,
-                    enteredAmount = command.amount,
-                    account = source,
-                    accountCurrency = currency,
-                    category = null,
+        val resolved =
+            if (source.currencyId == destination.currencyId) {
+                resolveSameCurrency(
+                    spec = command.amountSpec,
+                    source = source,
+                    destination = destination,
                 ).fold({ it }, { return AppResult.Failure(it) })
-        val inSemantics =
-            policy
-                .validateAndDerive(
-                    kind = TransactionKind.TRANSFER_IN,
-                    enteredAmount = command.amount,
-                    account = destination,
-                    accountCurrency = currency,
-                    category = null,
+            } else {
+                resolveCrossCurrency(
+                    spec = command.amountSpec,
+                    source = source,
+                    destination = destination,
                 ).fold({ it }, { return AppResult.Failure(it) })
+            }
 
         val pairId = idGenerator.nextTransferPairId()
         val outTransactionId = idGenerator.nextTransactionId()
@@ -135,6 +100,21 @@ class TransferService(
         }
 
         val createdAt = clock.now()
+        val exchangeFact =
+            resolved.exchangeTemplate?.let { template ->
+                TransferExchangeFact(
+                    transferPairId = pairId,
+                    sourceCurrencyId = template.sourceCurrencyId,
+                    destinationCurrencyId = template.destinationCurrencyId,
+                    sourceAmount = resolved.sourceAmount,
+                    destinationAmount = resolved.destinationAmount,
+                    exactRate = template.exactRate,
+                    rateDirection = RateDirection.DIRECT,
+                    derivation = template.derivation,
+                    roundingMode = template.roundingMode,
+                    roundingDeltaMinor = template.roundingDeltaMinor,
+                )
+            }
         val pair =
             TransferPair(
                 id = pairId,
@@ -142,6 +122,7 @@ class TransferService(
                 inTransactionId = inTransactionId,
                 createdAt = createdAt,
                 updatedAt = createdAt,
+                exchangeFact = exchangeFact,
             )
         val outLeg =
             TransactionRecord(
@@ -153,8 +134,8 @@ class TransferService(
                 accountId = source.id,
                 currencyId = source.currencyId,
                 categoryId = null,
-                enteredMinorUnits = command.amount.minorUnits,
-                accountDeltaMinor = outSemantics.accountDeltaMinor,
+                enteredMinorUnits = resolved.sourceAmount.minorUnits,
+                accountDeltaMinor = resolved.outDeltaMinor,
                 createdAt = createdAt,
                 updatedAt = createdAt,
                 voidedAt = null,
@@ -170,8 +151,8 @@ class TransferService(
                 accountId = destination.id,
                 currencyId = destination.currencyId,
                 categoryId = null,
-                enteredMinorUnits = command.amount.minorUnits,
-                accountDeltaMinor = inSemantics.accountDeltaMinor,
+                enteredMinorUnits = resolved.destinationAmount.minorUnits,
+                accountDeltaMinor = resolved.inDeltaMinor,
                 createdAt = createdAt,
                 updatedAt = createdAt,
                 voidedAt = null,
@@ -183,6 +164,369 @@ class TransferService(
                 pair = pair,
                 outLeg = outLeg,
                 inLeg = inLeg,
+            )
+        }
+    }
+
+    private fun validateAmountSpecShape(spec: TransferAmountSpec): AppError.Validation? =
+        when (spec) {
+            is TransferAmountSpec.SameCurrency ->
+                if (spec.amount.minorUnits <= 0L) {
+                    AppError.Validation(
+                        field = "enteredAmountMinor",
+                        reason = ValidationReason.OUT_OF_RANGE,
+                        message = "Transfer amount must be strictly positive.",
+                    )
+                } else {
+                    null
+                }
+
+            is TransferAmountSpec.CrossCurrencyAmounts ->
+                when {
+                    spec.sourceAmount.minorUnits <= 0L ->
+                        AppError.Validation(
+                            field = "sourceAmountMinor",
+                            reason = ValidationReason.OUT_OF_RANGE,
+                            message = "Transfer source amount must be strictly positive.",
+                        )
+
+                    spec.destinationAmount.minorUnits <= 0L ->
+                        AppError.Validation(
+                            field = "destinationAmountMinor",
+                            reason = ValidationReason.OUT_OF_RANGE,
+                            message = "Transfer destination amount must be strictly positive.",
+                        )
+
+                    spec.sourceAmount.currency == spec.destinationAmount.currency ->
+                        AppError.Validation(
+                            field = "destinationAmount",
+                            reason = ValidationReason.INVALID_STATE,
+                            message = "Cross-currency transfer requires distinct source and destination currencies.",
+                        )
+
+                    else -> null
+                }
+
+            is TransferAmountSpec.CrossCurrencyByRate ->
+                when {
+                    spec.sourceAmount.minorUnits <= 0L ->
+                        AppError.Validation(
+                            field = "sourceAmountMinor",
+                            reason = ValidationReason.OUT_OF_RANGE,
+                            message = "Transfer source amount must be strictly positive.",
+                        )
+
+                    spec.sourceAmount.currency == spec.destinationCurrency ->
+                        AppError.Validation(
+                            field = "destinationCurrency",
+                            reason = ValidationReason.INVALID_STATE,
+                            message = "Cross-currency transfer requires distinct source and destination currencies.",
+                        )
+
+                    spec.rateDirection != RateDirection.DIRECT ->
+                        AppError.Validation(
+                            field = "rateDirection",
+                            reason = ValidationReason.INVALID_STATE,
+                            message =
+                                "Transfer exchange rate direction must be DIRECT " +
+                                    "(1 source currency = rate destination currency).",
+                        )
+
+                    spec.rateBaseCurrency == spec.rateQuoteCurrency ->
+                        AppError.Validation(
+                            field = "rateQuoteCurrency",
+                            reason = ValidationReason.INVALID_STATE,
+                            message = "Exchange rate base and quote currencies must differ.",
+                        )
+
+                    spec.rateBaseCurrency != spec.sourceAmount.currency ||
+                        spec.rateQuoteCurrency != spec.destinationCurrency ->
+                        AppError.Validation(
+                            field = "rateCurrencyPair",
+                            reason = ValidationReason.INVALID_STATE,
+                            message =
+                                "Rate currency pair '${spec.rateBaseCurrency.value} -> " +
+                                    "${spec.rateQuoteCurrency.value}' must match transfer direction " +
+                                    "'${spec.sourceAmount.currency.value} -> ${spec.destinationCurrency.value}'.",
+                        )
+
+                    else -> null
+                }
+        }
+
+    private suspend fun resolveSameCurrency(
+        spec: TransferAmountSpec,
+        source: Account,
+        destination: Account,
+    ): AppResult<ResolvedTransfer> {
+        if (spec !is TransferAmountSpec.SameCurrency) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "amountSpec",
+                    reason = ValidationReason.INVALID_STATE,
+                    message =
+                        "Same-currency accounts sharing currency '${source.currencyId.value}' cannot use " +
+                            "a cross-currency specification or exchange fact.",
+                ),
+            )
+        }
+
+        val currency =
+            loadCurrency(source.currencyId).fold({ it }, { return AppResult.Failure(it) })
+        if (currency.code != spec.amount.currency) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "enteredAmount",
+                    reason = ValidationReason.INVALID_STATE,
+                    message =
+                        "Transfer currency '${spec.amount.currency.value}' does not match " +
+                            "account currency '${currency.code.value}'.",
+                ),
+            )
+        }
+
+        val outSemantics =
+            policy
+                .validateAndDerive(
+                    kind = TransactionKind.TRANSFER_OUT,
+                    enteredAmount = spec.amount,
+                    account = source,
+                    accountCurrency = currency,
+                    category = null,
+                ).fold({ it }, { return AppResult.Failure(it) })
+        val inSemantics =
+            policy
+                .validateAndDerive(
+                    kind = TransactionKind.TRANSFER_IN,
+                    enteredAmount = spec.amount,
+                    account = destination,
+                    accountCurrency = currency,
+                    category = null,
+                ).fold({ it }, { return AppResult.Failure(it) })
+
+        return AppResult.Success(
+            ResolvedTransfer(
+                sourceAmount = spec.amount,
+                destinationAmount = spec.amount,
+                outDeltaMinor = outSemantics.accountDeltaMinor,
+                inDeltaMinor = inSemantics.accountDeltaMinor,
+                exchangeTemplate = null,
+            ),
+        )
+    }
+
+    private suspend fun resolveCrossCurrency(
+        spec: TransferAmountSpec,
+        source: Account,
+        destination: Account,
+    ): AppResult<ResolvedTransfer> {
+        if (spec is TransferAmountSpec.SameCurrency) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "destinationAccountId",
+                    reason = ValidationReason.INVALID_STATE,
+                    message =
+                        "Source account currency '${source.currencyId.value}' does not match " +
+                            "destination account currency '${destination.currencyId.value}'.",
+                ),
+            )
+        }
+
+        val sourceCurrency = loadCurrency(source.currencyId).fold({ it }, { return AppResult.Failure(it) })
+        val destinationCurrency = loadCurrency(destination.currencyId).fold({ it }, { return AppResult.Failure(it) })
+        if (sourceCurrency.code == destinationCurrency.code) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "destinationAccountId",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Cross-currency transfer requires distinct source and destination currency codes.",
+                ),
+            )
+        }
+
+        val sourceAmount: MoneyAmount
+        val destinationAmount: MoneyAmount
+        val template: ExchangeTemplate
+
+        when (spec) {
+            is TransferAmountSpec.CrossCurrencyAmounts -> {
+                if (spec.sourceAmount.currency != sourceCurrency.code) {
+                    return AppResult.Failure(
+                        AppError.Validation(
+                            field = "sourceAmount",
+                            reason = ValidationReason.INVALID_STATE,
+                            message =
+                                "Source transfer currency '${spec.sourceAmount.currency.value}' does not match " +
+                                    "source account currency '${sourceCurrency.code.value}'.",
+                        ),
+                    )
+                }
+                if (spec.destinationAmount.currency != destinationCurrency.code) {
+                    return AppResult.Failure(
+                        AppError.Validation(
+                            field = "destinationAmount",
+                            reason = ValidationReason.INVALID_STATE,
+                            message =
+                                "Destination transfer currency '${spec.destinationAmount.currency.value}' does not " +
+                                    "match destination account currency '${destinationCurrency.code.value}'.",
+                        ),
+                    )
+                }
+                val derivedRate =
+                    try {
+                        ExactRate.deriveFromAmounts(
+                            sourceMinorUnits = spec.sourceAmount.minorUnits,
+                            sourceScale = sourceCurrency.decimalScale,
+                            destinationMinorUnits = spec.destinationAmount.minorUnits,
+                            destinationScale = destinationCurrency.decimalScale,
+                            roundingMode = spec.rateRoundingMode,
+                        )
+                    } catch (arithmetic: ArithmeticException) {
+                        val message = arithmetic.message ?: "Exact rate derivation failed."
+                        val reason =
+                            if (message.contains("Rounding necessary", ignoreCase = true)) {
+                                ValidationReason.INVALID_STATE
+                            } else {
+                                ValidationReason.OUT_OF_RANGE
+                            }
+                        return AppResult.Failure(
+                            AppError.Validation(
+                                field = "exactRate",
+                                reason = reason,
+                                message = message,
+                            ),
+                        )
+                    }
+                sourceAmount = spec.sourceAmount
+                destinationAmount = spec.destinationAmount
+                template =
+                    ExchangeTemplate(
+                        sourceCurrencyId = sourceCurrency.id,
+                        destinationCurrencyId = destinationCurrency.id,
+                        exactRate = derivedRate,
+                        derivation = TransferExchangeDerivation.EXPLICIT_AMOUNTS,
+                        roundingMode = spec.rateRoundingMode,
+                        roundingDeltaMinor = 0L,
+                    )
+            }
+
+            is TransferAmountSpec.CrossCurrencyByRate -> {
+                if (spec.sourceAmount.currency != sourceCurrency.code) {
+                    return AppResult.Failure(
+                        AppError.Validation(
+                            field = "sourceAmount",
+                            reason = ValidationReason.INVALID_STATE,
+                            message =
+                                "Source transfer currency '${spec.sourceAmount.currency.value}' does not match " +
+                                    "source account currency '${sourceCurrency.code.value}'.",
+                        ),
+                    )
+                }
+                if (spec.destinationCurrency != destinationCurrency.code) {
+                    return AppResult.Failure(
+                        AppError.Validation(
+                            field = "destinationCurrency",
+                            reason = ValidationReason.INVALID_STATE,
+                            message =
+                                "Destination currency '${spec.destinationCurrency.value}' does not match " +
+                                    "destination account currency '${destinationCurrency.code.value}'.",
+                        ),
+                    )
+                }
+                val conversion =
+                    try {
+                        spec.rate.convertMinorUnitsDirect(
+                            amountMinorUnits = spec.sourceAmount.minorUnits,
+                            sourceScale = sourceCurrency.decimalScale,
+                            targetScale = destinationCurrency.decimalScale,
+                            roundingMode = spec.roundingMode,
+                        )
+                    } catch (arithmetic: ArithmeticException) {
+                        val message = arithmetic.message ?: "Cross-currency transfer conversion failed."
+                        val reason =
+                            if (message.contains("Rounding necessary", ignoreCase = true)) {
+                                ValidationReason.INVALID_STATE
+                            } else {
+                                ValidationReason.OUT_OF_RANGE
+                            }
+                        return AppResult.Failure(
+                            AppError.Validation(
+                                field = "destinationAmount",
+                                reason = reason,
+                                message = message,
+                            ),
+                        )
+                    }
+                if (conversion.targetMinorUnits <= 0L) {
+                    return AppResult.Failure(
+                        AppError.Validation(
+                            field = "destinationAmount",
+                            reason = ValidationReason.OUT_OF_RANGE,
+                            message =
+                                "Converted destination amount cannot be represented as a positive minor-unit " +
+                                    "value in '${destinationCurrency.code.value}'.",
+                        ),
+                    )
+                }
+                sourceAmount = spec.sourceAmount
+                destinationAmount =
+                    MoneyAmount(
+                        minorUnits = conversion.targetMinorUnits,
+                        currency = destinationCurrency.code,
+                    )
+                template =
+                    ExchangeTemplate(
+                        sourceCurrencyId = sourceCurrency.id,
+                        destinationCurrencyId = destinationCurrency.id,
+                        exactRate = spec.rate,
+                        derivation = TransferExchangeDerivation.SOURCE_AMOUNT_AND_RATE,
+                        roundingMode = spec.roundingMode,
+                        roundingDeltaMinor = conversion.roundingDeltaMinor,
+                    )
+            }
+        }
+
+        val outSemantics =
+            policy
+                .validateAndDerive(
+                    kind = TransactionKind.TRANSFER_OUT,
+                    enteredAmount = sourceAmount,
+                    account = source,
+                    accountCurrency = sourceCurrency,
+                    category = null,
+                ).fold({ it }, { return AppResult.Failure(it) })
+        val inSemantics =
+            policy
+                .validateAndDerive(
+                    kind = TransactionKind.TRANSFER_IN,
+                    enteredAmount = destinationAmount,
+                    account = destination,
+                    accountCurrency = destinationCurrency,
+                    category = null,
+                ).fold({ it }, { return AppResult.Failure(it) })
+
+        return AppResult.Success(
+            ResolvedTransfer(
+                sourceAmount = sourceAmount,
+                destinationAmount = destinationAmount,
+                outDeltaMinor = outSemantics.accountDeltaMinor,
+                inDeltaMinor = inSemantics.accountDeltaMinor,
+                exchangeTemplate = template,
+            ),
+        )
+    }
+
+    private suspend fun loadCurrency(currencyId: CurrencyId): AppResult<Currency> {
+        val currency = currencies.get(currencyId).fold({ it }, { return AppResult.Failure(it) })
+        return if (currency != null) {
+            AppResult.Success(currency)
+        } else {
+            AppResult.Failure(
+                AppError.NotFound(
+                    entityKind = "Currency",
+                    identifier = currencyId.value,
+                    message = "Currency '${currencyId.value}' does not exist.",
+                ),
             )
         }
     }
@@ -203,4 +547,21 @@ class TransferService(
                 )
         return account.requireActiveForNewFinancialActivity(field = field)
     }
+
+    private data class ResolvedTransfer(
+        val sourceAmount: MoneyAmount,
+        val destinationAmount: MoneyAmount,
+        val outDeltaMinor: Long,
+        val inDeltaMinor: Long,
+        val exchangeTemplate: ExchangeTemplate?,
+    )
+
+    private data class ExchangeTemplate(
+        val sourceCurrencyId: CurrencyId,
+        val destinationCurrencyId: CurrencyId,
+        val exactRate: ExactRate,
+        val derivation: TransferExchangeDerivation,
+        val roundingMode: ExactRoundingMode,
+        val roundingDeltaMinor: Long,
+    )
 }
