@@ -4,6 +4,16 @@ CREATE TABLE transfer_pair (
     transfer_in_transaction_id TEXT NOT NULL UNIQUE REFERENCES transaction_record(transaction_id) ON DELETE RESTRICT,
     created_at_epoch_ms INTEGER NOT NULL,
     updated_at_epoch_ms INTEGER NOT NULL CHECK(updated_at_epoch_ms >= created_at_epoch_ms),
+    fx_source_currency_id TEXT REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    fx_destination_currency_id TEXT REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    fx_source_minor_units INTEGER,
+    fx_destination_minor_units INTEGER,
+    fx_rate_unscaled INTEGER,
+    fx_rate_scale INTEGER,
+    fx_rate_direction TEXT,
+    fx_derivation TEXT,
+    fx_rounding_mode TEXT,
+    fx_rounding_delta_minor INTEGER,
     CHECK(transfer_out_transaction_id <> transfer_in_transaction_id),
     CHECK(transfer_pair_id <> transfer_out_transaction_id AND transfer_pair_id <> transfer_in_transaction_id)
 );
@@ -28,18 +38,148 @@ BEGIN
           AND outgoing.account_id <> incoming.account_id
           AND outgoing.currency_id = source_account.currency_id
           AND incoming.currency_id = destination_account.currency_id
-          AND outgoing.currency_id = incoming.currency_id
-          AND outgoing.entered_minor_units = incoming.entered_minor_units
+          AND (
+              (
+                  outgoing.currency_id = incoming.currency_id
+                  AND outgoing.entered_minor_units = incoming.entered_minor_units
+                  AND new.fx_source_currency_id IS NULL
+                  AND new.fx_destination_currency_id IS NULL
+                  AND new.fx_source_minor_units IS NULL
+                  AND new.fx_destination_minor_units IS NULL
+                  AND new.fx_rate_unscaled IS NULL
+                  AND new.fx_rate_scale IS NULL
+                  AND new.fx_rate_direction IS NULL
+                  AND new.fx_derivation IS NULL
+                  AND new.fx_rounding_mode IS NULL
+                  AND new.fx_rounding_delta_minor IS NULL
+              )
+              OR
+              (
+                  outgoing.currency_id <> incoming.currency_id
+                  AND new.fx_source_currency_id = outgoing.currency_id
+                  AND new.fx_destination_currency_id = incoming.currency_id
+                  AND new.fx_source_minor_units = outgoing.entered_minor_units
+                  AND new.fx_destination_minor_units = incoming.entered_minor_units
+                  AND new.fx_rate_unscaled > 0
+                  AND new.fx_rate_scale BETWEEN 0 AND 12
+                  AND new.fx_rate_direction = 'DIRECT'
+                  AND new.fx_derivation IN ('EXPLICIT_AMOUNTS', 'SOURCE_AMOUNT_AND_RATE')
+                  AND new.fx_rounding_mode IN ('UNNECESSARY', 'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP')
+                  AND new.fx_rounding_delta_minor IS NOT NULL
+              )
+          )
+    );
+END;
+
+CREATE TRIGGER validate_transfer_pair_update
+BEFORE UPDATE ON transfer_pair
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transfer pair legs')
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM transaction_record AS outgoing
+        JOIN transaction_record AS incoming ON incoming.transaction_id = new.transfer_in_transaction_id
+        JOIN account AS source_account ON source_account.account_id = outgoing.account_id
+        JOIN account AS destination_account ON destination_account.account_id = incoming.account_id
+        WHERE outgoing.transaction_id = new.transfer_out_transaction_id
+          AND outgoing.kind = 'TRANSFER_OUT'
+          AND incoming.kind = 'TRANSFER_IN'
+          AND outgoing.status = 'POSTED'
+          AND incoming.status = 'POSTED'
+          AND outgoing.transfer_pair_id = new.transfer_pair_id
+          AND incoming.transfer_pair_id = new.transfer_pair_id
+          AND outgoing.account_id <> incoming.account_id
+          AND outgoing.currency_id = source_account.currency_id
+          AND incoming.currency_id = destination_account.currency_id
+          AND (
+              (
+                  outgoing.currency_id = incoming.currency_id
+                  AND outgoing.entered_minor_units = incoming.entered_minor_units
+                  AND new.fx_source_currency_id IS NULL
+                  AND new.fx_destination_currency_id IS NULL
+                  AND new.fx_source_minor_units IS NULL
+                  AND new.fx_destination_minor_units IS NULL
+                  AND new.fx_rate_unscaled IS NULL
+                  AND new.fx_rate_scale IS NULL
+                  AND new.fx_rate_direction IS NULL
+                  AND new.fx_derivation IS NULL
+                  AND new.fx_rounding_mode IS NULL
+                  AND new.fx_rounding_delta_minor IS NULL
+              )
+              OR
+              (
+                  outgoing.currency_id <> incoming.currency_id
+                  AND new.fx_source_currency_id = outgoing.currency_id
+                  AND new.fx_destination_currency_id = incoming.currency_id
+                  AND new.fx_source_minor_units = outgoing.entered_minor_units
+                  AND new.fx_destination_minor_units = incoming.entered_minor_units
+                  AND new.fx_rate_unscaled > 0
+                  AND new.fx_rate_scale BETWEEN 0 AND 12
+                  AND new.fx_rate_direction = 'DIRECT'
+                  AND new.fx_derivation IN ('EXPLICIT_AMOUNTS', 'SOURCE_AMOUNT_AND_RATE')
+                  AND new.fx_rounding_mode IN ('UNNECESSARY', 'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP')
+                  AND new.fx_rounding_delta_minor IS NOT NULL
+              )
+          )
     );
 END;
 
 insertTransferPair:
 INSERT INTO transfer_pair(
-    transfer_pair_id, transfer_out_transaction_id, transfer_in_transaction_id, created_at_epoch_ms, updated_at_epoch_ms
+    transfer_pair_id,
+    transfer_out_transaction_id,
+    transfer_in_transaction_id,
+    created_at_epoch_ms,
+    updated_at_epoch_ms,
+    fx_source_currency_id,
+    fx_destination_currency_id,
+    fx_source_minor_units,
+    fx_destination_minor_units,
+    fx_rate_unscaled,
+    fx_rate_scale,
+    fx_rate_direction,
+    fx_derivation,
+    fx_rounding_mode,
+    fx_rounding_delta_minor
 )
-VALUES (:transferPairId, :transferOutTransactionId, :transferInTransactionId, :createdAtEpochMs, :updatedAtEpochMs);
+VALUES (
+    :transferPairId,
+    :transferOutTransactionId,
+    :transferInTransactionId,
+    :createdAtEpochMs,
+    :updatedAtEpochMs,
+    :fxSourceCurrencyId,
+    :fxDestinationCurrencyId,
+    :fxSourceMinorUnits,
+    :fxDestinationMinorUnits,
+    :fxRateUnscaled,
+    :fxRateScale,
+    :fxRateDirection,
+    :fxDerivation,
+    :fxRoundingMode,
+    :fxRoundingDeltaMinor
+);
 
 selectTransferPair:
-SELECT *
-FROM transfer_pair
-WHERE transfer_pair_id = :transferPairId;
+SELECT
+    tp.transfer_pair_id,
+    tp.transfer_out_transaction_id,
+    tp.transfer_in_transaction_id,
+    tp.created_at_epoch_ms,
+    tp.updated_at_epoch_ms,
+    tp.fx_source_currency_id,
+    src_cur.code AS fx_source_currency_code,
+    tp.fx_destination_currency_id,
+    dst_cur.code AS fx_destination_currency_code,
+    tp.fx_source_minor_units,
+    tp.fx_destination_minor_units,
+    tp.fx_rate_unscaled,
+    tp.fx_rate_scale,
+    tp.fx_rate_direction,
+    tp.fx_derivation,
+    tp.fx_rounding_mode,
+    tp.fx_rounding_delta_minor
+FROM transfer_pair AS tp
+LEFT JOIN currency AS src_cur ON src_cur.currency_id = tp.fx_source_currency_id
+LEFT JOIN currency AS dst_cur ON dst_cur.currency_id = tp.fx_destination_currency_id
+WHERE tp.transfer_pair_id = :transferPairId;

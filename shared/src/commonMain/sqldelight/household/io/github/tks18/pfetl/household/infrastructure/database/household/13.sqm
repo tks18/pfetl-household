@@ -1,0 +1,118 @@
+ALTER TABLE transfer_pair ADD COLUMN fx_source_currency_id TEXT REFERENCES currency(currency_id) ON DELETE RESTRICT;
+ALTER TABLE transfer_pair ADD COLUMN fx_destination_currency_id TEXT REFERENCES currency(currency_id) ON DELETE RESTRICT;
+ALTER TABLE transfer_pair ADD COLUMN fx_source_minor_units INTEGER;
+ALTER TABLE transfer_pair ADD COLUMN fx_destination_minor_units INTEGER;
+ALTER TABLE transfer_pair ADD COLUMN fx_rate_unscaled INTEGER;
+ALTER TABLE transfer_pair ADD COLUMN fx_rate_scale INTEGER;
+ALTER TABLE transfer_pair ADD COLUMN fx_rate_direction TEXT;
+ALTER TABLE transfer_pair ADD COLUMN fx_derivation TEXT;
+ALTER TABLE transfer_pair ADD COLUMN fx_rounding_mode TEXT;
+ALTER TABLE transfer_pair ADD COLUMN fx_rounding_delta_minor INTEGER;
+
+DROP TRIGGER validate_transfer_pair_insert;
+
+CREATE TRIGGER validate_transfer_pair_insert
+BEFORE INSERT ON transfer_pair
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transfer pair legs')
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM transaction_record AS outgoing
+        JOIN transaction_record AS incoming ON incoming.transaction_id = new.transfer_in_transaction_id
+        JOIN account AS source_account ON source_account.account_id = outgoing.account_id
+        JOIN account AS destination_account ON destination_account.account_id = incoming.account_id
+        WHERE outgoing.transaction_id = new.transfer_out_transaction_id
+          AND outgoing.kind = 'TRANSFER_OUT'
+          AND incoming.kind = 'TRANSFER_IN'
+          AND outgoing.status = 'POSTED'
+          AND incoming.status = 'POSTED'
+          AND outgoing.transfer_pair_id = new.transfer_pair_id
+          AND incoming.transfer_pair_id = new.transfer_pair_id
+          AND outgoing.account_id <> incoming.account_id
+          AND outgoing.currency_id = source_account.currency_id
+          AND incoming.currency_id = destination_account.currency_id
+          AND (
+              (
+                  outgoing.currency_id = incoming.currency_id
+                  AND outgoing.entered_minor_units = incoming.entered_minor_units
+                  AND new.fx_source_currency_id IS NULL
+                  AND new.fx_destination_currency_id IS NULL
+                  AND new.fx_source_minor_units IS NULL
+                  AND new.fx_destination_minor_units IS NULL
+                  AND new.fx_rate_unscaled IS NULL
+                  AND new.fx_rate_scale IS NULL
+                  AND new.fx_rate_direction IS NULL
+                  AND new.fx_derivation IS NULL
+                  AND new.fx_rounding_mode IS NULL
+                  AND new.fx_rounding_delta_minor IS NULL
+              )
+              OR
+              (
+                  outgoing.currency_id <> incoming.currency_id
+                  AND new.fx_source_currency_id = outgoing.currency_id
+                  AND new.fx_destination_currency_id = incoming.currency_id
+                  AND new.fx_source_minor_units = outgoing.entered_minor_units
+                  AND new.fx_destination_minor_units = incoming.entered_minor_units
+                  AND new.fx_rate_unscaled > 0
+                  AND new.fx_rate_scale BETWEEN 0 AND 12
+                  AND new.fx_rate_direction = 'DIRECT'
+                  AND new.fx_derivation IN ('EXPLICIT_AMOUNTS', 'SOURCE_AMOUNT_AND_RATE')
+                  AND new.fx_rounding_mode IN ('UNNECESSARY', 'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP')
+                  AND new.fx_rounding_delta_minor IS NOT NULL
+              )
+          )
+    );
+END;
+
+CREATE TRIGGER validate_transfer_pair_update
+BEFORE UPDATE ON transfer_pair
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transfer pair legs')
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM transaction_record AS outgoing
+        JOIN transaction_record AS incoming ON incoming.transaction_id = new.transfer_in_transaction_id
+        JOIN account AS source_account ON source_account.account_id = outgoing.account_id
+        JOIN account AS destination_account ON destination_account.account_id = incoming.account_id
+        WHERE outgoing.transaction_id = new.transfer_out_transaction_id
+          AND outgoing.kind = 'TRANSFER_OUT'
+          AND incoming.kind = 'TRANSFER_IN'
+          AND outgoing.status = 'POSTED'
+          AND incoming.status = 'POSTED'
+          AND outgoing.transfer_pair_id = new.transfer_pair_id
+          AND incoming.transfer_pair_id = new.transfer_pair_id
+          AND outgoing.account_id <> incoming.account_id
+          AND outgoing.currency_id = source_account.currency_id
+          AND incoming.currency_id = destination_account.currency_id
+          AND (
+              (
+                  outgoing.currency_id = incoming.currency_id
+                  AND outgoing.entered_minor_units = incoming.entered_minor_units
+                  AND new.fx_source_currency_id IS NULL
+                  AND new.fx_destination_currency_id IS NULL
+                  AND new.fx_source_minor_units IS NULL
+                  AND new.fx_destination_minor_units IS NULL
+                  AND new.fx_rate_unscaled IS NULL
+                  AND new.fx_rate_scale IS NULL
+                  AND new.fx_rate_direction IS NULL
+                  AND new.fx_derivation IS NULL
+                  AND new.fx_rounding_mode IS NULL
+                  AND new.fx_rounding_delta_minor IS NULL
+              )
+              OR
+              (
+                  outgoing.currency_id <> incoming.currency_id
+                  AND new.fx_source_currency_id = outgoing.currency_id
+                  AND new.fx_destination_currency_id = incoming.currency_id
+                  AND new.fx_source_minor_units = outgoing.entered_minor_units
+                  AND new.fx_destination_minor_units = incoming.entered_minor_units
+                  AND new.fx_rate_unscaled > 0
+                  AND new.fx_rate_scale BETWEEN 0 AND 12
+                  AND new.fx_rate_direction = 'DIRECT'
+                  AND new.fx_derivation IN ('EXPLICIT_AMOUNTS', 'SOURCE_AMOUNT_AND_RATE')
+                  AND new.fx_rounding_mode IN ('UNNECESSARY', 'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP')
+                  AND new.fx_rounding_delta_minor IS NOT NULL
+              )
+          )
+    );
+END;

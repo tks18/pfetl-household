@@ -12,6 +12,7 @@ data class TransferPair(
     val inTransactionId: TransactionId,
     val createdAt: EpochMillis,
     val updatedAt: EpochMillis,
+    val exchangeFact: TransferExchangeFact? = null,
 ) {
     init {
         require(outTransactionId != inTransactionId) { "Transfer legs must use distinct transaction IDs." }
@@ -19,6 +20,9 @@ data class TransferPair(
             "The pair ID must differ from both leg IDs."
         }
         require(updatedAt >= createdAt) { "A transfer pair cannot be updated before it was created." }
+        require(exchangeFact == null || exchangeFact.transferPairId == id) {
+            "Transfer exchange fact must reference the owning transfer pair."
+        }
     }
 
     internal fun validateLegs(
@@ -42,13 +46,37 @@ data class TransferPair(
                 outLeg.accountId == inLeg.accountId ->
                     "Source and destination accounts must differ."
 
-                outLeg.currencyId != inLeg.currencyId ->
-                    "A transfer pair currently requires the same currency on both legs."
+                outLeg.currencyId == inLeg.currencyId ->
+                    when {
+                        exchangeFact != null ->
+                            "A same-currency transfer pair must not carry a cross-currency exchange fact."
 
-                outLeg.enteredMinorUnits != inLeg.enteredMinorUnits ->
-                    "Both legs must use the same entered amount."
+                        outLeg.enteredMinorUnits != inLeg.enteredMinorUnits ->
+                            "Both legs must use the same entered amount."
 
-                else -> return AppResult.Success(Unit)
+                        else -> return AppResult.Success(Unit)
+                    }
+
+                else -> {
+                    val fact = exchangeFact
+                    when {
+                        fact == null ->
+                            "A cross-currency transfer pair requires an explicit exchange fact."
+
+                        fact.transferPairId != id ->
+                            "Exchange fact transferPairId must match the pair."
+
+                        fact.sourceCurrencyId != outLeg.currencyId ||
+                            fact.destinationCurrencyId != inLeg.currencyId ->
+                            "Exchange fact currencies must match outgoing and incoming leg currencies."
+
+                        fact.sourceAmount.minorUnits != outLeg.enteredMinorUnits ||
+                            fact.destinationAmount.minorUnits != inLeg.enteredMinorUnits ->
+                            "Exchange fact amounts must match outgoing and incoming leg entered amounts."
+
+                        else -> return AppResult.Success(Unit)
+                    }
+                }
             }
         return AppResult.Failure(
             AppError.Validation(
@@ -65,4 +93,7 @@ data class PersistedTransfer(
     val pair: TransferPair,
     val outLeg: TransactionRecord,
     val inLeg: TransactionRecord,
-)
+) {
+    val exchangeFact: TransferExchangeFact?
+        get() = pair.exchangeFact
+}
