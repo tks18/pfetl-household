@@ -3,6 +3,12 @@ package io.github.tks18.pfetl.household.android.feature.transactions.income
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionForeignExchangeEvaluator
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxInputMode
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxRateError
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxResolution
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxSettledError
+import io.github.tks18.pfetl.household.android.feature.transactions.toTransactionCurrencyOptions
 import io.github.tks18.pfetl.household.android.ui.presentation.ExactMoneyInputParser
 import io.github.tks18.pfetl.household.android.ui.presentation.ExactMoneyParseResult
 import io.github.tks18.pfetl.household.android.ui.presentation.MoneyParseErrorReason
@@ -16,6 +22,7 @@ import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.transactions.application.CategorizedAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
@@ -107,6 +114,12 @@ internal class IncomeEntryViewModel(
             IncomeEntryAction.OpenAccountSheet -> openAccountSheet()
             IncomeEntryAction.DismissAccountSheet -> _uiState.update { it.copy(isAccountSheetVisible = false) }
             is IncomeEntryAction.SelectAccount -> selectAccount(action.accountId)
+            IncomeEntryAction.OpenCurrencySheet -> openCurrencySheet()
+            IncomeEntryAction.DismissCurrencySheet -> _uiState.update { it.copy(isCurrencySheetVisible = false) }
+            is IncomeEntryAction.SelectCurrency -> selectCurrency(action.currencyCode)
+            is IncomeEntryAction.SelectFxInputMode -> selectFxInputMode(action.mode)
+            is IncomeEntryAction.SettledAmountChanged -> handleSettledAmountChanged(action.text)
+            is IncomeEntryAction.ExchangeRateChanged -> handleExchangeRateChanged(action.text)
             IncomeEntryAction.OpenDatePicker -> openDatePicker()
             IncomeEntryAction.DismissDatePicker -> _uiState.update { it.copy(isDatePickerVisible = false) }
             is IncomeEntryAction.SelectDate -> selectDate(action.date)
@@ -186,11 +199,13 @@ internal class IncomeEntryViewModel(
                 return@launch
             }
 
-            val currenciesById: Map<CurrencyId, Currency> =
+            val activeCurrencyList =
                 (currenciesResult as AppResult.Success)
                     .value
                     .filter { it.isActive }
-                    .associateBy { it.id }
+            val currenciesById: Map<CurrencyId, Currency> =
+                activeCurrencyList.associateBy { it.id }
+            val currencyOptions = activeCurrencyList.toTransactionCurrencyOptions()
 
             val accountOptions =
                 mapAccountOptions(
@@ -217,14 +232,18 @@ internal class IncomeEntryViewModel(
             val refreshedToday = clock.today()
 
             _uiState.update { state ->
-                val retainedAccountId =
-                    state.selectedAccountId?.takeIf { selected ->
-                        accountOptions.any { it.id == selected }
+                val retainedAccount =
+                    state.selectedAccountId?.let { selected ->
+                        accountOptions.firstOrNull { it.id == selected }
                     }
                 val retainedCategoryId =
                     state.selectedCategoryId?.takeIf { selected ->
                         resolvedCategories.any { it.id == selected }
                     }
+                val retainedCurrencyCode =
+                    state.selectedCurrencyCode?.takeIf { selected ->
+                        currencyOptions.any { it.code == selected }
+                    } ?: retainedAccount?.currencyCode
                 val updatedDate =
                     if (!state.hasUnsavedChanges && state.financialDate == state.todayDate) {
                         refreshedToday
@@ -236,8 +255,14 @@ internal class IncomeEntryViewModel(
                     loadError = null,
                     availableAccounts = accountOptions,
                     availableCategories = resolvedCategories,
-                    selectedAccountId = retainedAccountId,
+                    availableCurrencies = currencyOptions,
+                    selectedAccountId = retainedAccount?.id,
                     selectedCategoryId = retainedCategoryId,
+                    selectedCurrencyCode = retainedCurrencyCode,
+                    currencyOverriddenByUser =
+                        state.currencyOverriddenByUser &&
+                            retainedCurrencyCode != null &&
+                            retainedCurrencyCode != retainedAccount?.currencyCode,
                     financialDate = updatedDate,
                     baselineDate =
                         if (!state.hasUnsavedChanges && state.baselineDate == state.todayDate) {
@@ -378,6 +403,7 @@ internal class IncomeEntryViewModel(
                 state.copy(
                     isCategorySheetVisible = true,
                     isAccountSheetVisible = false,
+                    isCurrencySheetVisible = false,
                     isDatePickerVisible = false,
                     isTimePickerVisible = false,
                 )
@@ -410,6 +436,7 @@ internal class IncomeEntryViewModel(
                 state.copy(
                     isAccountSheetVisible = true,
                     isCategorySheetVisible = false,
+                    isCurrencySheetVisible = false,
                     isDatePickerVisible = false,
                     isTimePickerVisible = false,
                 )
@@ -425,14 +452,115 @@ internal class IncomeEntryViewModel(
             val selectable =
                 state.availableAccounts.firstOrNull { it.id == accountId }
                     ?: return@update state.copy(isAccountSheetVisible = false)
+            val nextCurrencyCode =
+                if (state.currencyOverriddenByUser && state.selectedCurrencyCode != null) {
+                    state.selectedCurrencyCode
+                } else {
+                    selectable.currencyCode
+                }
+            val returnedToSameCurrency = nextCurrencyCode == selectable.currencyCode
             state.copy(
                 selectedAccountId = selectable.id,
+                selectedCurrencyCode = nextCurrencyCode,
+                currencyOverriddenByUser = !returnedToSameCurrency,
+                settledAmountText = if (returnedToSameCurrency) "" else state.settledAmountText,
+                exchangeRateText = if (returnedToSameCurrency) "" else state.exchangeRateText,
                 isAccountSheetVisible = false,
                 validation =
                     state.validation.copy(
                         accountError = null,
                         amountError = null,
+                        currencyError = null,
+                        fxSettledError = null,
+                        fxRateError = null,
                     ),
+                submissionError = null,
+            )
+        }
+    }
+
+    private fun openCurrencySheet() {
+        _uiState.update { state ->
+            if (state.isSaving || saveInFlight || state.isLoading || !state.showCurrencySelector) {
+                state
+            } else {
+                state.copy(
+                    isCurrencySheetVisible = true,
+                    isAccountSheetVisible = false,
+                    isCategorySheetVisible = false,
+                    isDatePickerVisible = false,
+                    isTimePickerVisible = false,
+                )
+            }
+        }
+    }
+
+    private fun selectCurrency(currencyCode: CurrencyCode) {
+        _uiState.update { state ->
+            if (state.isSaving || saveInFlight) {
+                return@update state
+            }
+            val selectable =
+                state.availableCurrencies.firstOrNull { it.code == currencyCode }
+                    ?: return@update state.copy(isCurrencySheetVisible = false)
+            val accountCurrency = state.selectedAccount?.currencyCode
+            val isSameAsAccount = accountCurrency != null && selectable.code == accountCurrency
+            state.copy(
+                selectedCurrencyCode = selectable.code,
+                currencyOverriddenByUser = !isSameAsAccount,
+                settledAmountText = if (isSameAsAccount) "" else state.settledAmountText,
+                exchangeRateText = if (isSameAsAccount) "" else state.exchangeRateText,
+                isCurrencySheetVisible = false,
+                validation =
+                    state.validation.copy(
+                        amountError = null,
+                        currencyError = null,
+                        fxSettledError = null,
+                        fxRateError = null,
+                    ),
+                submissionError = null,
+            )
+        }
+    }
+
+    private fun selectFxInputMode(mode: TransactionFxInputMode) {
+        _uiState.update { state ->
+            if (state.isSaving || saveInFlight) {
+                return@update state
+            }
+            state.copy(
+                fxInputMode = mode,
+                validation =
+                    state.validation.copy(
+                        fxSettledError = null,
+                        fxRateError = null,
+                    ),
+                submissionError = null,
+            )
+        }
+    }
+
+    private fun handleSettledAmountChanged(rawText: String) {
+        _uiState.update { state ->
+            if (state.isSaving || saveInFlight || hasExited) {
+                return@update state
+            }
+            state.copy(
+                settledAmountText = rawText,
+                validation = state.validation.copy(fxSettledError = null),
+                submissionError = null,
+            )
+        }
+    }
+
+    private fun handleExchangeRateChanged(rawText: String) {
+        _uiState.update { state ->
+            if (state.isSaving || saveInFlight || hasExited) {
+                return@update state
+            }
+            state.copy(
+                exchangeRateText = rawText,
+                validation = state.validation.copy(fxRateError = null),
                 submissionError = null,
             )
         }
@@ -447,6 +575,7 @@ internal class IncomeEntryViewModel(
                     isDatePickerVisible = true,
                     isCategorySheetVisible = false,
                     isAccountSheetVisible = false,
+                    isCurrencySheetVisible = false,
                     isTimePickerVisible = false,
                 )
             }
@@ -475,6 +604,7 @@ internal class IncomeEntryViewModel(
                     isTimePickerVisible = true,
                     isCategorySheetVisible = false,
                     isAccountSheetVisible = false,
+                    isCurrencySheetVisible = false,
                     isDatePickerVisible = false,
                 )
             }
@@ -524,6 +654,7 @@ internal class IncomeEntryViewModel(
 
         val selectedAccount = state.selectedAccount
         val selectedCategory = state.selectedCategory
+        val selectedCurrency = state.selectedCurrency
         val accountError =
             if (selectedAccount == null) {
                 IncomeSelectionError.Required
@@ -537,8 +668,8 @@ internal class IncomeEntryViewModel(
                 null
             }
 
-        val targetCurrencyCode = selectedAccount?.currencyCode ?: DEFAULT_PARSE_CURRENCY
-        val targetScale = selectedAccount?.decimalScale ?: DEFAULT_PARSE_SCALE
+        val targetCurrencyCode = selectedCurrency?.code ?: selectedAccount?.currencyCode ?: DEFAULT_PARSE_CURRENCY
+        val targetScale = selectedCurrency?.decimalScale ?: selectedAccount?.decimalScale ?: DEFAULT_PARSE_SCALE
         val amountParseResult =
             ExactMoneyInputParser.parseNonZero(
                 rawText = state.amountText,
@@ -564,7 +695,32 @@ internal class IncomeEntryViewModel(
                     }
             }
 
-        if (accountError != null || categoryError != null || amountError != null) {
+        val parsedAmount = (amountParseResult as? ExactMoneyParseResult.Success)?.amount
+        val isCrossCurrency =
+            selectedAccount != null &&
+                selectedCurrency != null &&
+                selectedCurrency.code != selectedAccount.currencyCode
+
+        val fxResolution =
+            if (isCrossCurrency) {
+                val account = checkNotNull(selectedAccount)
+                TransactionForeignExchangeEvaluator.resolveCrossCurrency(
+                    foreignAmount = parsedAmount,
+                    foreignScale = targetScale,
+                    accountCurrencyCode = account.currencyCode,
+                    accountCurrencySymbol = account.currencySymbol,
+                    accountScale = account.decimalScale,
+                    fxInputMode = state.fxInputMode,
+                    settledAmountText = state.settledAmountText,
+                    exchangeRateText = state.exchangeRateText,
+                )
+            } else {
+                parsedAmount?.let { TransactionFxResolution.Resolved(CategorizedAmountSpec.AccountCurrency(it)) }
+                    ?: TransactionFxResolution.Invalid()
+            }
+
+        val fxInvalid = fxResolution as? TransactionFxResolution.Invalid
+        if (accountError != null || categoryError != null || amountError != null || fxInvalid != null) {
             _uiState.update {
                 it.copy(
                     validation =
@@ -572,6 +728,8 @@ internal class IncomeEntryViewModel(
                             amountError = amountError,
                             accountError = accountError,
                             categoryError = categoryError,
+                            fxSettledError = fxInvalid?.settledError,
+                            fxRateError = fxInvalid?.rateError,
                         ),
                     submissionError = null,
                 )
@@ -580,7 +738,7 @@ internal class IncomeEntryViewModel(
             return
         }
 
-        val parsedAmount = (amountParseResult as ExactMoneyParseResult.Success).amount
+        val resolvedSpec = (fxResolution as TransactionFxResolution.Resolved).spec
         val commandAccount = checkNotNull(selectedAccount)
         val commandCategory = checkNotNull(selectedCategory)
         val occurredAtMillis =
@@ -601,6 +759,7 @@ internal class IncomeEntryViewModel(
                 showDiscardConfirmation = false,
                 isCategorySheetVisible = false,
                 isAccountSheetVisible = false,
+                isCurrencySheetVisible = false,
                 isDatePickerVisible = false,
                 isTimePickerVisible = false,
             )
@@ -613,7 +772,7 @@ internal class IncomeEntryViewModel(
                         CreateIncomeCommand(
                             accountId = commandAccount.id,
                             categoryId = commandCategory.id,
-                            amount = parsedAmount,
+                            amountSpec = resolvedSpec,
                             financialDate = state.financialDate,
                             occurredAt = occurredAtMillis,
                         ),
@@ -626,6 +785,11 @@ internal class IncomeEntryViewModel(
                                 current.copy(
                                     amountText = "",
                                     selectedCategoryId = null,
+                                    selectedCurrencyCode = commandAccount.currencyCode,
+                                    currencyOverriddenByUser = false,
+                                    fxInputMode = TransactionFxInputMode.SETTLED_AMOUNT,
+                                    settledAmountText = "",
+                                    exchangeRateText = "",
                                     occurredTime = null,
                                     isSaving = false,
                                     validation = IncomeEntryValidation(),
@@ -654,7 +818,7 @@ internal class IncomeEntryViewModel(
 
                     is AppResult.Failure -> {
                         saveInFlight = false
-                        val mappedValidation = mapApplicationErrorToValidation(result.error)
+                        val mappedValidation = mapApplicationErrorToValidation(result.error, state)
                         _uiState.update { current ->
                             current.copy(
                                 isSaving = false,
@@ -695,14 +859,44 @@ internal class IncomeEntryViewModel(
         effectChannel.trySend(IncomeEntryEffect.DiscardAndNavigateBack)
     }
 
-    private fun mapApplicationErrorToValidation(error: AppError): IncomeEntryValidation =
+    private fun mapApplicationErrorToValidation(
+        error: AppError,
+        state: IncomeEntryUiState,
+    ): IncomeEntryValidation =
         when (error) {
             is AppError.Validation ->
                 when (error.field) {
-                    "enteredAmount", "enteredAmountMinor" ->
+                    "foreignAmount", "foreignAmountMinor" ->
                         IncomeEntryValidation(
                             amountError = IncomeAmountError.ApplicationMessage(error.message),
                         )
+
+                    "foreignCurrency" ->
+                        IncomeEntryValidation(
+                            currencyError = error.message,
+                        )
+
+                    "exactRate" ->
+                        if (state.fxInputMode == TransactionFxInputMode.EXCHANGE_RATE) {
+                            IncomeEntryValidation(
+                                fxRateError = TransactionFxRateError.ApplicationMessage(error.message),
+                            )
+                        } else {
+                            IncomeEntryValidation(
+                                fxSettledError = TransactionFxSettledError.ApplicationMessage(error.message),
+                            )
+                        }
+
+                    "enteredAmount", "enteredAmountMinor" ->
+                        if (state.isCrossCurrency) {
+                            IncomeEntryValidation(
+                                fxSettledError = TransactionFxSettledError.ApplicationMessage(error.message),
+                            )
+                        } else {
+                            IncomeEntryValidation(
+                                amountError = IncomeAmountError.ApplicationMessage(error.message),
+                            )
+                        }
 
                     "accountId", "currencyId" ->
                         IncomeEntryValidation(

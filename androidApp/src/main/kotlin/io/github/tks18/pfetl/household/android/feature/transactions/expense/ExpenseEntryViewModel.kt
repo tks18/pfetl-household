@@ -3,9 +3,15 @@ package io.github.tks18.pfetl.household.android.feature.transactions.expense
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionForeignExchangeEvaluator
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxInputMode
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxRateError
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxResolution
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxSettledError
 import io.github.tks18.pfetl.household.android.ui.presentation.ExactMoneyInputParser
 import io.github.tks18.pfetl.household.android.ui.presentation.ExactMoneyParseResult
 import io.github.tks18.pfetl.household.android.ui.presentation.MoneyParseErrorReason
+import io.github.tks18.pfetl.household.feature.transactions.application.CategorizedAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateExpenseCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransaction
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
@@ -47,17 +53,33 @@ internal class ExpenseEntryViewModel(
                 }
 
             is ExpenseEntryAction.OpenPicker -> state.value = current.copy(picker = action.picker)
-            is ExpenseEntryAction.AccountSelected ->
-                if (current.options?.accounts?.any { it.id == action.id } == true) {
+            is ExpenseEntryAction.AccountSelected -> {
+                val chosenAccount = current.options?.accounts?.firstOrNull { it.id == action.id }
+                if (chosenAccount != null) {
+                    val nextCurrency =
+                        if (current.currencyOverriddenByUser && current.selectedCurrencyCode != null) {
+                            current.selectedCurrencyCode
+                        } else {
+                            chosenAccount.currencyCode
+                        }
+                    val sameAsAccount = nextCurrency == chosenAccount.currencyCode
                     state.value =
                         current.copy(
                             selectedAccountId = action.id,
+                            selectedCurrencyCode = nextCurrency,
+                            currencyOverriddenByUser = !sameAsAccount,
+                            settledAmountText = if (sameAsAccount) "" else current.settledAmountText,
+                            exchangeRateText = if (sameAsAccount) "" else current.exchangeRateText,
                             picker = null,
                             accountError = null,
                             amountError = null,
+                            currencyError = null,
+                            fxSettledError = null,
+                            fxRateError = null,
                             submissionError = null,
                         )
                 }
+            }
 
             is ExpenseEntryAction.CategorySelected ->
                 if (current.options?.categories?.any { it.id == action.id } == true) {
@@ -66,6 +88,56 @@ internal class ExpenseEntryViewModel(
                             selectedCategoryId = action.id,
                             picker = null,
                             categoryError = null,
+                            submissionError = null,
+                        )
+                }
+
+            is ExpenseEntryAction.CurrencySelected -> {
+                val chosenCurrency = current.options?.currencies?.firstOrNull { it.code == action.currencyCode }
+                if (chosenCurrency != null) {
+                    val accountCurrency = current.selectedAccount?.currencyCode
+                    val isSameAsAccount = accountCurrency != null && chosenCurrency.code == accountCurrency
+                    state.value =
+                        current.copy(
+                            selectedCurrencyCode = chosenCurrency.code,
+                            currencyOverriddenByUser = !isSameAsAccount,
+                            settledAmountText = if (isSameAsAccount) "" else current.settledAmountText,
+                            exchangeRateText = if (isSameAsAccount) "" else current.exchangeRateText,
+                            picker = null,
+                            amountError = null,
+                            currencyError = null,
+                            fxSettledError = null,
+                            fxRateError = null,
+                            submissionError = null,
+                        )
+                }
+            }
+
+            is ExpenseEntryAction.FxInputModeSelected ->
+                state.value =
+                    current.copy(
+                        fxInputMode = action.mode,
+                        fxSettledError = null,
+                        fxRateError = null,
+                        submissionError = null,
+                    )
+
+            is ExpenseEntryAction.SettledAmountChanged ->
+                if (action.text != current.settledAmountText) {
+                    state.value =
+                        current.copy(
+                            settledAmountText = action.text,
+                            fxSettledError = null,
+                            submissionError = null,
+                        )
+                }
+
+            is ExpenseEntryAction.ExchangeRateChanged ->
+                if (action.text != current.exchangeRateText) {
+                    state.value =
+                        current.copy(
+                            exchangeRateText = action.text,
+                            fxRateError = null,
                             submissionError = null,
                         )
                 }
@@ -106,11 +178,24 @@ internal class ExpenseEntryViewModel(
     private fun ExpenseEntryUiState.withOptions(loaded: ExpenseEntryOptions): ExpenseEntryUiState {
         val accountUnavailable = selectedAccountId != null && loaded.accounts.none { it.id == selectedAccountId }
         val categoryUnavailable = selectedCategoryId != null && loaded.categories.none { it.id == selectedCategoryId }
+        val retainedAccount =
+            selectedAccountId
+                ?.takeUnless { accountUnavailable }
+                ?.let { id -> loaded.accounts.firstOrNull { it.id == id } }
+        val retainedCurrencyCode =
+            selectedCurrencyCode?.takeIf { code ->
+                loaded.currencies.any { it.code == code }
+            } ?: retainedAccount?.currencyCode
         return copy(
             isLoading = false,
             options = loaded,
-            selectedAccountId = selectedAccountId.takeUnless { accountUnavailable },
+            selectedAccountId = retainedAccount?.id,
             selectedCategoryId = selectedCategoryId.takeUnless { categoryUnavailable },
+            selectedCurrencyCode = retainedCurrencyCode,
+            currencyOverriddenByUser =
+                currencyOverriddenByUser &&
+                    retainedCurrencyCode != null &&
+                    retainedCurrencyCode != retainedAccount?.currencyCode,
             accountError = if (accountUnavailable) ExpenseSelectionError.UNAVAILABLE else accountError,
             categoryError = if (categoryUnavailable) ExpenseSelectionError.UNAVAILABLE else categoryError,
         )
@@ -122,28 +207,60 @@ internal class ExpenseEntryViewModel(
 
         val account = current.selectedAccount
         val category = current.selectedCategory
+        val selectedCurrency = current.selectedCurrency
+        val parseCurrencyCode = selectedCurrency?.code ?: account?.currencyCode ?: fallbackCurrency
+        val parseScale = selectedCurrency?.decimalScale ?: account?.decimalScale ?: FALLBACK_SCALE
         val amount =
             ExactMoneyInputParser.parseNonZero(
                 rawText = current.amountText,
-                currencyCode = account?.currencyCode ?: fallbackCurrency,
-                decimalScale = account?.decimalScale ?: FALLBACK_SCALE,
+                currencyCode = parseCurrencyCode,
+                decimalScale = parseScale,
             )
-        if (account == null || category == null || amount is ExactMoneyParseResult.Invalid) {
+
+        val parsedAmount = (amount as? ExactMoneyParseResult.Success)?.amount
+        val isCrossCurrency =
+            account != null &&
+                selectedCurrency != null &&
+                selectedCurrency.code != account.currencyCode
+        val fxResolution =
+            if (isCrossCurrency) {
+                val selectedAcc = checkNotNull(account)
+                TransactionForeignExchangeEvaluator.resolveCrossCurrency(
+                    foreignAmount = parsedAmount,
+                    foreignScale = parseScale,
+                    accountCurrencyCode = selectedAcc.currencyCode,
+                    accountCurrencySymbol = selectedAcc.currencySymbol,
+                    accountScale = selectedAcc.decimalScale,
+                    fxInputMode = current.fxInputMode,
+                    settledAmountText = current.settledAmountText,
+                    exchangeRateText = current.exchangeRateText,
+                )
+            } else {
+                parsedAmount?.let { TransactionFxResolution.Resolved(CategorizedAmountSpec.AccountCurrency(it)) }
+                    ?: TransactionFxResolution.Invalid()
+            }
+
+        val fxInvalid = fxResolution as? TransactionFxResolution.Invalid
+        if (account == null || category == null || amount is ExactMoneyParseResult.Invalid || fxInvalid != null) {
             state.value =
                 current.copy(
                     amountError = (amount as? ExactMoneyParseResult.Invalid)?.reason,
                     accountError = current.accountError ?: ExpenseSelectionError.REQUIRED.takeIf { account == null },
                     categoryError = current.categoryError ?: ExpenseSelectionError.REQUIRED.takeIf { category == null },
+                    fxSettledError = fxInvalid?.settledError,
+                    fxRateError = fxInvalid?.rateError,
                     submissionError = null,
                 )
             effectChannel.trySend(ExpenseEntryEffect.Rejected)
             return
         }
+
+        val resolvedSpec = (fxResolution as TransactionFxResolution.Resolved).spec
         val command =
             CreateExpenseCommand(
                 accountId = account.id,
                 categoryId = category.id,
-                amount = (amount as ExactMoneyParseResult.Success).amount,
+                amountSpec = resolvedSpec,
                 financialDate = current.financialDate,
                 occurredAt =
                     current.occurredTime?.let { time ->
@@ -164,14 +281,23 @@ internal class ExpenseEntryViewModel(
                     if (continueAfterSave) {
                         state.value =
                             current.copy(
+                                isSaving = false,
                                 amountText = "",
                                 selectedCategoryId = null,
+                                selectedCurrencyCode = account.currencyCode,
+                                currencyOverriddenByUser = false,
+                                fxInputMode = TransactionFxInputMode.SETTLED_AMOUNT,
+                                settledAmountText = "",
+                                exchangeRateText = "",
                                 occurredTime = null,
                                 picker = null,
                                 submissionError = null,
                                 amountError = null,
                                 accountError = null,
                                 categoryError = null,
+                                currencyError = null,
+                                fxSettledError = null,
+                                fxRateError = null,
                                 baselineAccountId = account.id,
                                 baselineDate = current.financialDate,
                                 formRevision = current.formRevision + 1,
@@ -203,6 +329,22 @@ internal class ExpenseEntryViewModel(
         val staleAccount = staleField == "accountId"
         val staleCategory = staleField == "categoryId"
         state.update { current ->
+            val nextSettledError =
+                when {
+                    staleField == "exactRate" && current.fxInputMode == TransactionFxInputMode.SETTLED_AMOUNT ->
+                        TransactionFxSettledError.ApplicationMessage(error.message)
+
+                    (staleField == "enteredAmount" || staleField == "enteredAmountMinor") && current.isCrossCurrency ->
+                        TransactionFxSettledError.ApplicationMessage(error.message)
+
+                    else -> current.fxSettledError
+                }
+            val nextRateError =
+                if (staleField == "exactRate" && current.fxInputMode == TransactionFxInputMode.EXCHANGE_RATE) {
+                    TransactionFxRateError.ApplicationMessage(error.message)
+                } else {
+                    current.fxRateError
+                }
             current.copy(
                 isSaving = false,
                 submissionError = error.message,
@@ -210,7 +352,14 @@ internal class ExpenseEntryViewModel(
                 selectedCategoryId = current.selectedCategoryId.takeUnless { staleCategory },
                 accountError = ExpenseSelectionError.UNAVAILABLE.takeIf { staleAccount },
                 categoryError = ExpenseSelectionError.UNAVAILABLE.takeIf { staleCategory },
-                amountError = MoneyParseErrorReason.OVERFLOW.takeIf { staleField == "enteredAmountMinor" },
+                currencyError = error.message.takeIf { staleField == "foreignCurrency" },
+                amountError =
+                    MoneyParseErrorReason.OVERFLOW.takeIf {
+                        staleField == "foreignAmountMinor" ||
+                            (staleField == "enteredAmountMinor" && !current.isCrossCurrency)
+                    },
+                fxSettledError = nextSettledError,
+                fxRateError = nextRateError,
             )
         }
         effectChannel.trySend(ExpenseEntryEffect.Rejected)

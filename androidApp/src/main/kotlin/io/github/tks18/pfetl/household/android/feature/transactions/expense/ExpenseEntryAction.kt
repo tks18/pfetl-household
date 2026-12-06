@@ -1,8 +1,10 @@
 package io.github.tks18.pfetl.household.android.feature.transactions.expense
 
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxInputMode
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
+import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.LocalWallTime
 
@@ -21,6 +23,22 @@ internal sealed interface ExpenseEntryAction {
 
     data class CategorySelected(
         val id: CategoryId,
+    ) : ExpenseEntryAction
+
+    data class CurrencySelected(
+        val currencyCode: CurrencyCode,
+    ) : ExpenseEntryAction
+
+    data class FxInputModeSelected(
+        val mode: TransactionFxInputMode,
+    ) : ExpenseEntryAction
+
+    data class SettledAmountChanged(
+        val text: String,
+    ) : ExpenseEntryAction
+
+    data class ExchangeRateChanged(
+        val text: String,
     ) : ExpenseEntryAction
 
     data class DateSelected(
