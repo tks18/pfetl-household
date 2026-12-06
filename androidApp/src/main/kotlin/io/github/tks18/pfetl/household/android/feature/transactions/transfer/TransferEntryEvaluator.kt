@@ -286,6 +286,14 @@ internal object TransferEntryEvaluator {
                 .toPlainString()
         return raw
     }
+
+    fun formatMinorUnitsPlainText(
+        minorUnits: Long,
+        decimalScale: Int,
+    ): String =
+        java.math.BigDecimal
+            .valueOf(minorUnits, decimalScale)
+            .toPlainString()
 }
 
 private fun TransactionFxRateError.toTransferFxRateError(): TransferFxRateError =

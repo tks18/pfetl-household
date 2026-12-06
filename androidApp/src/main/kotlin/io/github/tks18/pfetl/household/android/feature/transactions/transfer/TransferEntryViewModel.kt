@@ -7,6 +7,10 @@ import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.TransferAmountSpec
+import io.github.tks18.pfetl.household.feature.transactions.application.UpdateTransferCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.UpdatedTransfer
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -14,6 +18,7 @@ import io.github.tks18.pfetl.household.foundation.result.ValidationReason
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
+import io.github.tks18.pfetl.household.foundation.time.LocalWallTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -33,8 +39,20 @@ internal class TransferEntryViewModel(
     ) -> AppResult<TransferSavedRateHint?>,
     private val createTransfer: suspend (CreateTransferCommand) -> AppResult<CreatedTransfer>,
     private val clock: HouseholdClock,
+    private val editingPairId: TransferPairId? = null,
+    private val loadTransfer: (suspend (TransferPairId) -> AppResult<TransferEditSeed?>)? = null,
+    private val updateTransfer: (suspend (UpdateTransferCommand) -> AppResult<UpdatedTransfer>)? = null,
+    private val initialLoadError: String? = null,
 ) : ViewModel() {
-    private val state = MutableStateFlow(TransferEntryUiState(financialDate = clock.today(), isLoading = false))
+    private val state =
+        MutableStateFlow(
+            TransferEntryUiState(
+                financialDate = clock.today(),
+                editingPairId = editingPairId,
+                isLoading = false,
+                loadError = initialLoadError,
+            ),
+        )
     val uiState = state.asStateFlow()
 
     private val effectChannel = Channel<TransferEntryEffect>(Channel.BUFFERED)
@@ -42,9 +60,12 @@ internal class TransferEntryViewModel(
 
     private var rateLookupJob: Job? = null
     private var exited = false
+    private var seededForEdit = false
 
     init {
-        reloadOptions()
+        if (initialLoadError == null) {
+            reloadOptions()
+        }
     }
 
     fun onAction(action: TransferEntryAction) {
@@ -203,7 +224,10 @@ internal class TransferEntryViewModel(
 
             TransferEntryAction.Save -> submit(continueAfterSave = false)
 
-            TransferEntryAction.SaveAndContinue -> submit(continueAfterSave = true)
+            TransferEntryAction.SaveAndContinue ->
+                if (editingPairId == null) {
+                    submit(continueAfterSave = true)
+                }
 
             TransferEntryAction.BackRequested ->
                 when {
@@ -223,14 +247,54 @@ internal class TransferEntryViewModel(
     }
 
     private fun reloadOptions() {
-        if (state.value.isLoading) return
+        if (initialLoadError != null || state.value.isLoading) return
         state.update { it.copy(isLoading = true, loadError = null) }
         viewModelScope.launch {
-            when (val result = loadOptions()) {
-                is AppResult.Failure -> state.update { it.copy(isLoading = false, loadError = result.error.message) }
-                is AppResult.Success -> {
-                    state.update { it.withOptions(result.value) }
-                    refreshSavedRateHint()
+            val pairId = editingPairId
+            if (pairId != null && !seededForEdit) {
+                val optionsResult = loadOptions()
+                val loader = loadTransfer
+                if (optionsResult is AppResult.Failure) {
+                    state.update { it.copy(isLoading = false, loadError = optionsResult.error.message) }
+                    return@launch
+                }
+                if (loader == null) {
+                    state.update {
+                        it.copy(isLoading = false, loadError = "Transfer edit loader is unavailable.")
+                    }
+                    return@launch
+                }
+                when (val seedResult = loader(pairId)) {
+                    is AppResult.Failure ->
+                        state.update { it.copy(isLoading = false, loadError = seedResult.error.message) }
+
+                    is AppResult.Success -> {
+                        val seed = seedResult.value
+                        if (seed == null) {
+                            state.update {
+                                it.copy(isLoading = false, loadError = "This transfer could not be found.")
+                            }
+                            return@launch
+                        }
+                        seededForEdit = true
+                        val loadedOptions = (optionsResult as AppResult.Success).value
+                        state.update { it.withEditSeed(loadedOptions, seed) }
+                        refreshSavedRateHint()
+                    }
+                }
+            } else {
+                when (val result = loadOptions()) {
+                    is AppResult.Failure ->
+                        state.update {
+                            it.copy(
+                                isLoading = false,
+                                loadError = result.error.message,
+                            )
+                        }
+                    is AppResult.Success -> {
+                        state.update { it.withOptions(result.value) }
+                        refreshSavedRateHint()
+                    }
                 }
             }
         }
@@ -253,6 +317,78 @@ internal class TransferEntryViewModel(
                 } else {
                     destinationAccountError
                 },
+        )
+    }
+
+    private fun TransferEntryUiState.withEditSeed(
+        loaded: TransferEntryOptions,
+        seed: TransferEditSeed,
+    ): TransferEntryUiState {
+        val loadedAmountText =
+            TransferEntryEvaluator.formatMinorUnitsPlainText(
+                minorUnits = seed.sourceEnteredMinorUnits,
+                decimalScale = seed.sourceDecimalScale,
+            )
+        val loadedTime =
+            seed.occurredAt?.let { instant ->
+                val zoned =
+                    Instant
+                        .ofEpochMilli(instant.value)
+                        .atZone(ZoneId.of(clock.currentZoneId().value))
+                LocalWallTime(hour = zoned.hour, minute = zoned.minute)
+            }
+        val fact = seed.exchangeFact
+        val loadedFxMode =
+            when (fact?.derivation) {
+                TransferExchangeDerivation.SOURCE_AMOUNT_AND_RATE -> TransferFxInputMode.EXCHANGE_RATE
+                TransferExchangeDerivation.EXPLICIT_AMOUNTS, null -> TransferFxInputMode.DESTINATION_AMOUNT
+            }
+        val loadedDestinationText =
+            if (fact != null && fact.derivation == TransferExchangeDerivation.EXPLICIT_AMOUNTS) {
+                TransferEntryEvaluator.formatMinorUnitsPlainText(
+                    minorUnits = seed.destinationEnteredMinorUnits,
+                    decimalScale = seed.destinationDecimalScale,
+                )
+            } else {
+                ""
+            }
+        val loadedRateText =
+            if (fact != null && fact.derivation == TransferExchangeDerivation.SOURCE_AMOUNT_AND_RATE) {
+                TransferEntryEvaluator.formatRatePlainText(fact.exactRate)
+            } else {
+                ""
+            }
+        val sourceAvailable = loaded.accounts.any { it.id == seed.sourceAccountId }
+        val destinationAvailable = loaded.accounts.any { it.id == seed.destinationAccountId }
+
+        return copy(
+            isLoading = false,
+            loadError = null,
+            options = loaded,
+            expectedUpdatedAt = seed.updatedAt,
+            selectedSourceAccountId = seed.sourceAccountId.takeIf { sourceAvailable },
+            selectedDestinationAccountId = seed.destinationAccountId.takeIf { destinationAvailable },
+            financialDate = seed.financialDate,
+            occurredTime = loadedTime,
+            amountText = loadedAmountText,
+            fxInputMode = loadedFxMode,
+            destinationAmountText = loadedDestinationText,
+            exchangeRateText = loadedRateText,
+            baselineDate = seed.financialDate,
+            baselineOccurredTime = loadedTime,
+            baselineSourceAccountId = seed.sourceAccountId.takeIf { sourceAvailable },
+            baselineDestinationAccountId = seed.destinationAccountId.takeIf { destinationAvailable },
+            baselineAmountText = loadedAmountText,
+            baselineFxInputMode = loadedFxMode,
+            baselineDestinationAmountText = loadedDestinationText,
+            baselineExchangeRateText = loadedRateText,
+            sourceAccountError = if (sourceAvailable) null else TransferAccountError.Unavailable,
+            destinationAccountError = if (destinationAvailable) null else TransferAccountError.Unavailable,
+            amountError = null,
+            fxDestinationError = null,
+            fxRateError = null,
+            submissionError = null,
+            formRevision = formRevision + 1,
         )
     }
 
@@ -361,25 +497,59 @@ internal class TransferEntryViewModel(
         }
 
         val spec = (fxResolution as TransferFxResolution.Resolved).spec
+        val occurredAt =
+            current.occurredTime?.let { time ->
+                val instant =
+                    LocalDate
+                        .of(
+                            current.financialDate.year,
+                            current.financialDate.month,
+                            current.financialDate.dayOfMonth,
+                        ).atTime(time.hour, time.minute)
+                        .atZone(ZoneId.of(clock.currentZoneId().value))
+                        .toInstant()
+                EpochMillis(instant.toEpochMilli())
+            }
+
+        val editPairId = editingPairId
+        if (editPairId != null) {
+            val updater = updateTransfer
+            if (updater == null) {
+                state.value = current.copy(submissionError = "Transfer update handler is unavailable.")
+                effectChannel.trySend(TransferEntryEffect.Rejected)
+                return
+            }
+            val command =
+                UpdateTransferCommand(
+                    transferPairId = editPairId,
+                    sourceAccountId = source.id,
+                    destinationAccountId = destination.id,
+                    amountSpec = spec,
+                    financialDate = current.financialDate,
+                    occurredAt = occurredAt,
+                    expectedUpdatedAt = current.expectedUpdatedAt,
+                )
+            state.value = current.copy(isSaving = true, picker = null, submissionError = null)
+            viewModelScope.launch {
+                when (val result = updater(command)) {
+                    is AppResult.Failure -> rejectSubmission(result.error)
+                    is AppResult.Success -> {
+                        exited = true
+                        state.update { it.copy(isSaving = false) }
+                        effectChannel.trySend(TransferEntryEffect.SavedAndExit(result.value.transferPairId))
+                    }
+                }
+            }
+            return
+        }
+
         val command =
             CreateTransferCommand(
                 sourceAccountId = source.id,
                 destinationAccountId = destination.id,
                 amountSpec = spec,
                 financialDate = current.financialDate,
-                occurredAt =
-                    current.occurredTime?.let { time ->
-                        val instant =
-                            LocalDate
-                                .of(
-                                    current.financialDate.year,
-                                    current.financialDate.month,
-                                    current.financialDate.dayOfMonth,
-                                ).atTime(time.hour, time.minute)
-                                .atZone(ZoneId.of(clock.currentZoneId().value))
-                                .toInstant()
-                        EpochMillis(instant.toEpochMilli())
-                    },
+                occurredAt = occurredAt,
             )
 
         state.value = current.copy(isSaving = true, picker = null, submissionError = null)
@@ -396,6 +566,11 @@ internal class TransferEntryViewModel(
                                 baselineSourceAccountId = source.id,
                                 baselineDestinationAccountId = destination.id,
                                 baselineDate = latest.financialDate,
+                                baselineOccurredTime = null,
+                                baselineAmountText = "",
+                                baselineFxInputMode = latest.fxInputMode,
+                                baselineDestinationAmountText = "",
+                                baselineExchangeRateText = "",
                                 amountText = "",
                                 destinationAmountText = "",
                                 exchangeRateText = "",
@@ -539,6 +714,10 @@ internal class TransferEntryViewModel(
         ) -> AppResult<TransferSavedRateHint?>,
         private val createTransfer: suspend (CreateTransferCommand) -> AppResult<CreatedTransfer>,
         private val clock: HouseholdClock,
+        private val editingPairId: TransferPairId? = null,
+        private val loadTransfer: (suspend (TransferPairId) -> AppResult<TransferEditSeed?>)? = null,
+        private val updateTransfer: (suspend (UpdateTransferCommand) -> AppResult<UpdatedTransfer>)? = null,
+        private val initialLoadError: String? = null,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             requireNotNull(
@@ -548,6 +727,10 @@ internal class TransferEntryViewModel(
                         lookupDirectRate = lookupDirectRate,
                         createTransfer = createTransfer,
                         clock = clock,
+                        editingPairId = editingPairId,
+                        loadTransfer = loadTransfer,
+                        updateTransfer = updateTransfer,
+                        initialLoadError = initialLoadError,
                     ),
                 ),
             )

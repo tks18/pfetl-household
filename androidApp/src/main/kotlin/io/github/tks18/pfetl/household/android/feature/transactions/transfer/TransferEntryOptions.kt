@@ -1,13 +1,36 @@
 package io.github.tks18.pfetl.household.android.feature.transactions.transfer
 
+import androidx.compose.runtime.Immutable
 import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
+import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeFact
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
+import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.result.fold
+import io.github.tks18.pfetl.household.foundation.time.EpochMillis
+import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
+
+@Immutable
+internal data class TransferEditSeed(
+    val transferPairId: TransferPairId,
+    val sourceAccountId: AccountId,
+    val destinationAccountId: AccountId,
+    val sourceEnteredMinorUnits: Long,
+    val sourceDecimalScale: Int,
+    val destinationEnteredMinorUnits: Long,
+    val destinationDecimalScale: Int,
+    val financialDate: HouseholdDate,
+    val occurredAt: EpochMillis?,
+    val updatedAt: EpochMillis,
+    val exchangeFact: TransferExchangeFact?,
+)
 
 internal suspend fun loadTransferEntryOptions(
     accounts: AccountReadRepository,
@@ -51,6 +74,55 @@ internal suspend fun loadTransferEntryOptions(
         }
 
     return AppResult.Success(TransferEntryOptions(accounts = options))
+}
+
+internal suspend fun loadTransferForEdit(
+    pairId: TransferPairId,
+    transfers: TransferRepository,
+    currencies: CurrencyReadRepository,
+): AppResult<TransferEditSeed?> {
+    val persisted =
+        transfers
+            .getPair(pairId)
+            .fold({ it }, { return AppResult.Failure(it) })
+            ?: return AppResult.Success(null)
+    val sourceCurrency =
+        currencies
+            .get(persisted.outLeg.currencyId)
+            .fold({ it }, { return AppResult.Failure(it) })
+            ?: return AppResult.Failure(
+                AppError.NotFound(
+                    entityKind = "Currency",
+                    identifier = persisted.outLeg.currencyId.value,
+                    message = "Currency '${persisted.outLeg.currencyId.value}' does not exist.",
+                ),
+            )
+    val destinationCurrency =
+        currencies
+            .get(persisted.inLeg.currencyId)
+            .fold({ it }, { return AppResult.Failure(it) })
+            ?: return AppResult.Failure(
+                AppError.NotFound(
+                    entityKind = "Currency",
+                    identifier = persisted.inLeg.currencyId.value,
+                    message = "Currency '${persisted.inLeg.currencyId.value}' does not exist.",
+                ),
+            )
+    return AppResult.Success(
+        TransferEditSeed(
+            transferPairId = persisted.pair.id,
+            sourceAccountId = persisted.outLeg.accountId,
+            destinationAccountId = persisted.inLeg.accountId,
+            sourceEnteredMinorUnits = persisted.outLeg.enteredMinorUnits,
+            sourceDecimalScale = sourceCurrency.decimalScale,
+            destinationEnteredMinorUnits = persisted.inLeg.enteredMinorUnits,
+            destinationDecimalScale = destinationCurrency.decimalScale,
+            financialDate = persisted.outLeg.financialDate,
+            occurredAt = persisted.outLeg.occurredAt,
+            updatedAt = persisted.pair.updatedAt,
+            exchangeFact = persisted.exchangeFact,
+        ),
+    )
 }
 
 private fun Account.toTransferOption(

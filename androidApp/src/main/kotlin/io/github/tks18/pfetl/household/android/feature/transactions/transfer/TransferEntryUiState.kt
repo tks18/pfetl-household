@@ -4,9 +4,11 @@ import androidx.compose.runtime.Immutable
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.ExactRate
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
+import io.github.tks18.pfetl.household.foundation.time.EpochMillis
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.LocalWallTime
 
@@ -132,6 +134,8 @@ internal sealed interface TransferFxRateError {
 @Immutable
 internal data class TransferEntryUiState(
     val financialDate: HouseholdDate,
+    val editingPairId: TransferPairId? = null,
+    val expectedUpdatedAt: EpochMillis? = null,
     val occurredTime: LocalWallTime? = null,
     val selectedSourceAccountId: AccountId? = null,
     val selectedDestinationAccountId: AccountId? = null,
@@ -143,8 +147,13 @@ internal data class TransferEntryUiState(
     val isRateLookupLoading: Boolean = false,
     val today: HouseholdDate = financialDate,
     val baselineDate: HouseholdDate = financialDate,
+    val baselineOccurredTime: LocalWallTime? = null,
     val baselineSourceAccountId: AccountId? = null,
     val baselineDestinationAccountId: AccountId? = null,
+    val baselineAmountText: String = "",
+    val baselineFxInputMode: TransferFxInputMode = TransferFxInputMode.DESTINATION_AMOUNT,
+    val baselineDestinationAmountText: String = "",
+    val baselineExchangeRateText: String = "",
     val options: TransferEntryOptions? = null,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
@@ -159,6 +168,9 @@ internal data class TransferEntryUiState(
     val fxRateError: TransferFxRateError? = null,
     val formRevision: Int = 0,
 ) {
+    val isEditMode: Boolean
+        get() = editingPairId != null
+
     val sourceAccount: TransferAccountOption?
         get() = selectedSourceAccountId?.let { id -> options?.accounts?.firstOrNull { it.id == id } }
 
@@ -191,13 +203,18 @@ internal data class TransferEntryUiState(
 
     val hasUnsavedChanges: Boolean
         get() =
-            amountText.isNotEmpty() ||
-                selectedSourceAccountId != baselineSourceAccountId ||
-                selectedDestinationAccountId != baselineDestinationAccountId ||
-                financialDate != baselineDate ||
-                occurredTime != null ||
-                destinationAmountText.isNotEmpty() ||
-                exchangeRateText.isNotEmpty() ||
-                sourceAccountError == TransferAccountError.Unavailable ||
-                destinationAccountError == TransferAccountError.Unavailable
+            if (isEditMode && options == null) {
+                false
+            } else {
+                amountText != baselineAmountText ||
+                    selectedSourceAccountId != baselineSourceAccountId ||
+                    selectedDestinationAccountId != baselineDestinationAccountId ||
+                    financialDate != baselineDate ||
+                    occurredTime != baselineOccurredTime ||
+                    (isEditMode && fxInputMode != baselineFxInputMode) ||
+                    destinationAmountText != baselineDestinationAmountText ||
+                    exchangeRateText != baselineExchangeRateText ||
+                    sourceAccountError == TransferAccountError.Unavailable ||
+                    destinationAccountError == TransferAccountError.Unavailable
+            }
 }
