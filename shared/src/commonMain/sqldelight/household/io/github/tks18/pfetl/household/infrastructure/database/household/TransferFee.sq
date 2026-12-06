@@ -1,0 +1,108 @@
+CREATE TABLE transfer_fee_link (
+    fee_transaction_id TEXT NOT NULL PRIMARY KEY REFERENCES transaction_record(transaction_id) ON DELETE RESTRICT,
+    transfer_pair_id TEXT NOT NULL REFERENCES transfer_pair(transfer_pair_id) ON DELETE RESTRICT,
+    is_current INTEGER NOT NULL CHECK(is_current IN (0, 1))
+);
+
+CREATE UNIQUE INDEX idx_transfer_fee_one_current
+ON transfer_fee_link(transfer_pair_id) WHERE is_current = 1;
+
+CREATE INDEX idx_transfer_fee_history
+ON transfer_fee_link(transfer_pair_id);
+
+CREATE TRIGGER validate_transfer_fee_insert
+BEFORE INSERT ON transfer_fee_link
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transfer fee expense')
+    WHERE new.is_current <> 1 OR NOT EXISTS (
+        SELECT 1
+        FROM transaction_record AS fee
+        JOIN category ON category.category_id = fee.category_id
+        JOIN account ON account.account_id = fee.account_id
+        JOIN transfer_pair AS pair ON pair.transfer_pair_id = new.transfer_pair_id
+        JOIN transaction_record AS outgoing ON outgoing.transaction_id = pair.transfer_out_transaction_id
+        JOIN transaction_record AS incoming ON incoming.transaction_id = pair.transfer_in_transaction_id
+        WHERE fee.transaction_id = new.fee_transaction_id
+          AND fee.kind = 'EXPENSE'
+          AND fee.status = 'POSTED'
+          AND fee.entered_minor_units > 0
+          AND fee.currency_id = account.currency_id
+          AND category.kind = 'EXPENSE'
+          AND outgoing.status = 'POSTED'
+          AND incoming.status = 'POSTED'
+          AND fee.financial_date = outgoing.financial_date
+          AND fee.financial_date = incoming.financial_date
+    );
+END;
+
+CREATE TRIGGER validate_linked_transfer_fee_update
+BEFORE UPDATE ON transaction_record
+WHEN EXISTS (SELECT 1 FROM transfer_fee_link WHERE fee_transaction_id = old.transaction_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid update to linked transfer fee')
+    WHERE old.status = 'VOIDED'
+       OR new.kind <> 'EXPENSE'
+       OR new.entered_minor_units <= 0
+       OR NOT EXISTS (
+           SELECT 1 FROM category
+           WHERE category_id = new.category_id AND kind = 'EXPENSE'
+       )
+       OR NOT EXISTS (
+           SELECT 1 FROM account
+           WHERE account_id = new.account_id AND currency_id = new.currency_id
+       )
+       OR (
+           new.status = 'POSTED' AND NOT EXISTS (
+               SELECT 1 FROM transfer_fee_link AS link
+               JOIN transfer_pair AS pair ON pair.transfer_pair_id = link.transfer_pair_id
+               JOIN transaction_record AS outgoing ON outgoing.transaction_id = pair.transfer_out_transaction_id
+               JOIN transaction_record AS incoming ON incoming.transaction_id = pair.transfer_in_transaction_id
+               WHERE link.fee_transaction_id = old.transaction_id
+                 AND link.is_current = 1
+                 AND outgoing.status = 'POSTED'
+                 AND incoming.status = 'POSTED'
+                 AND outgoing.financial_date = new.financial_date
+                 AND incoming.financial_date = new.financial_date
+           )
+       );
+END;
+
+CREATE TRIGGER preserve_transfer_fee_link_update
+BEFORE UPDATE ON transfer_fee_link
+BEGIN
+    SELECT RAISE(ABORT, 'Transfer fee provenance cannot be reassigned')
+    WHERE old.fee_transaction_id <> new.fee_transaction_id
+       OR old.transfer_pair_id <> new.transfer_pair_id
+       OR old.is_current <> 1
+       OR new.is_current <> 0
+       OR NOT EXISTS (
+           SELECT 1 FROM transaction_record
+           WHERE transaction_id = old.fee_transaction_id AND status = 'VOIDED'
+       );
+END;
+
+CREATE TRIGGER preserve_transfer_fee_link_delete
+BEFORE DELETE ON transfer_fee_link
+BEGIN
+    SELECT RAISE(ABORT, 'Transfer fee provenance cannot be deleted');
+END;
+
+insertTransferFee:
+INSERT INTO transfer_fee_link(fee_transaction_id, transfer_pair_id, is_current)
+VALUES (:feeTransactionId, :transferPairId, 1);
+
+retireTransferFee:
+UPDATE transfer_fee_link SET is_current = 0
+WHERE fee_transaction_id = :feeTransactionId AND is_current = 1;
+
+selectCurrentFeeId:
+SELECT fee_transaction_id FROM transfer_fee_link
+WHERE transfer_pair_id = :transferPairId AND is_current = 1;
+
+selectRemovedFeeIds:
+SELECT fee_transaction_id FROM transfer_fee_link
+WHERE transfer_pair_id = :transferPairId AND is_current = 0
+ORDER BY fee_transaction_id;
+
+isTransferFee:
+SELECT EXISTS(SELECT 1 FROM transfer_fee_link WHERE fee_transaction_id = :transactionId);

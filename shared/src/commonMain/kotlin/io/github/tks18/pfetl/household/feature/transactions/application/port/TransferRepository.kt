@@ -13,6 +13,7 @@ interface TransferRepository {
         pair: TransferPair,
         outLeg: TransactionRecord,
         inLeg: TransactionRecord,
+        fee: TransactionRecord? = null,
     ): AppResult<Unit>
 
     suspend fun replacePair(
@@ -20,6 +21,7 @@ interface TransferRepository {
         outLeg: TransactionRecord,
         inLeg: TransactionRecord,
         expectedUpdatedAt: EpochMillis? = null,
+        fee: TransactionRecord? = null,
     ): AppResult<PersistedTransfer>
 
     suspend fun voidPair(

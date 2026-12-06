@@ -16,6 +16,7 @@ import io.github.tks18.pfetl.household.feature.accounts.data.AccountGroupWriteSe
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountWriteSession
 import io.github.tks18.pfetl.household.feature.accounts.data.openAccountGroupWriteSession
 import io.github.tks18.pfetl.household.feature.accounts.data.openAccountWriteSession
+import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryReadRepository
 import io.github.tks18.pfetl.household.feature.categories.data.CategoryWriteSession
 import io.github.tks18.pfetl.household.feature.categories.data.openCategoryWriteSession
 import io.github.tks18.pfetl.household.feature.currency.application.CurrencyConverter
@@ -225,6 +226,7 @@ class AndroidAppGraph(
         transfers: TransferRepository,
         accounts: AccountReadRepository,
         currencies: CurrencyReadRepository,
+        categories: CategoryReadRepository,
     ): TransferService =
         TransferService(
             transfers = transfers,
@@ -232,6 +234,7 @@ class AndroidAppGraph(
             currencies = currencies,
             idGenerator = idGenerator,
             clock = clock,
+            getCategory = categories::get,
         )
 
     internal fun createIncomeEntryViewModelFactory(): ViewModelProvider.Factory =

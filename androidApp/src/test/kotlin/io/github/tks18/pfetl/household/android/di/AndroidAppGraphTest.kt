@@ -508,7 +508,13 @@ class AndroidAppGraphTest {
                     allAccounts.first { candidate ->
                         candidate.id != incomeAccount.id && candidate.id != usdAccount.id
                     }
-                val transferService = graph.createTransferService(it.transfers, it.accounts, it.currencies)
+                val transferService =
+                    graph.createTransferService(
+                        transfers = it.transfers,
+                        accounts = it.accounts,
+                        currencies = it.currencies,
+                        categories = it.categories,
+                    )
                 val createdTransfer =
                     (
                         transferService.createTransfer(

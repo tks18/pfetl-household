@@ -13,6 +13,7 @@ data class TransferPair(
     val createdAt: EpochMillis,
     val updatedAt: EpochMillis,
     val exchangeFact: TransferExchangeFact? = null,
+    val feeTransactionId: TransactionId? = null,
 ) {
     init {
         require(outTransactionId != inTransactionId) { "Transfer legs must use distinct transaction IDs." }
@@ -22,6 +23,39 @@ data class TransferPair(
         require(updatedAt >= createdAt) { "A transfer pair cannot be updated before it was created." }
         require(exchangeFact == null || exchangeFact.transferPairId == id) {
             "Transfer exchange fact must reference the owning transfer pair."
+        }
+    }
+
+    internal fun validateFee(
+        outLeg: TransactionRecord,
+        inLeg: TransactionRecord,
+        fee: TransactionRecord?,
+    ): AppResult<Unit> {
+        val valid =
+            if (fee == null) {
+                feeTransactionId == null
+            } else {
+                fee.id == feeTransactionId &&
+                    fee.id != outTransactionId &&
+                    fee.id != inTransactionId &&
+                    fee.id.value != id.value &&
+                    fee.kind == TransactionKind.EXPENSE &&
+                    fee.enteredMinorUnits > 0 &&
+                    fee.categoryId != null &&
+                    fee.status == outLeg.status &&
+                    fee.financialDate == outLeg.financialDate &&
+                    fee.financialDate == inLeg.financialDate
+            }
+        return if (valid) {
+            AppResult.Success(Unit)
+        } else {
+            AppResult.Failure(
+                AppError.Validation(
+                    field = "fee",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Transfer fee must be a positive expense matching its pair's date and lifecycle.",
+                ),
+            )
         }
     }
 
@@ -97,6 +131,8 @@ data class PersistedTransfer(
     val pair: TransferPair,
     val outLeg: TransactionRecord,
     val inLeg: TransactionRecord,
+    val fee: TransactionRecord? = null,
+    val removedFees: List<TransactionRecord> = emptyList(),
 ) {
     val status: TransactionStatus
         get() = outLeg.status

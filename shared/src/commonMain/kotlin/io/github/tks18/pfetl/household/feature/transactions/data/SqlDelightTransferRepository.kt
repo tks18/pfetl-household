@@ -36,10 +36,13 @@ internal class SqlDelightTransferRepository(
         pair: TransferPair,
         outLeg: TransactionRecord,
         inLeg: TransactionRecord,
+        fee: TransactionRecord?,
     ): AppResult<Unit> =
         withContext(dispatchers.io) {
             val validation = pair.validateLegs(outLeg, inLeg)
             if (validation is AppResult.Failure) return@withContext validation
+            val feeValidation = pair.validateFee(outLeg, inLeg, fee)
+            if (feeValidation is AppResult.Failure) return@withContext feeValidation
 
             runTransactionWriteCallWithResult(
                 operation = "transfer.insertPair",
@@ -83,6 +86,7 @@ internal class SqlDelightTransferRepository(
                         fxRoundingMode = fact?.roundingMode?.toDatabaseToken(),
                         fxRoundingDeltaMinor = fact?.roundingDeltaMinor,
                     )
+                    if (fee != null) insertFee(pair.id, fee)
                     AppResult.Success(Unit)
                 }
             }
@@ -93,10 +97,13 @@ internal class SqlDelightTransferRepository(
         outLeg: TransactionRecord,
         inLeg: TransactionRecord,
         expectedUpdatedAt: EpochMillis?,
+        fee: TransactionRecord?,
     ): AppResult<PersistedTransfer> =
         withContext(dispatchers.io) {
             val validation = pair.validateLegs(outLeg, inLeg)
             if (validation is AppResult.Failure) return@withContext validation
+            val feeValidation = pair.validateFee(outLeg, inLeg, fee)
+            if (feeValidation is AppResult.Failure) return@withContext feeValidation
 
             runTransactionWriteCallWithResult(
                 operation = "transfer.replacePair",
@@ -154,8 +161,8 @@ internal class SqlDelightTransferRepository(
                         )
                     }
 
-                    val existingOut = readLeg(pair.outTransactionId)
-                    val existingIn = readLeg(pair.inTransactionId)
+                    val existingOut = readMember(pair.outTransactionId)
+                    val existingIn = readMember(pair.inTransactionId)
                     if (existingOut.status != TransactionStatus.POSTED ||
                         existingIn.status != TransactionStatus.POSTED
                     ) {
@@ -181,8 +188,24 @@ internal class SqlDelightTransferRepository(
                         )
                     }
 
-                    transactions.updateLeg(outLeg)
-                    transactions.updateLeg(inLeg)
+                    val existingFee = readCurrentFee(pair.id)
+                    if (existingFee != null &&
+                        fee != null &&
+                        (fee.id != existingFee.id || fee.createdAt != existingFee.createdAt)
+                    ) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "fee",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Editing a transfer fee must preserve its identity and creation time.",
+                                ),
+                            ),
+                        )
+                    }
+
+                    transactions.updateTransferMember(outLeg)
+                    transactions.updateTransferMember(inLeg)
 
                     val fact = pair.exchangeFact
                     pairs.updateTransferPair(
@@ -201,6 +224,20 @@ internal class SqlDelightTransferRepository(
                         transferOutTransactionId = pair.outTransactionId.value,
                         transferInTransactionId = pair.inTransactionId.value,
                     )
+
+                    when {
+                        existingFee == null && fee != null -> insertFee(pair.id, fee)
+                        existingFee != null && fee != null -> transactions.updateTransferMember(fee)
+                        existingFee != null -> {
+                            val retiredFee =
+                                when (val result = existingFee.markVoided(pair.updatedAt)) {
+                                    is AppResult.Success -> result.value
+                                    is AppResult.Failure -> rollback(result)
+                                }
+                            transactions.voidRecord(retiredFee)
+                            database.transferFeeQueries.retireTransferFee(retiredFee.id.value)
+                        }
+                    }
 
                     val persisted =
                         checkNotNull(readPersistedPairOrNull(pair.id)) {
@@ -260,8 +297,8 @@ internal class SqlDelightTransferRepository(
                         )
                     }
 
-                    val existingOut = readLeg(TransactionId.fromTrusted(existingPair.transfer_out_transaction_id))
-                    val existingIn = readLeg(TransactionId.fromTrusted(existingPair.transfer_in_transaction_id))
+                    val existingOut = readMember(TransactionId.fromTrusted(existingPair.transfer_out_transaction_id))
+                    val existingIn = readMember(TransactionId.fromTrusted(existingPair.transfer_in_transaction_id))
                     if (existingOut.status != TransactionStatus.POSTED ||
                         existingIn.status != TransactionStatus.POSTED
                     ) {
@@ -287,16 +324,17 @@ internal class SqlDelightTransferRepository(
                             is AppResult.Failure -> rollback(result)
                         }
 
-                    transactions.voidTransaction(
-                        voidedAtEpochMs = voidedOut.voidedAt?.value,
-                        updatedAtEpochMs = voidedOut.updatedAt.value,
-                        transactionId = voidedOut.id.value,
-                    )
-                    transactions.voidTransaction(
-                        voidedAtEpochMs = voidedIn.voidedAt?.value,
-                        updatedAtEpochMs = voidedIn.updatedAt.value,
-                        transactionId = voidedIn.id.value,
-                    )
+                    val voidedFee =
+                        readCurrentFee(id)?.let { fee ->
+                            when (val result = fee.markVoided(voidedAt)) {
+                                is AppResult.Success -> result.value
+                                is AppResult.Failure -> rollback(result)
+                            }
+                        }
+
+                    transactions.voidRecord(voidedOut)
+                    transactions.voidRecord(voidedIn)
+                    if (voidedFee != null) transactions.voidRecord(voidedFee)
 
                     val persisted =
                         checkNotNull(readPersistedPairOrNull(id)) {
@@ -321,6 +359,7 @@ internal class SqlDelightTransferRepository(
             database.transferPairQueries.selectTransferPair(id.value).executeAsOneOrNull()
                 ?: return null
         val pairId = TransferPairId.fromTrusted(row.transfer_pair_id)
+        val fee = readCurrentFee(pairId)
         val pair =
             TransferPair(
                 id = pairId,
@@ -329,22 +368,43 @@ internal class SqlDelightTransferRepository(
                 createdAt = EpochMillis(row.created_at_epoch_ms),
                 updatedAt = EpochMillis(row.updated_at_epoch_ms),
                 exchangeFact = row.toExchangeFactOrNull(pairId),
+                feeTransactionId = fee?.id,
             )
-        val outLeg = readLeg(pair.outTransactionId)
-        val inLeg = readLeg(pair.inTransactionId)
+        val outLeg = readMember(pair.outTransactionId)
+        val inLeg = readMember(pair.inTransactionId)
         check(pair.validateLegs(outLeg, inLeg, allowVoided = true) is AppResult.Success) {
             "Stored transfer pair has inconsistent legs."
         }
-        return PersistedTransfer(pair, outLeg, inLeg)
+        check(pair.validateFee(outLeg, inLeg, fee) is AppResult.Success) {
+            "Stored transfer pair has an inconsistent fee."
+        }
+        val removedFees =
+            database.transferFeeQueries.selectRemovedFeeIds(pairId.value).executeAsList().map {
+                readMember(TransactionId.fromTrusted(it))
+            }
+        return PersistedTransfer(pair, outLeg, inLeg, fee, removedFees)
     }
 
-    private fun readLeg(id: TransactionId): TransactionRecord =
+    private fun insertFee(
+        pairId: TransferPairId,
+        fee: TransactionRecord,
+    ) {
+        database.transactionQueries.insertRecord(fee)
+        database.transferFeeQueries.insertTransferFee(feeTransactionId = fee.id.value, transferPairId = pairId.value)
+    }
+
+    private fun readCurrentFee(pairId: TransferPairId): TransactionRecord? =
+        database.transferFeeQueries.selectCurrentFeeId(pairId.value).executeAsOneOrNull()?.let {
+            readMember(TransactionId.fromTrusted(it))
+        }
+
+    private fun readMember(id: TransactionId): TransactionRecord =
         checkNotNull(database.transactionQueries.selectTransactionById(id.value).executeAsOneOrNull()) {
-            "Stored transfer pair references a missing transaction."
+            "Stored transfer pair references a missing member transaction."
         }.toDomain()
 }
 
-private fun io.github.tks18.pfetl.household.infrastructure.database.household.TransactionQueries.updateLeg(
+private fun io.github.tks18.pfetl.household.infrastructure.database.household.TransactionQueries.updateTransferMember(
     record: TransactionRecord,
 ) {
     updateTransaction(
@@ -352,9 +412,19 @@ private fun io.github.tks18.pfetl.household.infrastructure.database.household.Tr
         occurredAtEpochMs = record.occurredAt?.value,
         accountId = record.accountId.value,
         currencyId = record.currencyId.value,
-        categoryId = null,
+        categoryId = record.categoryId?.value,
         enteredMinorUnits = record.enteredMinorUnits,
         accountDeltaMinor = record.accountDeltaMinor,
+        updatedAtEpochMs = record.updatedAt.value,
+        transactionId = record.id.value,
+    )
+}
+
+private fun io.github.tks18.pfetl.household.infrastructure.database.household.TransactionQueries.voidRecord(
+    record: TransactionRecord,
+) {
+    voidTransaction(
+        voidedAtEpochMs = record.voidedAt?.value,
         updatedAtEpochMs = record.updatedAt.value,
         transactionId = record.id.value,
     )

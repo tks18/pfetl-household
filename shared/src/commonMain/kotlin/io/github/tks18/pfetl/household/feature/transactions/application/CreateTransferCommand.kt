@@ -1,6 +1,7 @@
 package io.github.tks18.pfetl.household.feature.transactions.application
 
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
 import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
@@ -56,6 +57,23 @@ sealed interface TransferAmountSpec {
     }
 }
 
+/** A positive expense denominated in the fee-paying account's currency. */
+data class TransferFeeSpec(
+    val accountId: AccountId,
+    val categoryId: CategoryId,
+    val amount: MoneyAmount,
+)
+
+sealed interface TransferFeeChange {
+    data object Keep : TransferFeeChange
+
+    data object Remove : TransferFeeChange
+
+    data class Set(
+        val fee: TransferFeeSpec,
+    ) : TransferFeeChange
+}
+
 /**
  * Explicit command to create an atomic same-currency or cross-currency transfer between two
  * active accounts.
@@ -68,6 +86,7 @@ data class CreateTransferCommand(
     val amountSpec: TransferAmountSpec,
     val financialDate: HouseholdDate,
     val occurredAt: EpochMillis? = null,
+    val fee: TransferFeeSpec? = null,
 )
 
 /**
@@ -78,6 +97,7 @@ data class CreatedTransfer(
     val pair: TransferPair,
     val outLeg: TransactionRecord,
     val inLeg: TransactionRecord,
+    val fee: TransactionRecord? = null,
 ) {
     val transferPairId: TransferPairId
         get() = pair.id
@@ -110,6 +130,7 @@ data class UpdateTransferCommand(
     val financialDate: HouseholdDate,
     val occurredAt: EpochMillis? = null,
     val expectedUpdatedAt: EpochMillis? = null,
+    val feeChange: TransferFeeChange = TransferFeeChange.Keep,
 )
 
 /**
@@ -119,6 +140,7 @@ data class UpdatedTransfer(
     val pair: TransferPair,
     val outLeg: TransactionRecord,
     val inLeg: TransactionRecord,
+    val fee: TransactionRecord? = null,
 ) {
     val transferPairId: TransferPairId
         get() = pair.id
@@ -158,6 +180,7 @@ data class DeletedTransfer(
     val pair: TransferPair,
     val outLeg: TransactionRecord,
     val inLeg: TransactionRecord,
+    val fee: TransactionRecord? = null,
 ) {
     val transferPairId: TransferPairId
         get() = pair.id

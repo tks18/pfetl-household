@@ -23,6 +23,8 @@ import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeni
 import io.github.tks18.pfetl.household.feature.transactions.application.TransferService
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferExpensePolicyRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferExpenseReporting
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
@@ -297,7 +299,10 @@ class SqlDelightTransactionRepository(
                                     ),
                                 ),
                             )
-                    if (existing.transfer_pair_id != null || record.kind.isTransfer) {
+                    if (existing.transfer_pair_id != null ||
+                        record.kind.isTransfer ||
+                        database.transferFeeQueries.isTransferFee(record.id.value).executeAsOne()
+                    ) {
                         rollback(transferLegMutationFailure())
                     }
                     if (existing.status != "POSTED") {
@@ -390,7 +395,10 @@ class SqlDelightTransactionRepository(
                                     ),
                                 ),
                             )
-                    if (existing.transfer_pair_id != null || record.kind.isTransfer) {
+                    if (existing.transfer_pair_id != null ||
+                        record.kind.isTransfer ||
+                        database.transferFeeQueries.isTransferFee(record.id.value).executeAsOne()
+                    ) {
                         rollback(transferLegMutationFailure())
                     }
                     if (existing.status != "POSTED") {
@@ -495,7 +503,11 @@ class SqlDelightTransactionRepository(
                                     ),
                                 ),
                             )
-                    if (existingRow.transfer_pair_id != null) rollback(transferLegMutationFailure())
+                    if (existingRow.transfer_pair_id != null ||
+                        database.transferFeeQueries.isTransferFee(id.value).executeAsOne()
+                    ) {
+                        rollback(transferLegMutationFailure())
+                    }
                     val voidedDomain =
                         when (val result = existingRow.toDomain().markVoided(voidedAt)) {
                             is AppResult.Success -> result.value
@@ -747,6 +759,7 @@ class TransactionReadSession internal constructor(
     val transactions: TransactionReadRepository,
     val accounts: AccountReadRepository,
     val currencies: CurrencyReadRepository,
+    val transferExpenseReporting: TransferExpenseReporting,
 ) : AutoCloseable {
     val accountBalances: AccountBalanceService =
         AccountBalanceService(
@@ -768,6 +781,7 @@ class TransactionWriteSession internal constructor(
     private val driver: SqlDriver,
     val transactions: TransactionRepository,
     val transfers: TransferRepository,
+    val transferExpenseReporting: TransferExpensePolicyRepository,
     val accounts: AccountRepository,
     val currencies: CurrencyRepository,
     val categories: CategoryReadRepository,
@@ -825,6 +839,7 @@ class TransactionWriteSession internal constructor(
             currencies = currencies,
             idGenerator = idGenerator,
             clock = clock,
+            getCategory = categories::get,
         )
 
     override fun close() {
@@ -845,6 +860,7 @@ fun openTransactionReadSession(
                 transactions = SqlDelightTransactionReadRepository(driver = driver, dispatchers = dispatchers),
                 accounts = SqlDelightAccountReadRepository(driver = driver, dispatchers = dispatchers),
                 currencies = SqlDelightCurrencyReadRepository(driver = driver, dispatchers = dispatchers),
+                transferExpenseReporting = SqlDelightTransferExpenseReporting(driver, dispatchers),
             )
         }
 
@@ -861,6 +877,7 @@ fun openTransactionWriteSession(
                 driver = driver,
                 transactions = SqlDelightTransactionRepository(driver = driver, dispatchers = dispatchers),
                 transfers = SqlDelightTransferRepository(driver = driver, dispatchers = dispatchers),
+                transferExpenseReporting = SqlDelightTransferExpensePolicyRepository(driver, dispatchers),
                 accounts = SqlDelightAccountRepository(driver = driver, dispatchers = dispatchers),
                 currencies =
                     SqlDelightCurrencyRepository(
@@ -898,7 +915,7 @@ private fun transferLegMutationFailure(): AppResult.Failure =
         AppError.Validation(
             field = "transferPair",
             reason = ValidationReason.INVALID_STATE,
-            message = "Transfer legs can only be written through their aggregate.",
+            message = "Transfer legs and fees can only be written through their aggregate.",
         ),
     )
 
