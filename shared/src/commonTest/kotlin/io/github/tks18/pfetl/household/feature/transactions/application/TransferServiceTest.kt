@@ -1003,6 +1003,271 @@ class TransferServiceTest {
             assertEquals(initialNetWorth, netWorthInr(env))
         }
 
+    @Test
+    fun update_transfer_edits_amount_accounts_date_and_preserves_identities_and_balances() =
+        runSynchronousSuspend {
+            val env = Fixture()
+            env.seedBalance(sourceId, 100_000L)
+            env.seedBalance(destinationId, 20_000L)
+            env.seedBalance(liabilityAccountId, -15_000L)
+            env.clock.nowValues.addLast(EpochMillis(1_000L))
+            env.clock.nowValues.addLast(EpochMillis(2_500L))
+
+            val created =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(30_000L, inr.code)),
+                            financialDate = selectedDate,
+                            occurredAt = occurredAt,
+                        ),
+                    ),
+                ).value
+            assertEquals(70_000L, rawBalance(env, sourceId))
+            assertEquals(50_000L, rawBalance(env, destinationId))
+
+            val newDate = HouseholdDate(2026, 2, 16)
+            val newOccurredAt = EpochMillis(1_771_200_000_000L)
+            val updated =
+                assertIs<AppResult.Success<UpdatedTransfer>>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = destinationId,
+                            destinationAccountId = liabilityAccountId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(10_000L, inr.code)),
+                            financialDate = newDate,
+                            occurredAt = newOccurredAt,
+                            expectedUpdatedAt = created.pair.updatedAt,
+                        ),
+                    ),
+                ).value
+
+            assertEquals(created.transferPairId, updated.transferPairId)
+            assertEquals(created.outTransactionId, updated.outTransactionId)
+            assertEquals(created.inTransactionId, updated.inTransactionId)
+            assertEquals(EpochMillis(1_000L), updated.createdAt)
+            assertEquals(EpochMillis(2_500L), updated.updatedAt)
+            assertEquals(newDate, updated.outLeg.financialDate)
+            assertEquals(newOccurredAt, updated.outLeg.occurredAt)
+            assertEquals(newDate, updated.inLeg.financialDate)
+            assertEquals(newOccurredAt, updated.inLeg.occurredAt)
+            assertEquals(destinationId, updated.outLeg.accountId)
+            assertEquals(liabilityAccountId, updated.inLeg.accountId)
+            assertEquals(-10_000L, updated.outLeg.accountDeltaMinor)
+            assertEquals(10_000L, updated.inLeg.accountDeltaMinor)
+            assertNull(updated.exchangeFact)
+            assertEquals(100_000L, rawBalance(env, sourceId))
+            assertEquals(10_000L, rawBalance(env, destinationId))
+            assertEquals(-5_000L, rawBalance(env, liabilityAccountId))
+        }
+
+    @Test
+    fun update_transfer_transitions_same_and_cross_currency_modes_atomically() =
+        runSynchronousSuspend {
+            val env = Fixture()
+            env.seedBalance(sourceId, 100_000L, inrId)
+            env.seedBalance(destinationId, 50_000L, inrId)
+            env.seedBalance(usdAccountId, 1_000L, usdId)
+            env.clock.nowValues.addLast(EpochMillis(1_000L))
+            env.clock.nowValues.addLast(EpochMillis(2_000L))
+            env.clock.nowValues.addLast(EpochMillis(3_000L))
+
+            val created =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(25_000L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            assertNull(created.exchangeFact)
+
+            // Same -> Cross currency creates exchange fact and keeps pair/leg IDs
+            val rate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("0.012")).value
+            val cross =
+                assertIs<AppResult.Success<UpdatedTransfer>>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = sourceId,
+                            destinationAccountId = usdAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyByRate(
+                                    sourceAmount = MoneyAmount(20_000L, inr.code),
+                                    destinationCurrency = usd.code,
+                                    rate = rate,
+                                ),
+                            financialDate = selectedDate,
+                            expectedUpdatedAt = created.pair.updatedAt,
+                        ),
+                    ),
+                ).value
+            assertEquals(created.transferPairId, cross.transferPairId)
+            assertEquals(created.outTransactionId, cross.outTransactionId)
+            assertEquals(created.inTransactionId, cross.inTransactionId)
+            assertNotNull(cross.exchangeFact)
+            assertEquals(240L, cross.inLeg.enteredMinorUnits)
+            assertEquals(80_000L, rawBalance(env, sourceId))
+            assertEquals(50_000L, rawBalance(env, destinationId))
+            assertEquals(1_240L, rawBalance(env, usdAccountId))
+
+            // Cross -> Same currency removes exchange fact and restores same-currency legs
+            val sameAgain =
+                assertIs<AppResult.Success<UpdatedTransfer>>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(15_000L, inr.code)),
+                            financialDate = selectedDate,
+                            expectedUpdatedAt = cross.updatedAt,
+                        ),
+                    ),
+                ).value
+            assertEquals(created.transferPairId, sameAgain.transferPairId)
+            assertEquals(created.outTransactionId, sameAgain.outTransactionId)
+            assertEquals(created.inTransactionId, sameAgain.inTransactionId)
+            assertNull(sameAgain.exchangeFact)
+            assertEquals(85_000L, rawBalance(env, sourceId))
+            assertEquals(65_000L, rawBalance(env, destinationId))
+            assertEquals(1_000L, rawBalance(env, usdAccountId))
+        }
+
+    @Test
+    fun update_transfer_rejects_invalid_stale_and_injected_failures_without_mutating_original() =
+        runSynchronousSuspend {
+            val env =
+                Fixture(
+                    injectBetweenLegUpdatesFailure = AppError.StorageFailure("transfer.replacePair", "disk full"),
+                )
+            env.seedBalance(sourceId, 100_000L, inrId)
+            env.seedBalance(destinationId, 20_000L, inrId)
+            env.clock.nowValues.addLast(EpochMillis(1_000L))
+            env.clock.nowValues.addLast(EpochMillis(2_000L))
+
+            val created =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(10_000L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            val beforeSnapshot =
+                assertIs<AppResult.Success<PersistedTransfer?>>(
+                    env.transfers.getPair(created.transferPairId),
+                ).value
+
+            // Missing pair
+            val missing =
+                assertIs<AppResult.Failure>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = TransferPairId.fromTrusted("90000000-0000-4000-8000-000000000999"),
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(5_000L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                )
+            assertIs<AppError.NotFound>(missing.error)
+
+            // Invalid zero amount
+            val invalidAmount =
+                assertIs<AppResult.Failure>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(0L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                )
+            assertIs<AppError.Validation>(invalidAmount.error)
+
+            // Same account
+            val sameAccount =
+                assertIs<AppResult.Failure>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = sourceId,
+                            destinationAccountId = sourceId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(5_000L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                )
+            assertIs<AppError.Validation>(sameAccount.error)
+
+            // Archived account
+            val archived =
+                assertIs<AppResult.Failure>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = sourceId,
+                            destinationAccountId = archivedAccountId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(5_000L, inr.code)),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                )
+            assertIs<AppError.Validation>(archived.error)
+
+            // Stale expectedUpdatedAt
+            val stale =
+                assertIs<AppResult.Failure>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(5_000L, inr.code)),
+                            financialDate = selectedDate,
+                            expectedUpdatedAt = EpochMillis(999L),
+                        ),
+                    ),
+                )
+            assertIs<AppError.Conflict>(stale.error)
+
+            // Injected failure between leg updates rolls back entire aggregate
+            val injected =
+                assertIs<AppResult.Failure>(
+                    env.service.updateTransfer(
+                        UpdateTransferCommand(
+                            transferPairId = created.transferPairId,
+                            sourceAccountId = sourceId,
+                            destinationAccountId = destinationId,
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(40_000L, inr.code)),
+                            financialDate = selectedDate,
+                            expectedUpdatedAt = created.pair.updatedAt,
+                        ),
+                    ),
+                )
+            assertIs<AppError.StorageFailure>(injected.error)
+
+            assertEquals(
+                beforeSnapshot,
+                assertIs<AppResult.Success<PersistedTransfer?>>(env.transfers.getPair(created.transferPairId)).value,
+            )
+            assertEquals(90_000L, rawBalance(env, sourceId))
+            assertEquals(30_000L, rawBalance(env, destinationId))
+        }
+
     private suspend fun rawBalance(
         env: Fixture,
         accountId: AccountId,
@@ -1033,6 +1298,8 @@ class TransferServiceTest {
         extraAccounts: List<Account> = emptyList(),
         fixedIds: List<String>? = null,
         insertFailure: AppError? = null,
+        replaceFailure: AppError? = null,
+        injectBetweenLegUpdatesFailure: AppError? = null,
     ) {
         private val accountMap =
             (
@@ -1058,7 +1325,7 @@ class TransferServiceTest {
 
         val idGenerator = SequenceIdGenerator(fixedIds)
         val clock = RecordingClock()
-        val transfers = FakeTransferRepository(insertFailure)
+        val transfers = FakeTransferRepository(insertFailure, replaceFailure, injectBetweenLegUpdatesFailure)
 
         private val accounts =
             object : AccountReadRepository {
@@ -1179,10 +1446,13 @@ class TransferServiceTest {
 
     private class FakeTransferRepository(
         private val insertFailure: AppError? = null,
+        private val replaceFailure: AppError? = null,
+        private val injectBetweenLegUpdatesFailure: AppError? = null,
     ) : TransferRepository {
         val pairs = linkedMapOf<TransferPairId, TransferPair>()
         val records = linkedMapOf<TransactionId, TransactionRecord>()
         var insertAttempts: Int = 0
+        var replaceAttempts: Int = 0
 
         override suspend fun insertPair(
             pair: TransferPair,
@@ -1197,6 +1467,50 @@ class TransferServiceTest {
             records[outLeg.id] = outLeg
             records[inLeg.id] = inLeg
             return AppResult.Success(Unit)
+        }
+
+        override suspend fun replacePair(
+            pair: TransferPair,
+            outLeg: TransactionRecord,
+            inLeg: TransactionRecord,
+            expectedUpdatedAt: EpochMillis?,
+        ): AppResult<PersistedTransfer> {
+            replaceAttempts++
+            val validation = pair.validateLegs(outLeg, inLeg)
+            if (validation is AppResult.Failure) return validation
+            val existingPair =
+                pairs[pair.id]
+                    ?: return AppResult.Failure(
+                        AppError.NotFound(
+                            entityKind = "TransferPair",
+                            identifier = pair.id.value,
+                            message = "Transfer '${pair.id.value}' does not exist.",
+                        ),
+                    )
+            if (expectedUpdatedAt != null && existingPair.updatedAt != expectedUpdatedAt) {
+                return AppResult.Failure(
+                    AppError.Conflict(
+                        reason = "stale_transfer_pair",
+                        message = "Transfer '${pair.id.value}' changed after it was loaded.",
+                    ),
+                )
+            }
+            if (replaceFailure != null) {
+                return AppResult.Failure(replaceFailure)
+            }
+            val snapshotPairs = LinkedHashMap(pairs)
+            val snapshotRecords = LinkedHashMap(records)
+            records[outLeg.id] = outLeg
+            if (injectBetweenLegUpdatesFailure != null) {
+                pairs.clear()
+                pairs.putAll(snapshotPairs)
+                records.clear()
+                records.putAll(snapshotRecords)
+                return AppResult.Failure(injectBetweenLegUpdatesFailure)
+            }
+            records[inLeg.id] = inLeg
+            pairs[pair.id] = pair
+            return AppResult.Success(PersistedTransfer(pair, outLeg, inLeg))
         }
 
         override suspend fun getPair(id: TransferPairId): AppResult<PersistedTransfer?> {

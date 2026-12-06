@@ -26,6 +26,8 @@ import io.github.tks18.pfetl.household.feature.transactions.application.CreateTr
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.TransferAmountSpec
+import io.github.tks18.pfetl.household.feature.transactions.application.UpdateTransferCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.UpdatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
@@ -308,6 +310,94 @@ class JvmTransferServiceIntegrationTest {
                 )
                 assertEquals(
                     118L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(usdAccountId),
+                    ).value.rawBalance.minorUnits,
+                )
+
+                // Now test atomic updateTransfer end-to-end against real SQLite:
+                // Edit same-currency transfer -> cross-currency, preserving pair/leg IDs and updating balances.
+                val editedCross =
+                    assertIs<AppResult.Success<UpdatedTransfer>>(
+                        session.transferService.updateTransfer(
+                            UpdateTransferCommand(
+                                transferPairId = created.transferPairId,
+                                sourceAccountId = checkingId,
+                                destinationAccountId = usdAccountId,
+                                amountSpec =
+                                    TransferAmountSpec.CrossCurrencyAmounts(
+                                        sourceAmount = MoneyAmount(20_000L, inr),
+                                        destinationAmount = MoneyAmount(240L, usd),
+                                    ),
+                                financialDate = HouseholdDate(2026, 2, 8),
+                                occurredAt = EpochMillis(222_222L),
+                                expectedUpdatedAt = created.pair.updatedAt,
+                            ),
+                        ),
+                    ).value
+                assertEquals(created.transferPairId, editedCross.transferPairId)
+                assertEquals(created.outTransactionId, editedCross.outTransactionId)
+                assertEquals(created.inTransactionId, editedCross.inTransactionId)
+                assertEquals(2L, scalar(driver, "SELECT COUNT(*) FROM transfer_pair"))
+                assertEquals(6L, scalar(driver, "SELECT COUNT(*) FROM transaction_record"))
+                assertEquals(
+                    70_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(checkingId),
+                    ).value.rawBalance.minorUnits,
+                )
+                assertEquals(
+                    -20_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(cardId),
+                    ).value.rawBalance.minorUnits,
+                )
+                assertEquals(
+                    358L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(usdAccountId),
+                    ).value.rawBalance.minorUnits,
+                )
+
+                // Inject failure during transfer_pair UPDATE and verify full rollback.
+                driver.execute(
+                    null,
+                    """
+                    CREATE TRIGGER abort_transfer_update BEFORE UPDATE ON transfer_pair
+                    BEGIN
+                        SELECT RAISE(ABORT, 'forced update rollback');
+                    END;
+                    """.trimIndent(),
+                    0,
+                )
+                val failedEdit =
+                    assertIs<AppResult.Failure>(
+                        session.transferService.updateTransfer(
+                            UpdateTransferCommand(
+                                transferPairId = created.transferPairId,
+                                sourceAccountId = checkingId,
+                                destinationAccountId = cardId,
+                                amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(5_000L, inr)),
+                                financialDate = HouseholdDate(2026, 2, 9),
+                                expectedUpdatedAt = editedCross.updatedAt,
+                            ),
+                        ),
+                    )
+                assertIs<AppError.StorageFailure>(failedEdit.error)
+                assertEquals(
+                    PersistedTransfer(editedCross.pair, editedCross.outLeg, editedCross.inLeg),
+                    assertIs<AppResult.Success<PersistedTransfer?>>(
+                        session.transfers.getPair(created.transferPairId),
+                    ).value,
+                )
+                assertEquals(
+                    70_000L,
+                    assertIs<AppResult.Success<AccountPosition>>(
+                        session.accountBalances.getPosition(checkingId),
+                    ).value.rawBalance.minorUnits,
+                )
+                assertEquals(
+                    358L,
                     assertIs<AppResult.Success<AccountPosition>>(
                         session.accountBalances.getPosition(usdAccountId),
                     ).value.rawBalance.minorUnits,

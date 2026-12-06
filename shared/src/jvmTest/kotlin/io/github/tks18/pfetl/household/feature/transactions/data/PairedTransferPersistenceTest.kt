@@ -600,6 +600,162 @@ class PairedTransferPersistenceTest {
         assertNull(success(session.transfers.getPair(pairId)))
     }
 
+    @Test
+    fun replace_pair_updates_atomically_transitions_currency_modes_preserves_ids_and_rolls_back_on_trigger() =
+        withFreshDatabase { driver, session ->
+            val income =
+                record(testId("000000000020"), TransactionKind.INCOME, source, 10_000L, 10_000L)
+                    .copy(categoryId = incomeCategory)
+            val expense =
+                record(testId("000000000021"), TransactionKind.EXPENSE, source, 1_000L, -1_000L)
+                    .copy(categoryId = expenseCategory)
+            val opening = record(testId("000000000022"), TransactionKind.OPENING_BALANCE, destination, 500L, 500L)
+            success(session.transactions.insert(income))
+            success(session.transactions.insert(expense))
+            success(session.transactions.insertOpeningBalance(opening))
+
+            success(session.transfers.insertPair(pair, outLeg, inLeg))
+            assertEquals(8_000L, rawBalance(session, source))
+            assertEquals(1_500L, rawBalance(session, destination))
+
+            // 1. Same -> Cross currency with updated accounts/date/amount preserves IDs and createdAt
+            val editTime1 = EpochMillis(2_000L)
+            val newDate = HouseholdDate(2026, 1, 5)
+            val fxFact =
+                TransferExchangeFact(
+                    transferPairId = pairId,
+                    sourceCurrencyId = inrId,
+                    destinationCurrencyId = usdId,
+                    sourceAmount = MoneyAmount(2_500L, inrCode),
+                    destinationAmount = MoneyAmount(30L, usdCode),
+                    exactRate = ExactRate(12L, 3),
+                    rateDirection = RateDirection.DIRECT,
+                    derivation = TransferExchangeDerivation.EXPLICIT_AMOUNTS,
+                    roundingMode = ExactRoundingMode.HALF_UP,
+                    roundingDeltaMinor = 0L,
+                )
+            val editedPair1 = pair.copy(updatedAt = editTime1, exchangeFact = fxFact)
+            val editedOut1 =
+                outLeg.copy(
+                    financialDate = newDate,
+                    occurredAt = EpochMillis(55_000L),
+                    enteredMinorUnits = 2_500L,
+                    accountDeltaMinor = -2_500L,
+                    updatedAt = editTime1,
+                )
+            val editedIn1 =
+                inLeg.copy(
+                    financialDate = newDate,
+                    occurredAt = EpochMillis(55_000L),
+                    accountId = usdAccount,
+                    currencyId = usdId,
+                    enteredMinorUnits = 30L,
+                    accountDeltaMinor = 30L,
+                    updatedAt = editTime1,
+                )
+            val replaced1 =
+                success(
+                    session.transfers.replacePair(
+                        pair = editedPair1,
+                        outLeg = editedOut1,
+                        inLeg = editedIn1,
+                        expectedUpdatedAt = now,
+                    ),
+                )
+            assertEquals(PersistedTransfer(editedPair1, editedOut1, editedIn1), replaced1)
+            assertEquals(replaced1, success(session.transfers.getPair(pairId)))
+            assertEquals(1L, scalar(driver, "SELECT COUNT(*) FROM transfer_pair"))
+            assertEquals(6_500L, rawBalance(session, source))
+            assertEquals(500L, rawBalance(session, destination))
+            assertEquals(30L, rawBalance(session, usdAccount))
+
+            // Stale expectedUpdatedAt is rejected without mutating DB
+            assertIs<AppError.Conflict>(
+                failure(
+                    session.transfers.replacePair(
+                        pair = editedPair1.copy(updatedAt = EpochMillis(3_000L)),
+                        outLeg = editedOut1.copy(updatedAt = EpochMillis(3_000L)),
+                        inLeg = editedIn1.copy(updatedAt = EpochMillis(3_000L)),
+                        expectedUpdatedAt = now,
+                    ),
+                ),
+            )
+
+            // 2. Cross -> Same currency atomically removes FX fact and updates balances
+            val editTime2 = EpochMillis(3_000L)
+            val editedPair2 = pair.copy(updatedAt = editTime2, exchangeFact = null)
+            val editedOut2 =
+                outLeg.copy(
+                    accountId = destination,
+                    enteredMinorUnits = 200L,
+                    accountDeltaMinor = -200L,
+                    updatedAt = editTime2,
+                )
+            val editedIn2 =
+                inLeg.copy(
+                    accountId = source,
+                    enteredMinorUnits = 200L,
+                    accountDeltaMinor = 200L,
+                    updatedAt = editTime2,
+                )
+            val replaced2 =
+                success(
+                    session.transfers.replacePair(
+                        pair = editedPair2,
+                        outLeg = editedOut2,
+                        inLeg = editedIn2,
+                        expectedUpdatedAt = editTime1,
+                    ),
+                )
+            assertNull(replaced2.exchangeFact)
+            assertEquals(PersistedTransfer(editedPair2, editedOut2, editedIn2), replaced2)
+            assertEquals(9_200L, rawBalance(session, source))
+            assertEquals(300L, rawBalance(session, destination))
+            assertEquals(0L, rawBalance(session, usdAccount))
+            assertEquals(10_000L, postedTotal(driver, TransactionKind.INCOME))
+            assertEquals(1_000L, postedTotal(driver, TransactionKind.EXPENSE))
+            assertEquals(500L, postedTotal(driver, TransactionKind.OPENING_BALANCE))
+
+            // 3. Injected failure on transfer_pair UPDATE rolls back both leg updates
+            driver.execute(
+                null,
+                """
+                CREATE TRIGGER abort_transfer_pair_update BEFORE UPDATE ON transfer_pair
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced transfer update rollback');
+                END;
+                """.trimIndent(),
+                0,
+            )
+            val editTime3 = EpochMillis(4_000L)
+            val aborted =
+                failure(
+                    session.transfers.replacePair(
+                        pair = editedPair2.copy(updatedAt = editTime3),
+                        outLeg =
+                            editedOut2.copy(
+                                enteredMinorUnits = 999L,
+                                accountDeltaMinor = -999L,
+                                updatedAt = editTime3,
+                            ),
+                        inLeg =
+                            editedIn2.copy(
+                                enteredMinorUnits = 999L,
+                                accountDeltaMinor = 999L,
+                                updatedAt = editTime3,
+                            ),
+                        expectedUpdatedAt = editTime2,
+                    ),
+                )
+            assertIs<AppError.StorageFailure>(aborted)
+            assertEquals(
+                PersistedTransfer(editedPair2, editedOut2, editedIn2),
+                success(session.transfers.getPair(pairId)),
+            )
+            assertEquals(9_200L, rawBalance(session, source))
+            assertEquals(300L, rawBalance(session, destination))
+        }
+
     private fun withFreshDatabase(block: suspend (SqlDriver, TransactionWriteSession) -> Unit) {
         runBlocking {
             openDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
