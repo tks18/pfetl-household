@@ -1,0 +1,45 @@
+CREATE TABLE account_transfer_expense_policy (
+    account_id TEXT NOT NULL PRIMARY KEY REFERENCES account(account_id) ON DELETE RESTRICT,
+    purpose TEXT NOT NULL CHECK(purpose IN ('SAVINGS', 'INVESTMENT', 'INSURANCE', 'LOAN')),
+    enabled INTEGER NOT NULL CHECK(enabled IN (0, 1))
+);
+
+selectPolicy:
+SELECT purpose, enabled FROM account_transfer_expense_policy WHERE account_id = :accountId;
+
+savePolicy:
+INSERT OR REPLACE INTO account_transfer_expense_policy(account_id, purpose, enabled)
+VALUES (:accountId, :purpose, :enabled);
+
+-- Keep expense facts and transfer classifications distinct and group by source currency.
+-- The companion leg must still be posted. Fee expenses contribute only to expense_minor.
+selectExpenseTotals:
+SELECT currency.code AS currency_code,
+       CAST(SUM(expense_minor) AS INTEGER) AS expense_minor,
+       CAST(SUM(transfer_minor) AS INTEGER) AS transfer_minor
+FROM (
+    SELECT expense.currency_id, expense.entered_minor_units AS expense_minor, 0 AS transfer_minor
+    FROM transaction_record AS expense
+    WHERE expense.kind = 'EXPENSE'
+      AND expense.status = 'POSTED'
+      AND expense.financial_date BETWEEN :startDate AND :endDate
+    UNION ALL
+    SELECT outgoing.currency_id, 0 AS expense_minor, outgoing.entered_minor_units AS transfer_minor
+    FROM transfer_pair AS pair
+    JOIN transaction_record AS outgoing ON outgoing.transaction_id = pair.transfer_out_transaction_id
+    JOIN transaction_record AS incoming ON incoming.transaction_id = pair.transfer_in_transaction_id
+    JOIN account AS destination ON destination.account_id = incoming.account_id
+    JOIN account_transfer_expense_policy AS policy ON policy.account_id = destination.account_id
+    WHERE outgoing.status = 'POSTED'
+      AND incoming.status = 'POSTED'
+      AND outgoing.financial_date BETWEEN :startDate AND :endDate
+      AND policy.enabled = 1
+      AND destination.behavior = 'STANDARD'
+      AND (
+          (policy.purpose = 'LOAN' AND destination.classification = 'LIABILITY')
+          OR (policy.purpose <> 'LOAN' AND destination.classification = 'ASSET')
+      )
+) AS amounts
+JOIN currency ON currency.currency_id = amounts.currency_id
+GROUP BY currency.code
+ORDER BY currency.code;
