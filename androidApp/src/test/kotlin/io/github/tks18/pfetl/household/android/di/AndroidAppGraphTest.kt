@@ -41,6 +41,7 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKi
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
@@ -869,6 +870,74 @@ class AndroidAppGraphTest {
             assertEquals(1, viewModel.uiState.value.formRevision)
         } finally {
             store.clear()
+        }
+
+        // Now load the persisted transfer in Edit mode through AndroidAppGraph and verify atomic update
+        val savedPairId: TransferPairId
+        val initialOutId: String
+        val initialInId: String
+        (graph.openTransactionSession() as AppResult.Success).value.use { session ->
+            runBlocking {
+                // Locate the persisted transfer pair id from SQLite via TransactionWriteSession
+                session.accountBalances.getRawBalance(usdAccountId).let { bal ->
+                    assertTrue(bal is AppResult.Success)
+                }
+            }
+            savedPairId =
+                appContext
+                    .openOrCreateDatabase(DatabaseKind.HOUSEHOLD.fileName, android.content.Context.MODE_PRIVATE, null)
+                    .use { db ->
+                        db
+                            .rawQuery(
+                                "SELECT transfer_pair_id, transfer_out_transaction_id, transfer_in_transaction_id " +
+                                    "FROM transfer_pair LIMIT 1",
+                                null,
+                            ).use { cursor ->
+                                assertTrue(cursor.moveToFirst())
+                                initialOutId = cursor.getString(1)
+                                initialInId = cursor.getString(2)
+                                TransferPairId.fromTrusted(cursor.getString(0))
+                            }
+                    }
+        }
+
+        val editStore = ViewModelStore()
+        try {
+            val editVm =
+                ViewModelProvider(
+                    editStore,
+                    graph.createTransferEntryViewModelFactory(editingPairId = savedPairId),
+                )[TransferEntryViewModel::class.java]
+            val editDeadline = System.currentTimeMillis() + 5_000L
+            while (editVm.uiState.value.isLoading && System.currentTimeMillis() < editDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertTrue(editVm.uiState.value.isEditMode)
+            assertEquals("10.00", editVm.uiState.value.amountText)
+            assertEquals("85", editVm.uiState.value.exchangeRateText)
+
+            editVm.onAction(TransferEntryAction.SourceAmountChanged("15.00"))
+            editVm.onAction(TransferEntryAction.Save)
+            val saveEditDeadline = System.currentTimeMillis() + 5_000L
+            while (editVm.uiState.value.isSaving && System.currentTimeMillis() < saveEditDeadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10L)
+            }
+            assertFalse(editVm.uiState.value.isSaving)
+            assertEquals(null, editVm.uiState.value.submissionError)
+        } finally {
+            editStore.clear()
+        }
+
+        (graph.openTransactionSession() as AppResult.Success).value.use { session ->
+            runBlocking {
+                val persisted = requireNotNull((session.transfers.getPair(savedPairId) as AppResult.Success).value)
+                assertEquals(initialOutId, persisted.outLeg.id.value)
+                assertEquals(initialInId, persisted.inLeg.id.value)
+                assertEquals(1_500L, persisted.outLeg.enteredMinorUnits)
+                assertEquals(127_500L, persisted.inLeg.enteredMinorUnits)
+            }
         }
     }
 
