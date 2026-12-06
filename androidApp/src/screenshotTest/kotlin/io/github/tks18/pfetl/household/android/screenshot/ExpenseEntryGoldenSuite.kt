@@ -16,6 +16,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import io.github.tks18.pfetl.household.android.debug.DemoLedgerContent
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencyOption
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxInputMode
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseAccountOption
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseCategoryOption
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseEntryOptions
@@ -24,6 +26,7 @@ import io.github.tks18.pfetl.household.android.feature.transactions.expense.Expe
 import io.github.tks18.pfetl.household.android.ui.presentation.MoneyParseErrorReason
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
+import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.foundation.time.LocalWallTime
@@ -46,6 +49,28 @@ private object ExpenseGoldenFixtures {
             parentName = "Household",
         )
     val options = ExpenseEntryOptions(listOf(account), listOf(category))
+    val multiCurrencyOptions =
+        ExpenseEntryOptions(
+            accounts = listOf(account),
+            categories = listOf(category),
+            currencies =
+                listOf(
+                    TransactionCurrencyOption(
+                        id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001"),
+                        code = CurrencyCode.fromTrusted("INR"),
+                        name = "Indian Rupee",
+                        symbol = "₹",
+                        decimalScale = 2,
+                    ),
+                    TransactionCurrencyOption(
+                        id = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002"),
+                        code = CurrencyCode.fromTrusted("USD"),
+                        name = "US Dollar",
+                        symbol = "$",
+                        decimalScale = 2,
+                    ),
+                ),
+        )
 
     val valid =
         ExpenseEntryUiState(
@@ -56,6 +81,26 @@ private object ExpenseGoldenFixtures {
             occurredTime = LocalWallTime(hour = 9, minute = 30),
             options = options,
             isLoading = false,
+        )
+
+    val crossCurrencySettled =
+        valid.copy(
+            amountText = "50.00",
+            selectedCurrencyCode = CurrencyCode.fromTrusted("USD"),
+            currencyOverriddenByUser = true,
+            fxInputMode = TransactionFxInputMode.SETTLED_AMOUNT,
+            settledAmountText = "4275.00",
+            options = multiCurrencyOptions,
+        )
+
+    val crossCurrencyRate =
+        valid.copy(
+            amountText = "50.00",
+            selectedCurrencyCode = CurrencyCode.fromTrusted("USD"),
+            currencyOverriddenByUser = true,
+            fxInputMode = TransactionFxInputMode.EXCHANGE_RATE,
+            exchangeRateText = "85.50",
+            options = multiCurrencyOptions,
         )
 }
 
@@ -210,4 +255,43 @@ fun ExpenseEntryKeyboardInsetGoldenTest() {
             }
         }
     }
+}
+
+@PreviewTest
+@Preview(name = "Expense FX Light", showBackground = true, widthDp = 360, heightDp = 1120)
+@Composable
+fun ExpenseFxLightGoldenTest() {
+    ExpenseGolden(
+        ExpenseGoldenFixtures.crossCurrencySettled,
+    )
+}
+
+@PreviewTest
+@Preview(
+    name = "Expense FX Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 1120,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+fun ExpenseFxDarkGoldenTest() {
+    ExpenseGolden(
+        ExpenseGoldenFixtures.crossCurrencyRate,
+    )
+}
+
+@PreviewTest
+@Preview(
+    name = "Expense FX Large",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 1600,
+    fontScale = 2f,
+)
+@Composable
+fun ExpenseFxLargeGoldenTest() {
+    ExpenseGolden(
+        ExpenseGoldenFixtures.crossCurrencySettled,
+    )
 }

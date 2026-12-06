@@ -19,6 +19,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import io.github.tks18.pfetl.household.android.debug.DemoLedgerContent
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencyOption
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxInputMode
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeAccountOption
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeAmountError
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeCategoryOption
@@ -88,6 +90,23 @@ private object IncomeEntryGoldenFixtures {
 
     val standardAccounts = listOf(checkingAccount, longAccount)
     val standardCategories = listOf(salaryCategory, bonusCategory, longCategory)
+    val standardCurrencies =
+        listOf(
+            TransactionCurrencyOption(
+                id = checkingAccount.currencyId,
+                code = checkingAccount.currencyCode,
+                name = "Indian Rupee",
+                symbol = checkingAccount.currencySymbol,
+                decimalScale = checkingAccount.decimalScale,
+            ),
+            TransactionCurrencyOption(
+                id = longAccount.currencyId,
+                code = longAccount.currencyCode,
+                name = "US Dollar",
+                symbol = longAccount.currencySymbol,
+                decimalScale = longAccount.decimalScale,
+            ),
+        )
 
     fun validState(): IncomeEntryUiState =
         IncomeEntryUiState(
@@ -101,6 +120,26 @@ private object IncomeEntryGoldenFixtures {
             isLoading = false,
             availableAccounts = standardAccounts,
             availableCategories = standardCategories,
+        )
+
+    fun crossCurrencySettledState(): IncomeEntryUiState =
+        validState().copy(
+            amountText = "100.00",
+            selectedCurrencyCode = longAccount.currencyCode,
+            currencyOverriddenByUser = true,
+            fxInputMode = TransactionFxInputMode.SETTLED_AMOUNT,
+            settledAmountText = "8550.00",
+            availableCurrencies = standardCurrencies,
+        )
+
+    fun crossCurrencyRateState(): IncomeEntryUiState =
+        validState().copy(
+            amountText = "100.00",
+            selectedCurrencyCode = longAccount.currencyCode,
+            currencyOverriddenByUser = true,
+            fxInputMode = TransactionFxInputMode.EXCHANGE_RATE,
+            exchangeRateText = "85.50",
+            availableCurrencies = standardCurrencies,
         )
 }
 
@@ -352,5 +391,53 @@ fun IncomeEntryKeyboardVisibleGoldenTest() {
                 }
             }
         }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Income FX Light", showBackground = true, widthDp = 360, heightDp = 1080)
+@Composable
+fun IncomeFxLightGoldenTest() {
+    HouseholdGoldenSurface {
+        IncomeEntryScreen(
+            uiState = IncomeEntryGoldenFixtures.crossCurrencySettledState(),
+            onAction = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(
+    name = "Income FX Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 1080,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+fun IncomeFxDarkGoldenTest() {
+    HouseholdGoldenSurface {
+        IncomeEntryScreen(
+            uiState = IncomeEntryGoldenFixtures.crossCurrencyRateState(),
+            onAction = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(
+    name = "Income FX 2x",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 1600,
+    fontScale = 2.0f,
+)
+@Composable
+fun IncomeFx2xFontGoldenTest() {
+    HouseholdGoldenSurface {
+        IncomeEntryScreen(
+            uiState = IncomeEntryGoldenFixtures.crossCurrencySettledState(),
+            onAction = {},
+        )
     }
 }
