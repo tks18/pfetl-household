@@ -347,4 +347,12 @@
     <string name="transfer_entry_discard_body">The transfer details you entered will be lost if you leave.</string>
     <string name="transfer_entry_discard">Discard</string>
     <string name="transfer_entry_keep_editing">Keep editing</string>
+    <string name="transfer_entry_edit_title">Edit transfer</string>
+    <string name="transfer_entry_edit_loading">Loading transfer…</string>
+    <string name="transfer_entry_edit_load_failed">Unable to load transfer</string>
+    <string name="transfer_entry_save_changes">Save changes</string>
+    <string name="transfer_entry_edit_discard_title">Discard changes?</string>
+    <string name="transfer_entry_edit_discard_body">Your unsaved edits to this transfer will be lost if you leave now.</string>
+    <string name="transfer_entry_edit_not_found">This transfer could not be found.</string>
+    <string name="transactions_edit_transfer_cta">Edit</string>
 </resources>

@@ -103,7 +103,10 @@ internal fun TransferEntryScreen(
     }
 
     TransactionEntryScaffold(
-        title = stringResource(R.string.transfer_entry_title),
+        title =
+            stringResource(
+                if (uiState.isEditMode) R.string.transfer_entry_edit_title else R.string.transfer_entry_title,
+            ),
         backDescription = stringResource(R.string.transfer_entry_navigate_back),
         tag = "transfer_entry",
         isSaving = uiState.isSaving,
@@ -131,10 +134,19 @@ internal fun TransferEntryScreen(
             ) {
                 when {
                     uiState.options == null && uiState.isLoading ->
-                        HouseholdLoadingState(message = stringResource(R.string.transfer_entry_loading))
+                        HouseholdLoadingState(
+                            message =
+                                stringResource(
+                                    if (uiState.isEditMode) {
+                                        R.string.transfer_entry_edit_loading
+                                    } else {
+                                        R.string.transfer_entry_loading
+                                    },
+                                ),
+                        )
 
                     uiState.options == null && uiState.loadError != null ->
-                        TransferLoadError(uiState.loadError, onAction)
+                        TransferLoadError(uiState.loadError, uiState.isEditMode, onAction)
 
                     uiState.options?.hasPrerequisites != true && !uiState.hasUnsavedChanges ->
                         HouseholdEmptyState(
@@ -155,11 +167,28 @@ internal fun TransferEntryScreen(
             onDismissRequest = { onAction(TransferEntryAction.KeepEditing) },
             title = {
                 Text(
-                    text = stringResource(R.string.transfer_entry_discard_title),
+                    text =
+                        stringResource(
+                            if (uiState.isEditMode) {
+                                R.string.transfer_entry_edit_discard_title
+                            } else {
+                                R.string.transfer_entry_discard_title
+                            },
+                        ),
                     modifier = Modifier.householdHeading(),
                 )
             },
-            text = { Text(stringResource(R.string.transfer_entry_discard_body)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (uiState.isEditMode) {
+                            R.string.transfer_entry_edit_discard_body
+                        } else {
+                            R.string.transfer_entry_discard_body
+                        },
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = { onAction(TransferEntryAction.DiscardConfirmed) },
@@ -196,7 +225,7 @@ private fun TransferEntryForm(
             onValueChanged = { text -> onAction(TransferEntryAction.SourceAmountChanged(text)) },
         )
 
-    state.loadError?.let { TransferLoadError(it, onAction) }
+    state.loadError?.let { TransferLoadError(it, state.isEditMode, onAction) }
     state.submissionError?.let { TransferSubmissionError(it) }
 
     DirectionalAccountPairCard(
@@ -270,7 +299,11 @@ private fun TransferEntryForm(
     TransactionEntryActions(
         saveLabel =
             stringResource(
-                if (state.isSaving) R.string.transfer_entry_saving else R.string.transfer_entry_save,
+                when {
+                    state.isSaving -> R.string.transfer_entry_saving
+                    state.isEditMode -> R.string.transfer_entry_save_changes
+                    else -> R.string.transfer_entry_save
+                },
             ),
         continueLabel = stringResource(R.string.transfer_entry_save_continue),
         tag = "transfer_entry",
@@ -286,6 +319,7 @@ private fun TransferEntryForm(
             onAction(TransferEntryAction.SourceAmountChanged(amountFieldState.text.toString()))
             onAction(TransferEntryAction.SaveAndContinue)
         },
+        showContinue = !state.isEditMode,
     )
 }
 
@@ -1043,10 +1077,14 @@ private fun TransferDateAndTimeFields(
 @Composable
 private fun TransferLoadError(
     error: String,
+    isEditMode: Boolean,
     onAction: (TransferEntryAction) -> Unit,
 ) {
     HouseholdErrorState(
-        title = stringResource(R.string.transfer_entry_load_failed),
+        title =
+            stringResource(
+                if (isEditMode) R.string.transfer_entry_edit_load_failed else R.string.transfer_entry_load_failed,
+            ),
         message = error,
         retryLabel = stringResource(R.string.transfer_entry_retry),
         onRetry = { onAction(TransferEntryAction.RetryLoad) },

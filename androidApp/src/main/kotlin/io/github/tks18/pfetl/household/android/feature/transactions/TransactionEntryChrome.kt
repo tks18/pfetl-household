@@ -105,6 +105,7 @@ internal fun TransactionEntryActions(
     onAccent: Color,
     onSave: () -> Unit,
     onContinue: () -> Unit,
+    showContinue: Boolean = true,
 ) {
     val spacing = HouseholdTheme.spacing
     val minTouchTarget = HouseholdTheme.dimensions.minTouchTarget
@@ -138,20 +139,24 @@ internal fun TransactionEntryActions(
             Text(continueLabel)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 320.dp * fontScale) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                save(Modifier.weight(1f))
-                saveAndContinue(Modifier)
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                save(Modifier.fillMaxWidth())
-                saveAndContinue(Modifier.fillMaxWidth())
+    if (!showContinue) {
+        save(Modifier.fillMaxWidth())
+    } else {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 320.dp * fontScale) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    save(Modifier.weight(1f))
+                    saveAndContinue(Modifier)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                    save(Modifier.fillMaxWidth())
+                    saveAndContinue(Modifier.fillMaxWidth())
+                }
             }
         }
     }

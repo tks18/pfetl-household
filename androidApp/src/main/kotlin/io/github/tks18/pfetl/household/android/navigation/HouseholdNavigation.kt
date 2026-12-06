@@ -33,6 +33,7 @@ import io.github.tks18.pfetl.household.android.feature.transactions.transfer.Tra
 import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferEntryViewModel
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -86,7 +87,8 @@ internal class HouseholdNavigationState(
 
     fun openExpenseEntry() = openTransactionEntry(HouseholdRoute.ExpenseEntry)
 
-    fun openTransferEntry() = openTransactionEntry(HouseholdRoute.TransferEntry)
+    fun openTransferEntry(transferPairId: TransferPairId? = null) =
+        openTransactionEntry(HouseholdRoute.TransferEntry(transferPairId?.value))
 
     private fun openTransactionEntry(route: HouseholdRoute) {
         currentDestination = TopLevelDestination.TRANSACTIONS
@@ -172,6 +174,15 @@ internal fun HouseholdNavDisplay(
                         navigationState.openTransferEntry()
                     },
                     showSavedTransferBanner = lastSavedTransferPairId != null,
+                    onEditSavedTransfer =
+                        lastSavedTransferPairId?.let { savedId ->
+                            {
+                                val parsed = TransferPairId.parse(savedId)
+                                if (parsed is AppResult.Success) {
+                                    navigationState.openTransferEntry(parsed.value)
+                                }
+                            }
+                        },
                 )
             }
             entry<HouseholdRoute.Accounts>(metadata = topLevelMetadata) {
@@ -197,10 +208,20 @@ internal fun HouseholdNavDisplay(
                     },
                 )
             }
-            entry<HouseholdRoute.TransferEntry> {
+            entry<HouseholdRoute.TransferEntry> { route ->
+                val rawPairId = route.transferPairId
+                val parsedPairResult = rawPairId?.let(TransferPairId::parse)
+                val editingPairId = (parsedPairResult as? AppResult.Success)?.value
+                val initialLoadError = (parsedPairResult as? AppResult.Failure)?.error?.message
                 val factory =
-                    remember(appGraph) {
-                        appGraph?.createTransferEntryViewModelFactory() ?: unavailableTransferFactory()
+                    remember(appGraph, rawPairId) {
+                        appGraph?.createTransferEntryViewModelFactory(
+                            editingPairId = editingPairId,
+                            initialLoadError = initialLoadError,
+                        ) ?: unavailableTransferFactory(
+                            editingPairId = editingPairId,
+                            initialLoadError = initialLoadError,
+                        )
                     }
                 TransferEntryRoute(
                     factory = factory,
@@ -272,12 +293,19 @@ private fun unavailableExpenseFactory(): ViewModelProvider.Factory =
         clock = shellPreviewClock,
     )
 
-private fun unavailableTransferFactory(): ViewModelProvider.Factory =
+private fun unavailableTransferFactory(
+    editingPairId: TransferPairId? = null,
+    initialLoadError: String? = null,
+): ViewModelProvider.Factory =
     TransferEntryViewModel.Factory(
         loadOptions = { unavailableEntrySession },
         lookupDirectRate = { _, _, _ -> unavailableEntrySession },
         createTransfer = { unavailableEntrySession },
         clock = shellPreviewClock,
+        editingPairId = editingPairId,
+        loadTransfer = { unavailableEntrySession },
+        updateTransfer = { unavailableEntrySession },
+        initialLoadError = initialLoadError,
     )
 
 private val unavailableEntrySession =
