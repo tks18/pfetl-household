@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.12](https://github.com/tks18/pfetl-household/compare/v0.2.11...v0.2.12) (2026-12-06)
+
+
+### Features 🔥
+
+* **android:** support edit mode in transfer entry viewmodel ([d48e92b](https://github.com/tks18/pfetl-household/commit/d48e92bda357d2475b6aecbd58dbca7a286a3110))
+* **android:** wire transfer edit UI, navigation, and DI graph ([4994d0f](https://github.com/tks18/pfetl-household/commit/4994d0f8a311b74a21ed554f0a323271df4b8a7a))
+* **transactions:** add atomic transfer pair replacement in sqlite ([b1bdc28](https://github.com/tks18/pfetl-household/commit/b1bdc280bb375f61abcb625613c4fc99adccf857))
+* **transactions:** add transfer update command and service ([9098d71](https://github.com/tks18/pfetl-household/commit/9098d71a3c9208cb83e94f124c8dba3106c62798))
+
+
+### Tests 🧪
+
+* **android:** add transfer edit UI, VM, graph, and golden tests ([34f213c](https://github.com/tks18/pfetl-household/commit/34f213cd454262bc91047b04840008572599f522))
+* **transactions:** add atomic transfer replacement coverage ([8f179f2](https://github.com/tks18/pfetl-household/commit/8f179f27fd28bf0157aa3e5fa6a83cbd1de22986))
+
+
+### Docs 📃
+
+* **plan:** mark phase 037 transfer editing complete ([e75ad9a](https://github.com/tks18/pfetl-household/commit/e75ad9aff74c4079dabd400b6a6ab529ce900f6b))
+
 ### [0.2.11](https://github.com/tks18/pfetl-household/compare/v0.2.10...v0.2.11) (2026-12-06)
 
 
