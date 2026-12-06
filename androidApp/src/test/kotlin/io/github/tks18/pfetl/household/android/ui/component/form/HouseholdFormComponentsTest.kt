@@ -379,13 +379,14 @@ class HouseholdFormComponentsTest {
     @Test
     fun formComponentsContainNoDomainImportsOrFloatingPointParsing() {
         val repoRoot = findRepositoryRoot()
-        val formDirs =
-            listOf(
-                File(repoRoot, "androidApp/src/main/kotlin/io/github/tks18/pfetl/household/android/ui/component/form"),
-                File(repoRoot, "androidApp/src/debug/kotlin/io/github/tks18/pfetl/household/android/debug"),
-            )
-        val files = formDirs.flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
-        assertTrue(files.isNotEmpty())
+        val sourceRoot = File(repoRoot, "androidApp/src")
+        val appPackage = "kotlin/io/github/tks18/pfetl/household/android"
+        val components = File(sourceRoot, "main/$appPackage/ui/component/form")
+        val harness = File(sourceRoot, "debug/$appPackage/debug/HouseholdFormHarness.kt")
+        val componentFiles = components.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(componentFiles.isNotEmpty())
+        assertTrue(harness.isFile)
+        val files = componentFiles + harness
 
         val forbiddenPatterns =
             listOf(
