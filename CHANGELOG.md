@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.7](https://github.com/tks18/pfetl-household/compare/v0.2.6...v0.2.7) (2026-12-06)
+
+
+### Features 🔥
+
+* **android:** add an isolated debug demo ledger ([e49d3fe](https://github.com/tks18/pfetl-household/commit/e49d3febee1390aadde897e08e32167a4d4843ac))
+
+
+### Tests 🧪
+
+* **android:** verify demo seeding, persistence, and reset ([931e92b](https://github.com/tks18/pfetl-household/commit/931e92bc91e958ca22450579cb712d45c87b4065))
+
+
+### Docs 📃
+
+* **plan:** add debug demo walkthroughs and retirement ([ff284cf](https://github.com/tks18/pfetl-household/commit/ff284cfda30861f047a1a035437f25bc2c41107d))
+
+
+### Bug Fixes 🛠
+
+* **expense:** align pickers and save display mode ([325bd4f](https://github.com/tks18/pfetl-household/commit/325bd4ff42a30c28447a35a313bd518801cec400))
+
+
+### Code Refactoring 🖌
+
+* **android:** share adaptive transaction entry UI ([eae5895](https://github.com/tks18/pfetl-household/commit/eae5895045e2bf037bffae27719e288d0c32dafe))
+
 ### [0.2.6](https://github.com/tks18/pfetl-household/compare/v0.2.5...v0.2.6) (2026-12-05)
 
 
