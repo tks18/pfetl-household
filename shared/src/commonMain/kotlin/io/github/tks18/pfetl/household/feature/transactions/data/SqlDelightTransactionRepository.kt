@@ -15,6 +15,7 @@ import io.github.tks18.pfetl.household.feature.currency.application.port.Currenc
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightCurrencyRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateExpenseUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceUseCase
@@ -23,6 +24,9 @@ import io.github.tks18.pfetl.household.feature.transactions.application.Transfer
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
@@ -30,7 +34,10 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionSt
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.concurrency.AppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
+import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
 import io.github.tks18.pfetl.household.foundation.money.ExactArithmetic
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -42,6 +49,8 @@ import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 import io.github.tks18.pfetl.household.infrastructure.database.DatabaseKind
 import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadOnlyDriverFactory
 import io.github.tks18.pfetl.household.infrastructure.database.HouseholdReadWriteDriverFactory
+import io.github.tks18.pfetl.household.infrastructure.database.household.SelectTransactionExchangeFactById
+import io.github.tks18.pfetl.household.infrastructure.database.household.TransactionExchangeFactQueries
 import io.github.tks18.pfetl.household.infrastructure.database.household.TransactionQueries
 import io.github.tks18.pfetl.household.infrastructure.database.household.generated.HouseholdDatabase
 import io.github.tks18.pfetl.household.infrastructure.database.runDatabaseCall
@@ -66,6 +75,36 @@ class SqlDelightTransactionReadRepository(
                     .selectTransactionById(transactionId = id.value)
                     .executeAsOneOrNull()
                     ?.toDomain()
+            }
+        }
+
+    override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("transaction.getExchangeFact") {
+                database.transactionExchangeFactQueries
+                    .selectTransactionExchangeFactById(transactionId = id.value)
+                    .executeAsOneOrNull()
+                    ?.toDomain()
+            }
+        }
+
+    override suspend fun getWithExchangeFact(id: TransactionId): AppResult<PersistedCategorizedTransaction?> =
+        withContext(dispatchers.io) {
+            runDatabaseCall("transaction.getWithExchangeFact") {
+                database.transactionWithResult {
+                    val record =
+                        database.transactionQueries
+                            .selectTransactionById(transactionId = id.value)
+                            .executeAsOneOrNull()
+                            ?.toDomain()
+                            ?: return@transactionWithResult null
+                    val fact =
+                        database.transactionExchangeFactQueries
+                            .selectTransactionExchangeFactById(transactionId = id.value)
+                            .executeAsOneOrNull()
+                            ?.toDomain()
+                    PersistedCategorizedTransaction(record = record, exchangeFact = fact)
+                }
             }
         }
 
@@ -183,6 +222,12 @@ class SqlDelightTransactionRepository(
 
     override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> = readDelegate.get(id)
 
+    override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> =
+        readDelegate.getExchangeFact(id)
+
+    override suspend fun getWithExchangeFact(id: TransactionId): AppResult<PersistedCategorizedTransaction?> =
+        readDelegate.getWithExchangeFact(id)
+
     override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
         readDelegate.getOpeningBalanceByAccount(accountId)
 
@@ -202,15 +247,30 @@ class SqlDelightTransactionRepository(
     ): AppResult<Map<AccountId, Long>> = readDelegate.selectRawBalancesMinorForAllAccounts(asOfDate = asOfDate)
 
     override suspend fun insert(record: TransactionRecord): AppResult<Unit> =
+        insertWithExchangeFact(record = record, exchangeFact = null)
+
+    override suspend fun insertWithExchangeFact(
+        record: TransactionRecord,
+        exchangeFact: TransactionExchangeFact?,
+    ): AppResult<Unit> =
         withContext(dispatchers.io) {
             if (record.kind.isTransfer) return@withContext transferLegMutationFailure()
+            validateRecordAndExchangeFactPairing(record, exchangeFact)?.let { return@withContext it }
             runTransactionWriteCallWithResult(
-                operation = "transaction.insert",
+                operation =
+                    if (exchangeFact == null) {
+                        "transaction.insert"
+                    } else {
+                        "transaction.insertWithExchangeFact"
+                    },
                 transactionId = record.id,
                 accountId = record.accountId,
             ) {
                 database.transactionWithResult {
                     database.transactionQueries.insertRecord(record)
+                    if (exchangeFact != null) {
+                        database.transactionExchangeFactQueries.insertExchangeFactRecord(exchangeFact)
+                    }
                     AppResult.Success(Unit)
                 }
             }
@@ -300,6 +360,113 @@ class SqlDelightTransactionRepository(
                             .selectTransactionById(transactionId = record.id.value)
                             .executeAsOne()
                     AppResult.Success(updatedRow.toDomain())
+                }
+            }
+        }
+
+    override suspend fun updateWithExchangeFact(
+        record: TransactionRecord,
+        exchangeFact: TransactionExchangeFact?,
+    ): AppResult<PersistedCategorizedTransaction> =
+        withContext(dispatchers.io) {
+            if (record.kind.isTransfer) return@withContext transferLegMutationFailure()
+            validateRecordAndExchangeFactPairing(record, exchangeFact)?.let { return@withContext it }
+            runTransactionWriteCallWithResult(
+                operation = "transaction.updateWithExchangeFact",
+                transactionId = record.id,
+                accountId = record.accountId,
+            ) {
+                database.transactionWithResult {
+                    val existing =
+                        database.transactionQueries
+                            .selectTransactionById(transactionId = record.id.value)
+                            .executeAsOneOrNull()
+                            ?: rollback(
+                                AppResult.Failure(
+                                    AppError.NotFound(
+                                        entityKind = "Transaction",
+                                        identifier = record.id.value,
+                                        message = "Transaction '${record.id.value}' does not exist.",
+                                    ),
+                                ),
+                            )
+                    if (existing.transfer_pair_id != null || record.kind.isTransfer) {
+                        rollback(transferLegMutationFailure())
+                    }
+                    if (existing.status != "POSTED") {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "status",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "VOIDED transaction '${record.id.value}' cannot be updated.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (record.status != TransactionStatus.POSTED) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "status",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Use void() to transition transaction '${record.id.value}' to VOIDED.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (existing.kind != record.kind.toDatabaseToken()) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "kind",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transaction kind '${existing.kind}' cannot be changed during update.",
+                                ),
+                            ),
+                        )
+                    }
+                    if (record.updatedAt.value < existing.created_at_epoch_ms) {
+                        rollback(
+                            AppResult.Failure(
+                                AppError.Validation(
+                                    field = "updatedAt",
+                                    reason = ValidationReason.INVALID_STATE,
+                                    message = "Transaction updatedAt must not precede createdAt.",
+                                ),
+                            ),
+                        )
+                    }
+                    database.transactionExchangeFactQueries.clearTransactionExchangeFactById(record.id.value)
+                    database.transactionQueries.updateTransaction(
+                        financialDate = record.financialDate.toIsoString(),
+                        occurredAtEpochMs = record.occurredAt?.value,
+                        accountId = record.accountId.value,
+                        currencyId = record.currencyId.value,
+                        categoryId = record.categoryId?.value,
+                        enteredMinorUnits = record.enteredMinorUnits,
+                        accountDeltaMinor = record.accountDeltaMinor,
+                        updatedAtEpochMs = record.updatedAt.value,
+                        transactionId = record.id.value,
+                    )
+                    if (exchangeFact != null) {
+                        database.transactionExchangeFactQueries.insertExchangeFactRecord(exchangeFact)
+                    }
+                    val updatedRow =
+                        database.transactionQueries
+                            .selectTransactionById(transactionId = record.id.value)
+                            .executeAsOne()
+                    val persistedFact =
+                        database.transactionExchangeFactQueries
+                            .selectTransactionExchangeFactById(transactionId = record.id.value)
+                            .executeAsOneOrNull()
+                            ?.toDomain()
+                    AppResult.Success(
+                        PersistedCategorizedTransaction(
+                            record = updatedRow.toDomain(),
+                            exchangeFact = persistedFact,
+                        ),
+                    )
                 }
             }
         }
@@ -802,6 +969,18 @@ internal inline fun <T> runTransactionWriteCallWithResult(
                 )
             }
 
+            message.contains("Invalid transaction exchange fact") -> {
+                AppResult.Failure(
+                    AppError.Validation(
+                        field = "exchangeFact",
+                        reason = ValidationReason.INVALID_STATE,
+                        message =
+                            "Transaction exchange fact must match an income/expense record's account " +
+                                "currency and settled amount.",
+                    ),
+                )
+            }
+
             message.contains("CHECK", ignoreCase = true) -> {
                 AppResult.Failure(
                     AppError.Validation(
@@ -1004,6 +1183,150 @@ private fun TransactionStatus.toDatabaseToken(): String =
     when (this) {
         TransactionStatus.POSTED -> "POSTED"
         TransactionStatus.VOIDED -> "VOIDED"
+    }
+
+private fun TransactionExchangeFactQueries.insertExchangeFactRecord(fact: TransactionExchangeFact) {
+    insertTransactionExchangeFact(
+        transactionId = fact.transactionId.value,
+        foreignCurrencyId = fact.foreignCurrencyId.value,
+        accountCurrencyId = fact.accountCurrencyId.value,
+        foreignMinorUnits = fact.foreignAmount.minorUnits,
+        accountMinorUnits = fact.accountAmount.minorUnits,
+        fxRateUnscaled = fact.exactRate.unscaled,
+        fxRateScale = fact.exactRate.scale.toLong(),
+        fxRateDirection = fact.rateDirection.toDatabaseToken(),
+        fxDerivation = fact.derivation.toDatabaseToken(),
+        fxRoundingMode = fact.roundingMode.toDatabaseToken(),
+        fxRoundingDeltaMinor = fact.roundingDeltaMinor,
+    )
+}
+
+private fun validateRecordAndExchangeFactPairing(
+    record: TransactionRecord,
+    exchangeFact: TransactionExchangeFact?,
+): AppResult.Failure? {
+    if (exchangeFact == null) return null
+    if (record.kind != TransactionKind.INCOME && record.kind != TransactionKind.EXPENSE) {
+        return AppResult.Failure(
+            AppError.Validation(
+                field = "exchangeFact",
+                reason = ValidationReason.INVALID_STATE,
+                message = "Only INCOME or EXPENSE transactions can own a TransactionExchangeFact.",
+            ),
+        )
+    }
+    if (exchangeFact.transactionId != record.id ||
+        exchangeFact.accountCurrencyId != record.currencyId ||
+        exchangeFact.accountAmount.minorUnits != record.enteredMinorUnits
+    ) {
+        return AppResult.Failure(
+            AppError.Validation(
+                field = "exchangeFact",
+                reason = ValidationReason.INVALID_STATE,
+                message =
+                    "TransactionExchangeFact must match the owning transaction id, account currency, " +
+                        "and settled minor units.",
+            ),
+        )
+    }
+    return null
+}
+
+private fun SelectTransactionExchangeFactById.toDomain(): TransactionExchangeFact {
+    val txId =
+        when (val result = TransactionId.parse(transaction_id)) {
+            is AppResult.Success -> result.value
+            is AppResult.Failure ->
+                throw IllegalStateException(
+                    "Corrupt transaction_id in transaction_exchange_fact: ${result.error.message}",
+                )
+        }
+    val foreignId =
+        when (val result = CurrencyId.parse(foreign_currency_id)) {
+            is AppResult.Success -> result.value
+            is AppResult.Failure ->
+                throw IllegalStateException(
+                    "Corrupt foreign_currency_id in transaction_exchange_fact: ${result.error.message}",
+                )
+        }
+    val accountCurrencyId =
+        when (val result = CurrencyId.parse(account_currency_id)) {
+            is AppResult.Success -> result.value
+            is AppResult.Failure ->
+                throw IllegalStateException(
+                    "Corrupt account_currency_id in transaction_exchange_fact: ${result.error.message}",
+                )
+        }
+    val foreignCode = CurrencyCode.fromTrusted(foreign_currency_code)
+    val accountCode = CurrencyCode.fromTrusted(account_currency_code)
+    check(fx_rate_scale in 0L..ExactRate.MAX_SCALE.toLong()) {
+        "Corrupt fx_rate_scale '$fx_rate_scale' in transaction_exchange_fact '$transaction_id'."
+    }
+    return TransactionExchangeFact(
+        transactionId = txId,
+        foreignCurrencyId = foreignId,
+        accountCurrencyId = accountCurrencyId,
+        foreignAmount = MoneyAmount(minorUnits = foreign_minor_units, currency = foreignCode),
+        accountAmount = MoneyAmount(minorUnits = account_minor_units, currency = accountCode),
+        exactRate = ExactRate(unscaled = fx_rate_unscaled, scale = fx_rate_scale.toInt()),
+        rateDirection = parseTransactionExchangeRateDirection(fx_rate_direction),
+        derivation = parseTransactionExchangeDerivation(fx_derivation),
+        roundingMode = parseTransactionRoundingMode(fx_rounding_mode),
+        roundingDeltaMinor = fx_rounding_delta_minor,
+    )
+}
+
+private fun RateDirection.toDatabaseToken(): String =
+    when (this) {
+        RateDirection.DIRECT -> "DIRECT"
+        RateDirection.INVERTED -> "INVERTED"
+    }
+
+private fun parseTransactionExchangeRateDirection(token: String): RateDirection =
+    when (token) {
+        "DIRECT" -> RateDirection.DIRECT
+        else ->
+            throw IllegalStateException(
+                "Unsupported fx_rate_direction '$token' in transaction_exchange_fact.",
+            )
+    }
+
+private fun TransactionExchangeDerivation.toDatabaseToken(): String =
+    when (this) {
+        TransactionExchangeDerivation.EXPLICIT_AMOUNTS -> "EXPLICIT_AMOUNTS"
+        TransactionExchangeDerivation.FOREIGN_AMOUNT_AND_RATE -> "FOREIGN_AMOUNT_AND_RATE"
+    }
+
+private fun parseTransactionExchangeDerivation(token: String): TransactionExchangeDerivation =
+    when (token) {
+        "EXPLICIT_AMOUNTS" -> TransactionExchangeDerivation.EXPLICIT_AMOUNTS
+        "FOREIGN_AMOUNT_AND_RATE" -> TransactionExchangeDerivation.FOREIGN_AMOUNT_AND_RATE
+        else ->
+            throw IllegalStateException(
+                "Unsupported fx_derivation '$token' in transaction_exchange_fact.",
+            )
+    }
+
+private fun ExactRoundingMode.toDatabaseToken(): String =
+    when (this) {
+        ExactRoundingMode.UNNECESSARY -> "UNNECESSARY"
+        ExactRoundingMode.HALF_UP -> "HALF_UP"
+        ExactRoundingMode.HALF_EVEN -> "HALF_EVEN"
+        ExactRoundingMode.DOWN -> "DOWN"
+        ExactRoundingMode.UP -> "UP"
+    }
+
+private fun parseTransactionRoundingMode(token: String): ExactRoundingMode =
+    when (token) {
+        "UNNECESSARY" -> ExactRoundingMode.UNNECESSARY
+        "HALF_UP" -> ExactRoundingMode.HALF_UP
+        "HALF_EVEN" -> ExactRoundingMode.HALF_EVEN
+        "DOWN" -> ExactRoundingMode.DOWN
+        "UP" -> ExactRoundingMode.UP
+        else ->
+            throw IllegalStateException(
+                "Unsupported fx_rounding_mode '$token' in transaction_exchange_fact.",
+            )
     }
 
 private fun parseAccountIdStrict(raw: String): AccountId =

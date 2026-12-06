@@ -87,11 +87,11 @@ If future product needs conversion, it requires an explicit replacement workflow
 
 Use explicit update commands that:
 
-- reload current persisted aggregate inside transaction boundary when necessary;
-- validate account/category/text/date/tags using current rules;
+- reload current persisted aggregate (`PersistedCategorizedTransaction`) inside transaction boundary when necessary;
+- validate account/category/text/date/tags and optional `CategorizedAmountSpec` / FX inputs using current rules;
 - preserve TransactionId and created provenance;
 - update `updatedAt`;
-- write tags atomically with row updates;
+- write `TransactionRecord`, owned `TransactionExchangeFact` (upsert or remove when returning to account currency via `updateWithExchangeFact`), and tags atomically;
 - never trust account delta supplied by UI.
 
 ### Transfer
@@ -178,12 +178,12 @@ The editor itself does not issue raw delete SQL.
 
 ### Single transaction
 
-- description-only edit preserves every financial field;
-- amount edit recomputes account delta via domain policy;
+- description-only edit preserves every financial field and any existing `TransactionExchangeFact`;
+- amount/currency/FX edit recomputes account delta via domain policy and atomically updates or deletes owned `TransactionExchangeFact`;
 - category/account/date edit validates current rules;
 - TransactionId preserved;
 - changing kind rejected;
-- failure rolls back tags + transaction row together.
+- failure rolls back tags + exchange fact + transaction row together.
 
 ### Transfer
 

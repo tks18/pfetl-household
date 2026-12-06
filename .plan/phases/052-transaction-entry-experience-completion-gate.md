@@ -1,11 +1,11 @@
 # Phase 052 - Transaction Entry Experience Completion Gate
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 3-5 focused hours  
-**Previous:** Phase 051 - Unified Transaction Editing UX  
-**Next:** Phase 053 - Credit Card Account Model  
-**Risk:** High, certification gate  
-**Runtime behavior change:** Defect fixes only  
+**Target release:** `v0.3.0`
+**Expected effort:** 3-5 focused hours
+**Previous:** Phase 051 - Unified Transaction Editing UX
+**Next:** Phase 053 - Credit Card Account Model
+**Risk:** High, certification gate
+**Runtime behavior change:** Defect fixes only
 **Schema/persistence change:** None unless an owning earlier phase is amended first
 
 ## 1. Outcome
@@ -42,6 +42,13 @@ account delta +100
 POSTED
 resolved INCOME category
 ```
+
+### Cross-currency Income & Expense (including negative correction / rebate)
+
+- foreign-currency input (`USD` -> `INR` account) in both explicit settled-amount and exchange-rate (`HALF_UP`) modes;
+- canonical `TransactionRecord` stores settled account currency (`enteredMinorUnits` & `accountDeltaMinor`), while `transaction_exchange_fact` stores `foreignAmount`, `accountAmount`, exact `DIRECT` rate, derivation, and rounding delta;
+- negative cross-currency correction/rebate enforces same-sign amounts and preserves `INCOME`/`EXPENSE` kind;
+- no current-rate lookup required to reproduce history.
 
 ### Ordinary expense
 
@@ -115,6 +122,7 @@ must agree on:
 - tags;
 - description/payee;
 - financial date/time;
+- `TransactionExchangeFact` foreign amount / exact FX rate provenance for cross-currency Income/Expense;
 - transfer legs/FX/fee where applicable.
 
 Android must not need a second repository query to “fix” missing meaning.
@@ -150,14 +158,15 @@ On a physical Android device perform and record friction for:
 
 1. simple cash expense;
 2. salary income;
-3. same-currency transfer;
-4. cross-currency transfer;
-5. expense from template;
-6. five sequential expenses using Save & Continue;
-7. transaction detail open;
-8. edit expense and cancel dirty changes;
-9. edit transfer and save;
-10. process recreation with dirty draft.
+3. cross-currency income and cross-currency expense (settled-amount and rate modes);
+4. same-currency transfer;
+5. cross-currency transfer;
+6. expense from template;
+7. five sequential expenses using Save & Continue;
+8. transaction detail open (including cross-currency single and transfer rows);
+9. edit expense (including FX modification) and cancel dirty changes;
+10. edit transfer and save;
+11. process recreation with dirty draft.
 
 Treat repeated unnecessary sheets/focus jumps as defects.
 
@@ -193,6 +202,7 @@ Run/check:
 
 - foreign keys enabled;
 - transaction/tag uniqueness;
+- `transaction_exchange_fact` owned 1:1 only by `INCOME`/`EXPENSE`, matching `account_currency_id` and same-sign non-zero amounts, and unaffected by mutable global `currency_rate` edits;
 - TransferPair -> exactly expected legs;
 - linked fee validity;
 - no hard-deleted normal history from UI operations;
@@ -206,12 +216,12 @@ Inspect representative rows directly, not only repository objects.
 
 Cover light/dark and relevant dynamic color states for:
 
-- income editor;
-- expense editor including rebate state;
+- income editor (same-currency and cross-currency FX card);
+- expense editor including rebate state and cross-currency FX card;
 - transfer editor;
 - category/account/tag pickers;
 - template sheet;
-- detail screen single/transfer/VOIDED;
+- detail screen single (including FX provenance)/transfer/VOIDED;
 - validation/failure states;
 - keyboard-visible state;
 - 200% font.

@@ -8,6 +8,7 @@ import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
 import io.github.tks18.pfetl.household.feature.currency.application.port.CurrencyReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.CanonicalTransactionPolicy
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionPolicy
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -18,29 +19,48 @@ import io.github.tks18.pfetl.household.foundation.time.HouseholdClock
 import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
 
 /**
- * Explicit command to create and post a canonical user-entered `INCOME` transaction.
+ * Explicit command to create and post a canonical user-entered `INCOME` transaction,
+ * supporting both account-currency and cross-currency inflows/corrections.
  */
 data class CreateIncomeCommand(
     val accountId: AccountId,
     val categoryId: CategoryId,
-    val amount: MoneyAmount,
+    val amountSpec: CategorizedAmountSpec,
     val financialDate: HouseholdDate,
     val occurredAt: EpochMillis? = null,
-)
+) {
+    constructor(
+        accountId: AccountId,
+        categoryId: CategoryId,
+        amount: MoneyAmount,
+        financialDate: HouseholdDate,
+        occurredAt: EpochMillis? = null,
+    ) : this(
+        accountId = accountId,
+        categoryId = categoryId,
+        amountSpec = CategorizedAmountSpec.AccountCurrency(amount),
+        financialDate = financialDate,
+        occurredAt = occurredAt,
+    )
+}
 
 /**
- * Stable identifier result returned only after the transaction commits successfully.
+ * Stable identifier and optional cross-currency exchange provenance returned only after the
+ * transaction commits successfully.
  */
 data class CreatedTransaction(
     val transactionId: TransactionId,
+    val exchangeFact: TransactionExchangeFact? = null,
 )
 
 /**
  * Canonical application use case for creating a `POSTED` `INCOME` transaction.
  *
  * Resolves account/currency/category state, enforces user-entry selector eligibility,
- * delegates sign/delta derivation strictly to [TransactionPolicy], stamps ID and timestamps
- * from injected ports, and returns [CreatedTransaction] only after atomic persistence succeeds.
+ * resolves any cross-currency specification into settled account-currency minor units + immutable
+ * [TransactionExchangeFact], delegates sign/delta derivation strictly to [TransactionPolicy],
+ * stamps ID and timestamps from injected ports, and returns [CreatedTransaction] only after
+ * atomic persistence succeeds.
  */
 class CreateIncomeUseCase(
     transactions: TransactionRepository,
@@ -59,7 +79,7 @@ class CreateIncomeUseCase(
             categoryKind = CategoryKind.INCOME,
             accountId = command.accountId,
             categoryId = command.categoryId,
-            amount = command.amount,
+            amountSpec = command.amountSpec,
             financialDate = command.financialDate,
             occurredAt = command.occurredAt,
         )

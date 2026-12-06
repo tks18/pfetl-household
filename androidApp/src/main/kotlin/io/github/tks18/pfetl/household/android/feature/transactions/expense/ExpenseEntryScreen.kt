@@ -1,5 +1,6 @@
 package io.github.tks18.pfetl.household.android.feature.transactions.expense
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,9 +48,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencySelectorField
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryActions
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryCorrectionNotice
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryScaffold
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionForeignExchangeCard
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdEmptyState
@@ -162,7 +165,11 @@ private fun ExpenseEntryForm(
     val enabled = !state.isSaving && !state.isLoading
     val account = state.selectedAccount
     val category = state.selectedCategory
-    val decimalScale = account?.decimalScale ?: 2
+    val selectedCurrency = state.selectedCurrency
+    val decimalScale = selectedCurrency?.decimalScale ?: account?.decimalScale ?: 2
+    val currencySymbol =
+        selectedCurrency?.let { it.symbol ?: it.code.value }
+            ?: account?.let { it.currencySymbol ?: it.currencyCode.value }
     val field = key(state.formRevision) { rememberTextFieldState(initialText = state.amountText) }
     val latestText by rememberUpdatedState(state.amountText)
     val latestOnAction by rememberUpdatedState(onAction)
@@ -183,7 +190,7 @@ private fun ExpenseEntryForm(
             HouseholdMoneyFieldConfig(
                 maxFractionDigits = decimalScale,
                 allowSign = true,
-                currencySymbol = account?.let { it.currencySymbol ?: it.currencyCode.value },
+                currencySymbol = currencySymbol,
             ),
         validation =
             state.amountError?.let { HouseholdFieldValidation.Error(expenseAmountError(it, decimalScale)) }
@@ -228,6 +235,40 @@ private fun ExpenseEntryForm(
         enabled = enabled && state.options?.accounts?.isNotEmpty() == true,
         modifier = Modifier.testTag("expense_entry_account_selector"),
     )
+    if (state.showCurrencySelector) {
+        TransactionCurrencySelectorField(
+            selectedCurrency = selectedCurrency,
+            accountCurrencyCode = account?.currencyCode,
+            errorMessage = state.currencyError,
+            enabled = enabled,
+            tag = "expense_entry",
+            onOpen = { onAction(ExpenseEntryAction.OpenPicker(ExpenseEntryPicker.CURRENCY)) },
+        )
+    }
+    AnimatedVisibility(
+        visible = state.isCrossCurrency && account != null && selectedCurrency != null,
+    ) {
+        if (account != null && selectedCurrency != null) {
+            TransactionForeignExchangeCard(
+                tag = "expense_entry",
+                foreignAmountText = state.amountText,
+                foreignCurrency = selectedCurrency,
+                accountCurrencyCode = account.currencyCode,
+                accountCurrencySymbol = account.currencySymbol,
+                accountDecimalScale = account.decimalScale,
+                fxInputMode = state.fxInputMode,
+                settledAmountText = state.settledAmountText,
+                exchangeRateText = state.exchangeRateText,
+                settledError = state.fxSettledError,
+                rateError = state.fxRateError,
+                enabled = enabled,
+                resetKey = state.formRevision,
+                onModeSelected = { mode -> onAction(ExpenseEntryAction.FxInputModeSelected(mode)) },
+                onSettledAmountChanged = { text -> onAction(ExpenseEntryAction.SettledAmountChanged(text)) },
+                onExchangeRateChanged = { text -> onAction(ExpenseEntryAction.ExchangeRateChanged(text)) },
+            )
+        }
+    }
     ExpenseDateAndTimeFields(state, onAction, enabled)
 
     val canSubmit = enabled && state.options?.hasPrerequisites == true && state.loadError == null

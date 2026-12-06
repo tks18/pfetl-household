@@ -542,6 +542,62 @@ class ExchangeRateAndConversionTest {
         }
     }
 
+    @Test
+    fun derive_from_signed_same_sign_amounts_matches_magnitude_and_rejects_mismatched_signs() {
+        val positiveRate =
+            ExactRate.deriveFromSignedSameSignAmounts(
+                sourceMinorUnits = 10_000L,
+                sourceScale = 2,
+                destinationMinorUnits = 855_000L,
+                destinationScale = 2,
+                roundingMode = ExactRoundingMode.HALF_UP,
+            )
+        val negativeRate =
+            ExactRate.deriveFromSignedSameSignAmounts(
+                sourceMinorUnits = -10_000L,
+                sourceScale = 2,
+                destinationMinorUnits = -855_000L,
+                destinationScale = 2,
+                roundingMode = ExactRoundingMode.HALF_UP,
+            )
+        assertEquals(positiveRate, negativeRate)
+        assertEquals("85.5", negativeRate.toDecimalString())
+
+        assertFailsWith<IllegalArgumentException> {
+            ExactRate.deriveFromSignedSameSignAmounts(
+                sourceMinorUnits = -10_000L,
+                sourceScale = 2,
+                destinationMinorUnits = 855_000L,
+                destinationScale = 2,
+            )
+        }
+        assertFailsWith<IllegalArgumentException> {
+            ExactRate.deriveFromSignedSameSignAmounts(
+                sourceMinorUnits = 0L,
+                sourceScale = 2,
+                destinationMinorUnits = 855_000L,
+                destinationScale = 2,
+            )
+        }
+        assertFailsWith<ArithmeticException> {
+            ExactRate.deriveFromSignedSameSignAmounts(
+                sourceMinorUnits = Long.MIN_VALUE,
+                sourceScale = 2,
+                destinationMinorUnits = -100L,
+                destinationScale = 2,
+            )
+        }
+        assertFailsWith<ArithmeticException> {
+            ExactRate.deriveFromSignedSameSignAmounts(
+                sourceMinorUnits = -300L,
+                sourceScale = 2,
+                destinationMinorUnits = -10_000L,
+                destinationScale = 2,
+                roundingMode = ExactRoundingMode.UNNECESSARY,
+            )
+        }
+    }
+
     private class FakeCurrencyReadRepo(
         items: List<Currency>,
     ) : CurrencyReadRepository {

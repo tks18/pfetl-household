@@ -1,11 +1,11 @@
 # Phase 050 - Transaction Detail Screen
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 2-3 focused hours  
-**Previous:** Phase 049 - Transaction Detail Read Model  
-**Next:** Phase 051 - Unified Transaction Editing UX  
-**Risk:** Medium  
-**Runtime behavior change:** Yes  
+**Target release:** `v0.3.0`
+**Expected effort:** 2-3 focused hours
+**Previous:** Phase 049 - Transaction Detail Read Model
+**Next:** Phase 051 - Unified Transaction Editing UX
+**Risk:** Medium
+**Runtime behavior change:** Yes
 **Schema/persistence change:** No
 
 ## 1. Outcome
@@ -57,7 +57,8 @@ Then context sections appropriate to kind.
 - category or unresolved-history state;
 - payee;
 - tags;
-- rebate/correction label when EXPENSE entered amount is negative.
+- rebate/correction label when EXPENSE entered amount is negative;
+- when `TransactionExchangeFact` is present, display original foreign-currency amount alongside settled account-currency amount and exact historical FX rate without recalculating from mutable global rates.
 
 ### Transfer
 
@@ -128,7 +129,7 @@ must reuse the same display mapping rather than expose negative raw balance sema
 - VOIDED state is visibly historical and mutation actions are disabled/adjusted;
 - loading/not-found/failure states do not leak stale data;
 - TalkBack labels primary amount/kind/actions correctly;
-- goldens cover light/dark, long labels, 200% font and transfer FX detail.
+- goldens cover light/dark, long labels, 200% font, cross-currency income/expense FX provenance, and transfer FX detail.
 
 ## 9. Manual proof
 

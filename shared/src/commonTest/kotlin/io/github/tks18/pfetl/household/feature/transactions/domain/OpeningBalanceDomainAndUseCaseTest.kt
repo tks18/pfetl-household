@@ -562,6 +562,12 @@ class OpeningBalanceDomainAndUseCaseTest {
 
         override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> = AppResult.Success(byId[id])
 
+        override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> =
+            AppResult.Success(null)
+
+        override suspend fun getWithExchangeFact(id: TransactionId): AppResult<PersistedCategorizedTransaction?> =
+            AppResult.Success(byId[id]?.let { PersistedCategorizedTransaction(it) })
+
         override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
             AppResult.Success(
                 byId.values.firstOrNull {
@@ -626,6 +632,11 @@ class OpeningBalanceDomainAndUseCaseTest {
             return AppResult.Success(Unit)
         }
 
+        override suspend fun insertWithExchangeFact(
+            record: TransactionRecord,
+            exchangeFact: TransactionExchangeFact?,
+        ): AppResult<Unit> = insert(record)
+
         override suspend fun update(record: TransactionRecord): AppResult<TransactionRecord> {
             val existing =
                 byId[record.id]
@@ -647,6 +658,15 @@ class OpeningBalanceDomainAndUseCaseTest {
             byId[record.id] = record
             return AppResult.Success(record)
         }
+
+        override suspend fun updateWithExchangeFact(
+            record: TransactionRecord,
+            exchangeFact: TransactionExchangeFact?,
+        ): AppResult<PersistedCategorizedTransaction> =
+            when (val updated = update(record)) {
+                is AppResult.Success -> AppResult.Success(PersistedCategorizedTransaction(updated.value, exchangeFact))
+                is AppResult.Failure -> updated
+            }
 
         override suspend fun void(
             id: TransactionId,

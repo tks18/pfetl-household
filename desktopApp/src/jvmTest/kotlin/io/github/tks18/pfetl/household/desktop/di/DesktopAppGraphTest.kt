@@ -29,6 +29,8 @@ import io.github.tks18.pfetl.household.feature.tags.domain.Tag
 import io.github.tks18.pfetl.household.feature.tags.domain.TagId
 import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
@@ -307,6 +309,14 @@ class DesktopAppGraphTest {
                     transactions =
                         object : TransactionReadRepository {
                             override suspend fun get(id: TransactionId) = AppResult.Success(null)
+
+                            override suspend fun getExchangeFact(
+                                id: TransactionId,
+                            ): AppResult<TransactionExchangeFact?> = AppResult.Success(null)
+
+                            override suspend fun getWithExchangeFact(
+                                id: TransactionId,
+                            ): AppResult<PersistedCategorizedTransaction?> = AppResult.Success(null)
 
                             override suspend fun getOpeningBalanceByAccount(accountId: AccountId) =
                                 AppResult.Success(null)

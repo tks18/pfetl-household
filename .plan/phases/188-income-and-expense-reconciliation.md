@@ -1,10 +1,10 @@
 # Phase 188 - Income and Expense Reconciliation
 
-**Target release:** `v1.0.0-beta.1`  
-**Expected effort:** 10-14 focused hours  
-**Previous:** Phase 187 - Account Balance Reconciliation  
-**Next:** Phase 189 - Transfer, Fee and Opening-Balance Reconciliation  
-**Risk:** Critical - semantic analytics parity  
+**Target release:** `v1.0.0-beta.1`
+**Expected effort:** 10-14 focused hours
+**Previous:** Phase 187 - Account Balance Reconciliation
+**Next:** Phase 189 - Transfer, Fee and Opening-Balance Reconciliation
+**Risk:** Critical - semantic analytics parity
 **Release result:** PFETL proves that migrated Income and Expense history, signed corrections, category attribution, period totals and analytics contribution semantics reproduce the intended Money Manager financial truth with zero unexplained delta.
 
 ## 1. Outcome
@@ -199,7 +199,7 @@ Boundary tests include:
 
 Income/Expense analytics cannot add unlike currencies without an explicit conversion policy.
 
-Certify per-currency truth first.
+Certify per-currency truth first. For PFETL-native cross-currency `INCOME` / `EXPENSE` rows carrying an owned `TransactionExchangeFact`, verify that `TransactionRecord.enteredMinorUnits` / `accountAmount` reconciles in the owning account's `CurrencyId` without consulting mutable global rate tables, while `foreignAmount` and `exactRate` remain intact for drill-down provenance.
 
 Where M6 presents base/main-currency converted analytics, use the existing exact exchange-rate fact contract and period/as-of semantics. Do not introduce a reconciliation-only FX rate.
 

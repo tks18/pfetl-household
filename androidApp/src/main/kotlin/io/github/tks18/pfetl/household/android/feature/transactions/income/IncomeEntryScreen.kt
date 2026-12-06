@@ -66,9 +66,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencySelectionSheet
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencySelectorField
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryActions
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryCorrectionNotice
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryScaffold
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionForeignExchangeCard
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionPickerOption
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
@@ -235,6 +238,16 @@ internal fun IncomeEntryScreen(
             onAction(IncomeEntryAction.SelectAccount(accountId))
         },
         onDismiss = { onAction(IncomeEntryAction.DismissAccountSheet) },
+    )
+
+    TransactionCurrencySelectionSheet(
+        visible = uiState.isCurrencySheetVisible,
+        currencies = uiState.availableCurrencies,
+        selectedCurrencyCode = uiState.effectiveCurrencyCode,
+        accountCurrencyCode = uiState.selectedAccount?.currencyCode,
+        tag = "income",
+        onSelect = { code -> onAction(IncomeEntryAction.SelectCurrency(code)) },
+        onDismiss = { onAction(IncomeEntryAction.DismissCurrencySheet) },
     )
 
     if (uiState.isDatePickerVisible) {
@@ -457,9 +470,12 @@ private fun IncomeEntryFormBody(
             }
         }
 
-        val decimalScale = selectedAccount?.decimalScale ?: DEFAULT_DECIMAL_SCALE
+        val selectedCurrency = uiState.selectedCurrency
+        val decimalScale = selectedCurrency?.decimalScale ?: selectedAccount?.decimalScale ?: DEFAULT_DECIMAL_SCALE
         val currencySymbol =
-            selectedAccount?.let { account ->
+            selectedCurrency?.let { currency ->
+                currency.symbol ?: currency.code.value
+            } ?: selectedAccount?.let { account ->
                 account.currencySymbol ?: account.currencyCode.value
             }
         HouseholdMoneyField(
@@ -543,6 +559,44 @@ private fun IncomeEntryFormBody(
             enabled = !uiState.isSaving,
             modifier = Modifier.testTag("income_entry_account_selector"),
         )
+
+        if (uiState.showCurrencySelector) {
+            TransactionCurrencySelectorField(
+                selectedCurrency = uiState.selectedCurrency,
+                accountCurrencyCode = selectedAccount?.currencyCode,
+                errorMessage = uiState.validation.currencyError,
+                enabled = !uiState.isSaving,
+                tag = "income_entry",
+                onOpen = { onAction(IncomeEntryAction.OpenCurrencySheet) },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState.isCrossCurrency && selectedAccount != null && uiState.selectedCurrency != null,
+        ) {
+            val account = selectedAccount
+            val foreignCurrency = uiState.selectedCurrency
+            if (account != null && foreignCurrency != null) {
+                TransactionForeignExchangeCard(
+                    tag = "income_entry",
+                    foreignAmountText = uiState.amountText,
+                    foreignCurrency = foreignCurrency,
+                    accountCurrencyCode = account.currencyCode,
+                    accountCurrencySymbol = account.currencySymbol,
+                    accountDecimalScale = account.decimalScale,
+                    fxInputMode = uiState.fxInputMode,
+                    settledAmountText = uiState.settledAmountText,
+                    exchangeRateText = uiState.exchangeRateText,
+                    settledError = uiState.validation.fxSettledError,
+                    rateError = uiState.validation.fxRateError,
+                    enabled = !uiState.isSaving,
+                    resetKey = uiState.savedTransactionCount,
+                    onModeSelected = { mode -> onAction(IncomeEntryAction.SelectFxInputMode(mode)) },
+                    onSettledAmountChanged = { text -> onAction(IncomeEntryAction.SettledAmountChanged(text)) },
+                    onExchangeRateChanged = { text -> onAction(IncomeEntryAction.ExchangeRateChanged(text)) },
+                )
+            }
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
             HouseholdSelectorField(

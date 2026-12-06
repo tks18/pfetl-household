@@ -8,6 +8,8 @@ import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
@@ -391,6 +393,12 @@ class AccountBalanceAndServiceTest {
         }
 
         override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> = AppResult.Success(null)
+
+        override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> =
+            AppResult.Success(null)
+
+        override suspend fun getWithExchangeFact(id: TransactionId): AppResult<PersistedCategorizedTransaction?> =
+            AppResult.Success(null)
 
         override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
             AppResult.Success(null)

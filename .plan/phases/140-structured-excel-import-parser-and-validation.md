@@ -1,9 +1,9 @@
 # Phase 140 - Structured Excel Import Parser and Validation
 
-**Target release:** `v0.10.0`  
-**Expected effort:** 7-9 focused hours  
-**Previous:** Phase 139 - Excel Export  
-**Next:** Phase 141 - Structured Excel Import Dry-Run and Commit UX  
+**Target release:** `v0.10.0`
+**Expected effort:** 7-9 focused hours
+**Previous:** Phase 139 - Excel Export
+**Next:** Phase 141 - Structured Excel Import Dry-Run and Commit UX
 **Risk:** High data-integrity boundary
 
 ## 1. Outcome
@@ -125,6 +125,7 @@ After parsing all sheets, resolve references in memory/staged structures:
 
 - Account.group/currency;
 - Transaction.account/category/currency;
+- TransactionExchangeFact.transaction/foreignCurrency/accountCurrency + same-sign/`DIRECT` rate invariants;
 - TransactionTag joins;
 - TransferPair legs/accounts;
 - Budget/category/currency;

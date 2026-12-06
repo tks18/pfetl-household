@@ -1,11 +1,11 @@
 # Phase 099 - Stats Period and Metric Read Model
 
-**Target release:** `v0.7.0`  
-**Expected effort:** 5-6 focused hours  
-**Previous:** Phase 098 - Ledger, Calendar and Search Completion Gate  
-**Next:** Phase 100 - Charting Foundation and PFETL Chart Wrappers  
-**Risk:** High - first analytical semantic layer  
-**Runtime behavior change:** Yes - household analytics becomes queryable from canonical truth  
+**Target release:** `v0.7.0`
+**Expected effort:** 5-6 focused hours
+**Previous:** Phase 098 - Ledger, Calendar and Search Completion Gate
+**Next:** Phase 100 - Charting Foundation and PFETL Chart Wrappers
+**Risk:** High - first analytical semantic layer
+**Runtime behavior change:** Yes - household analytics becomes queryable from canonical truth
 **Schema/persistence change:** Read queries/indexes only; no analytical fact table
 
 ## 1. Outcome
@@ -104,9 +104,11 @@ The contribution amount is exact integer minor units. No `Double`/`Float` enters
 For `POSTED INCOME`:
 
 ```text
-recognized amount = enteredAmountMinor
+recognized amount = enteredAmountMinor   // settled in owning account's currency (TransactionRecord.currencyId)
 recognition date  = financialDate
 ```
+
+For cross-currency `INCOME` (with an owned `TransactionExchangeFact`), canonical analytics attribution uses the settled account-currency `enteredAmountMinor` (`accountAmount`) partitioned under the account's `CurrencyId`, while drill-down may surface original `foreignAmount` / `exactRate` provenance. Do not convert or substitute current exchange rates.
 
 Income categories must preserve stable CategoryId even when archived. Historically unresolved source category references use the explicit unresolved analytical bucket rather than a fabricated canonical category.
 
@@ -121,7 +123,7 @@ POSTED EXPENSE +100  -> analytical expense +100
 POSTED EXPENSE -25   -> analytical expense -25
 ```
 
-Therefore rebates reduce expense and never become INCOME.
+Therefore rebates reduce expense and never become INCOME. Cross-currency `EXPENSE` (including negative rebates) contributes the settled account-currency `enteredAmountMinor` (`accountAmount`) under the account's `CurrencyId`, preserving original `foreignAmount` / `exactRate` in drill-down.
 
 Transfer fee EXPENSE follows normal expense/category rules exactly once.
 

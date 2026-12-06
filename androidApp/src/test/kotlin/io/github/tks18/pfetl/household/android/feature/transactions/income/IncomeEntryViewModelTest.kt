@@ -1,5 +1,8 @@
 package io.github.tks18.pfetl.household.android.feature.transactions.income
 
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxInputMode
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxRateError
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxSettledError
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountBehavior
@@ -16,9 +19,13 @@ import io.github.tks18.pfetl.household.feature.currency.application.port.Currenc
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
@@ -51,6 +58,7 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 class IncomeEntryViewModelTest {
     private val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+    private val usdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002")
     private val inr =
         Currency(
             id = inrId,
@@ -61,6 +69,33 @@ class IncomeEntryViewModelTest {
             symbolPosition = SymbolPosition.BEFORE,
             lifecycle = CurrencyLifecycle.ACTIVE,
             sortOrder = 0,
+        )
+    private val usd =
+        Currency(
+            id = usdId,
+            code = CurrencyCode.fromTrusted("USD"),
+            name = "US Dollar",
+            symbol = "$",
+            decimalScale = 2,
+            symbolPosition = SymbolPosition.BEFORE,
+            lifecycle = CurrencyLifecycle.ACTIVE,
+            sortOrder = 1,
+        )
+    private val usdAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000005")
+    private val usdAccount =
+        Account(
+            id = usdAccountId,
+            name = "USD Travel Wallet",
+            groupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001"),
+            currencyId = usdId,
+            classification = AccountClassification.ASSET,
+            behavior = AccountBehavior.STANDARD,
+            sortOrder = 4,
+            lifecycle = AccountLifecycle.ACTIVE,
+            visibleInSelectors = true,
+            includeInTotals = true,
+            createdAt = EpochMillis(100L),
+            updatedAt = EpochMillis(100L),
         )
 
     private val groupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001")
@@ -493,15 +528,168 @@ class IncomeEntryViewModelTest {
         assertEquals(0, harness.transactions.insertAttempts)
     }
 
+    @Test
+    fun currency_selector_visibility_and_account_follow_and_override() {
+        val singleCurrencyHarness = createHarness(currencies = listOf(inr))
+        assertFalse(singleCurrencyHarness.viewModel.uiState.value.showCurrencySelector)
+
+        val multiHarness = createHarness(currencies = listOf(inr, usd), extraAccounts = listOf(usdAccount))
+        val vm = multiHarness.viewModel
+        assertTrue(vm.uiState.value.showCurrencySelector)
+
+        vm.onAction(IncomeEntryAction.SelectAccount(checkingId))
+        assertEquals(inr.code, vm.uiState.value.effectiveCurrencyCode)
+        assertFalse(vm.uiState.value.isCrossCurrency)
+
+        vm.onAction(IncomeEntryAction.SelectCurrency(usd.code))
+        assertEquals(usd.code, vm.uiState.value.effectiveCurrencyCode)
+        assertTrue(vm.uiState.value.isCrossCurrency)
+        assertTrue(vm.uiState.value.currencyOverriddenByUser)
+        vm.onAction(IncomeEntryAction.SettledAmountChanged("8550.00"))
+
+        // Switching to another INR account preserves the user's USD currency override.
+        vm.onAction(IncomeEntryAction.SelectAccount(excludedAccountId))
+        assertEquals(usd.code, vm.uiState.value.effectiveCurrencyCode)
+        assertTrue(vm.uiState.value.isCrossCurrency)
+        assertEquals("8550.00", vm.uiState.value.settledAmountText)
+
+        // Switching to a USD account returns to same-currency and clears FX fields.
+        vm.onAction(IncomeEntryAction.SelectAccount(usdAccountId))
+        assertEquals(usd.code, vm.uiState.value.effectiveCurrencyCode)
+        assertFalse(vm.uiState.value.isCrossCurrency)
+        assertFalse(vm.uiState.value.currencyOverriddenByUser)
+        assertEquals("", vm.uiState.value.settledAmountText)
+    }
+
+    @Test
+    fun cross_currency_settled_amount_and_negative_correction_persist_exchange_fact() {
+        val harness = createHarness(currencies = listOf(inr, usd))
+        val vm = harness.viewModel
+
+        vm.onAction(IncomeEntryAction.SelectAccount(checkingId))
+        vm.onAction(IncomeEntryAction.SelectCategory(salaryId))
+        vm.onAction(IncomeEntryAction.SelectCurrency(usd.code))
+        vm.onAction(IncomeEntryAction.AmountChanged("100.00"))
+        vm.onAction(IncomeEntryAction.SettledAmountChanged("8550.00"))
+        vm.onAction(IncomeEntryAction.SaveAndContinue)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(1, harness.transactions.insertedWithFacts.size)
+        val (firstRecord, firstFact) = harness.transactions.insertedWithFacts[0]
+        assertEquals(855_000L, firstRecord.enteredMinorUnits)
+        assertEquals(inr.id, firstRecord.currencyId)
+        assertEquals(855_000L, firstRecord.accountDeltaMinor)
+        assertEquals(usd.id, firstFact?.foreignCurrencyId)
+        assertEquals(MoneyAmount(10_000L, usd.code), firstFact?.foreignAmount)
+        assertEquals(inr.id, firstFact?.accountCurrencyId)
+        assertEquals(MoneyAmount(855_000L, inr.code), firstFact?.accountAmount)
+        assertEquals("85.5", firstFact?.exactRate?.toDecimalString())
+        assertEquals(RateDirection.DIRECT, firstFact?.rateDirection)
+        assertEquals(TransactionExchangeDerivation.EXPLICIT_AMOUNTS, firstFact?.derivation)
+
+        // After SaveAndContinue, currency and FX fields reset cleanly to account default.
+        assertEquals(inr.code, vm.uiState.value.effectiveCurrencyCode)
+        assertFalse(vm.uiState.value.isCrossCurrency)
+        assertFalse(vm.uiState.value.currencyOverriddenByUser)
+        assertEquals("", vm.uiState.value.settledAmountText)
+        assertEquals("", vm.uiState.value.exchangeRateText)
+
+        // Record negative cross-currency correction.
+        vm.onAction(IncomeEntryAction.SelectCategory(salaryId))
+        vm.onAction(IncomeEntryAction.SelectCurrency(usd.code))
+        vm.onAction(IncomeEntryAction.AmountChanged("-25.00"))
+        vm.onAction(IncomeEntryAction.SettledAmountChanged("-2137.50"))
+        vm.onAction(IncomeEntryAction.Save)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(2, harness.transactions.insertedWithFacts.size)
+        val (secondRecord, secondFact) = harness.transactions.insertedWithFacts[1]
+        assertEquals(-213_750L, secondRecord.accountDeltaMinor)
+        assertEquals(MoneyAmount(-2_500L, usd.code), secondFact?.foreignAmount)
+        assertEquals(MoneyAmount(-213_750L, inr.code), secondFact?.accountAmount)
+        assertEquals("85.5", secondFact?.exactRate?.toDecimalString())
+    }
+
+    @Test
+    fun cross_currency_exchange_rate_mode_rounds_half_up_and_validates_errors() {
+        val harness = createHarness(currencies = listOf(inr, usd))
+        val vm = harness.viewModel
+
+        vm.onAction(IncomeEntryAction.SelectAccount(checkingId))
+        vm.onAction(IncomeEntryAction.SelectCategory(salaryId))
+        vm.onAction(IncomeEntryAction.SelectCurrency(usd.code))
+        vm.onAction(IncomeEntryAction.AmountChanged("100.00"))
+
+        // Sign mismatch in settled mode.
+        vm.onAction(IncomeEntryAction.SettledAmountChanged("-8500.00"))
+        vm.onAction(IncomeEntryAction.Save)
+        ShadowLooper.idleMainLooper()
+        assertEquals(TransactionFxSettledError.SignMismatch, vm.uiState.value.validation.fxSettledError)
+        assertEquals(0, harness.transactions.insertAttempts)
+
+        // Switch to rate mode and test rounds-to-zero.
+        vm.onAction(IncomeEntryAction.SelectFxInputMode(TransactionFxInputMode.EXCHANGE_RATE))
+        vm.onAction(IncomeEntryAction.AmountChanged("0.01"))
+        vm.onAction(IncomeEntryAction.ExchangeRateChanged("0.0001"))
+        vm.onAction(IncomeEntryAction.Save)
+        ShadowLooper.idleMainLooper()
+        assertEquals(TransactionFxRateError.RoundsToZero, vm.uiState.value.validation.fxRateError)
+        assertEquals(0, harness.transactions.insertAttempts)
+
+        // Valid HALF_UP conversion: 10.05 USD * 85.125 = 855.50625 -> 855.51 INR (85_551 minor).
+        vm.onAction(IncomeEntryAction.AmountChanged("10.05"))
+        vm.onAction(IncomeEntryAction.ExchangeRateChanged("85.125"))
+        vm.onAction(IncomeEntryAction.Save)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(1, harness.transactions.insertedWithFacts.size)
+        val (record, fact) = harness.transactions.insertedWithFacts.single()
+        assertEquals(85_551L, record.accountDeltaMinor)
+        assertEquals(MoneyAmount(1_005L, usd.code), fact?.foreignAmount)
+        assertEquals(MoneyAmount(85_551L, inr.code), fact?.accountAmount)
+        assertEquals("85.125", fact?.exactRate?.toDecimalString())
+        assertEquals(TransactionExchangeDerivation.FOREIGN_AMOUNT_AND_RATE, fact?.derivation)
+    }
+
+    @Test
+    fun cross_currency_repository_failure_preserves_fx_draft() {
+        val harness =
+            createHarness(
+                currencies = listOf(inr, usd),
+                forcedInsertError = AppError.StorageFailure("transaction.insert", "Unable to write."),
+            )
+        val vm = harness.viewModel
+
+        vm.onAction(IncomeEntryAction.SelectAccount(checkingId))
+        vm.onAction(IncomeEntryAction.SelectCategory(salaryId))
+        vm.onAction(IncomeEntryAction.SelectCurrency(usd.code))
+        vm.onAction(IncomeEntryAction.SelectFxInputMode(TransactionFxInputMode.EXCHANGE_RATE))
+        vm.onAction(IncomeEntryAction.AmountChanged("40.00"))
+        vm.onAction(IncomeEntryAction.ExchangeRateChanged("85.25"))
+        vm.onAction(IncomeEntryAction.Save)
+        ShadowLooper.idleMainLooper()
+
+        val state = vm.uiState.value
+        assertFalse(state.isSaving)
+        assertEquals(usd.code, state.selectedCurrencyCode)
+        assertTrue(state.isCrossCurrency)
+        assertEquals(TransactionFxInputMode.EXCHANGE_RATE, state.fxInputMode)
+        assertEquals("40.00", state.amountText)
+        assertEquals("85.25", state.exchangeRateText)
+        assertEquals("Unable to write.", state.submissionError)
+    }
+
     private fun createHarness(
         insertGate: CompletableDeferred<Unit>? = null,
         forcedInsertError: AppError? = null,
+        currencies: List<Currency> = listOf(inr),
+        extraAccounts: List<Account> = emptyList(),
     ): Harness {
         val accountsRepo =
             FakeAccountReadRepo(
-                listOf(checkingAccount, excludedAccount, hiddenAccount, archivedAccount),
+                listOf(checkingAccount, excludedAccount, hiddenAccount, archivedAccount) + extraAccounts,
             )
-        val currenciesRepo = FakeCurrencyReadRepo(listOf(inr))
+        val currenciesRepo = FakeCurrencyReadRepo(currencies)
         val categoriesRepo =
             FakeCategoryReadRepo(
                 listOf(salaryCategory, bonusCategory, hiddenIncomeCategory, groceriesExpenseCategory),
@@ -618,20 +806,33 @@ class IncomeEntryViewModelTest {
         private val forcedInsertError: AppError?,
     ) : TransactionRepository {
         val inserted = mutableListOf<TransactionRecord>()
+        val insertedWithFacts = mutableListOf<Pair<TransactionRecord, TransactionExchangeFact?>>()
         var insertAttempts = 0
 
-        override suspend fun insert(record: TransactionRecord): AppResult<Unit> {
+        override suspend fun insert(record: TransactionRecord): AppResult<Unit> =
+            insertWithExchangeFact(record, exchangeFact = null)
+
+        override suspend fun insertWithExchangeFact(
+            record: TransactionRecord,
+            exchangeFact: TransactionExchangeFact?,
+        ): AppResult<Unit> {
             insertAttempts += 1
             insertGate?.await()
             if (forcedInsertError != null) {
                 return AppResult.Failure(forcedInsertError)
             }
             inserted.add(record)
+            insertedWithFacts.add(record to exchangeFact)
             return AppResult.Success(Unit)
         }
 
         override suspend fun update(record: TransactionRecord): AppResult<TransactionRecord> =
             error("Unused in IncomeEntryViewModelTest")
+
+        override suspend fun updateWithExchangeFact(
+            record: TransactionRecord,
+            exchangeFact: TransactionExchangeFact?,
+        ): AppResult<PersistedCategorizedTransaction> = error("Unused in IncomeEntryViewModelTest")
 
         override suspend fun void(
             id: TransactionId,
@@ -652,6 +853,12 @@ class IncomeEntryViewModelTest {
 
         override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> =
             AppResult.Success(inserted.firstOrNull { it.id == id })
+
+        override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> =
+            AppResult.Success(null)
+
+        override suspend fun getWithExchangeFact(id: TransactionId): AppResult<PersistedCategorizedTransaction?> =
+            AppResult.Success(inserted.firstOrNull { it.id == id }?.let { PersistedCategorizedTransaction(it) })
 
         override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
             AppResult.Success(null)

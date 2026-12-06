@@ -1,11 +1,11 @@
 # Phase 049 - Transaction Detail Read Model
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 3-4 focused hours  
-**Previous:** Phase 048 - Bookmarks and Template UX  
-**Next:** Phase 050 - Transaction Detail Screen  
-**Risk:** Medium-High  
-**Runtime behavior change:** Yes, read-side only  
+**Target release:** `v0.3.0`
+**Expected effort:** 3-4 focused hours
+**Previous:** Phase 048 - Bookmarks and Template UX
+**Next:** Phase 050 - Transaction Detail Screen
+**Risk:** Medium-High
+**Runtime behavior change:** Yes, read-side only
 **Schema/persistence change:** No
 
 ## 1. Outcome
@@ -69,7 +69,8 @@ Use typed sub-models rather than one bag of nullable fields.
 Expose:
 
 - TransactionId;
-- entered amount + currency;
+- settled entered amount + account currency;
+- optional owned `TransactionExchangeFact` provenance (`foreignAmount`, `accountAmount`, `exactRate`, `rateDirection`, `derivation`, `roundingDeltaMinor`) when recorded in a foreign currency;
 - account label/ID;
 - category label/ID or explicit unresolved historical category state;
 - account delta for diagnostics/detail if product wants it, but do not present raw sign confusingly to users;
@@ -160,6 +161,7 @@ No full screen yet. Only route contract/previews if required to prove type trans
 ## 9. Tests
 
 - income detail returns exact stable IDs/labels/money;
+- cross-currency income and expense preserve stored `TransactionExchangeFact` provenance (`foreignAmount`, `accountAmount`, `exactRate`) without consulting global rates;
 - expense rebate is still kind EXPENSE with signed entered amount;
 - unresolved historical category is explicit, not substituted;
 - archived category/account renders historical label;

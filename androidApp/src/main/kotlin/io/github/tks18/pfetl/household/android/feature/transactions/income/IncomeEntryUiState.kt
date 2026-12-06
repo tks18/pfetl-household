@@ -1,6 +1,10 @@
 package io.github.tks18.pfetl.household.android.feature.transactions.income
 
 import androidx.compose.runtime.Immutable
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencyOption
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxInputMode
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxRateError
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionFxSettledError
 import io.github.tks18.pfetl.household.android.ui.presentation.ExactMoneyInputParser
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
@@ -64,9 +68,18 @@ internal data class IncomeEntryValidation(
     val amountError: IncomeAmountError? = null,
     val accountError: IncomeSelectionError? = null,
     val categoryError: IncomeSelectionError? = null,
+    val currencyError: String? = null,
+    val fxSettledError: TransactionFxSettledError? = null,
+    val fxRateError: TransactionFxRateError? = null,
 ) {
     val hasErrors: Boolean
-        get() = amountError != null || accountError != null || categoryError != null
+        get() =
+            amountError != null ||
+                accountError != null ||
+                categoryError != null ||
+                currencyError != null ||
+                fxSettledError != null ||
+                fxRateError != null
 }
 
 internal enum class IncomeMissingPrerequisites {
@@ -80,6 +93,11 @@ internal data class IncomeEntryUiState(
     val amountText: String = "",
     val selectedAccountId: AccountId? = null,
     val selectedCategoryId: CategoryId? = null,
+    val selectedCurrencyCode: CurrencyCode? = null,
+    val currencyOverriddenByUser: Boolean = false,
+    val fxInputMode: TransactionFxInputMode = TransactionFxInputMode.SETTLED_AMOUNT,
+    val settledAmountText: String = "",
+    val exchangeRateText: String = "",
     val financialDate: HouseholdDate,
     val occurredTime: LocalWallTime? = null,
     val isSaving: Boolean = false,
@@ -88,9 +106,11 @@ internal data class IncomeEntryUiState(
     val loadError: String? = null,
     val availableAccounts: List<IncomeAccountOption> = emptyList(),
     val availableCategories: List<IncomeCategoryOption> = emptyList(),
+    val availableCurrencies: List<TransactionCurrencyOption> = emptyList(),
     val submissionError: String? = null,
     val isCategorySheetVisible: Boolean = false,
     val isAccountSheetVisible: Boolean = false,
+    val isCurrencySheetVisible: Boolean = false,
     val isDatePickerVisible: Boolean = false,
     val isTimePickerVisible: Boolean = false,
     val showDiscardConfirmation: Boolean = false,
@@ -105,6 +125,33 @@ internal data class IncomeEntryUiState(
     val selectedCategory: IncomeCategoryOption?
         get() = selectedCategoryId?.let { id -> availableCategories.firstOrNull { it.id == id } }
 
+    val effectiveCurrencyCode: CurrencyCode?
+        get() = selectedCurrencyCode ?: selectedAccount?.currencyCode
+
+    val selectedCurrency: TransactionCurrencyOption?
+        get() =
+            effectiveCurrencyCode?.let { code ->
+                availableCurrencies.firstOrNull { it.code == code }
+            } ?: selectedAccount?.let { account ->
+                TransactionCurrencyOption(
+                    id = account.currencyId,
+                    code = account.currencyCode,
+                    name = account.currencyCode.value,
+                    symbol = account.currencySymbol,
+                    decimalScale = account.decimalScale,
+                )
+            }
+
+    val isCrossCurrency: Boolean
+        get() {
+            val account = selectedAccount ?: return false
+            val currency = effectiveCurrencyCode ?: return false
+            return currency != account.currencyCode
+        }
+
+    val showCurrencySelector: Boolean
+        get() = availableCurrencies.size > 1
+
     val isCorrectionMode: Boolean
         get() = ExactMoneyInputParser.isNegativePrefix(amountText)
 
@@ -114,7 +161,11 @@ internal data class IncomeEntryUiState(
                 selectedCategoryId != null ||
                 occurredTime != null ||
                 selectedAccountId != baselineAccountId ||
-                financialDate != baselineDate
+                financialDate != baselineDate ||
+                isCrossCurrency ||
+                (selectedAccountId == null && currencyOverriddenByUser) ||
+                settledAmountText.isNotEmpty() ||
+                exchangeRateText.isNotEmpty()
 
     val missingPrerequisites: IncomeMissingPrerequisites?
         get() {

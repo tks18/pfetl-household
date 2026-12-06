@@ -1,11 +1,11 @@
 # Phase 032 — Expense Entry Experience
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 4–5 focused hours  
-**Previous:** Phase 031 — Expense Rebate and Correction Semantics  
-**Next:** Phase 033 — Paired Transfer Persistence  
-**Risk:** Medium–High — highest-frequency daily capture flow  
-**Runtime behavior change:** Adds Android Add Expense with rebate/correction support  
+**Target release:** `v0.3.0`
+**Expected effort:** 4–5 focused hours
+**Previous:** Phase 031 — Expense Rebate and Correction Semantics
+**Next:** Phase 033 — Paired Transfer Persistence
+**Risk:** Medium–High — highest-frequency daily capture flow
+**Runtime behavior change:** Adds Android Add Expense with rebate/correction support
 **Schema/persistence change:** None
 
 ## 1. Outcome
@@ -302,3 +302,7 @@ Saving is one application call. No busy polling for balance confirmation.
 ## 18. Handoff to Phase 033
 
 The application now has canonical user-created INCOME and EXPENSE paths. Phase 033 may introduce paired transfers as a new aggregate over two canonical transfer legs. It must preserve TransactionPolicy sign rules and must not model a transfer as income+expense.
+
+## 19. Consolidated M2 amendment — Cross-currency Expense Entry (2026-12-06)
+
+`ExpenseEntryScreen` and `ExpenseEntryViewModel` share the Material 3 Expressive `TransactionCurrencySelectorField`, `TransactionCurrencySelectionSheet`, and `TransactionForeignExchangeCard` with Income Entry (`Settled amount` and `Exchange rate` segmented modes, zero floating-point conversion, and negative rebate support across foreign and account currencies).

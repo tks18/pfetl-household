@@ -646,6 +646,17 @@ Opening balance -50  entered  -50   delta -50
 
 Negative expense is still EXPENSE, not income. This supports rebates/corrections without corrupting category analytics.
 
+### Cross-currency Income and Expense provenance
+
+Canonical `TransactionRecord` accounting always remains in the owning account's native currency (`TransactionRecord.currencyId`, `enteredMinorUnits`, `accountDeltaMinor`). When an `INCOME` or `EXPENSE` (including negative corrections/rebates) is entered in a foreign currency different from the account's currency, PFETL retains immutable historical provenance in an owned one-to-one `TransactionExchangeFact` (`transaction_exchange_fact`):
+
+- signed `foreignAmount` (currency + minor units);
+- signed `accountAmount` (same sign as `foreignAmount`, matching `enteredMinorUnits`);
+- exact settled `exactRate` (`RateDirection.DIRECT`, `1 foreign = rate account`);
+- derivation mode (`EXPLICIT_AMOUNTS` or `FOREIGN_AMOUNT_AND_RATE`) and explicit rounding metadata.
+
+Historical display, detail inspection, editing, export, and analytics never depend on mutable global exchange-rate tables to reconstruct original foreign amounts.
+
 ---
 
 ## 13. Transfer invariant
@@ -760,6 +771,7 @@ account
 category
 tag
 transaction_record
+transaction_exchange_fact
 transaction_tag
 transfer_pair
 transaction_template
@@ -981,7 +993,7 @@ Byte-for-byte evidence reproduction, corrupt snapshot rejection, MMBAK dry-run/i
 
 Run the Android debug build and open **PFETL Demo** from the launcher. **Open demo ledger** runs the normal screens against synthetic data in the app-private `no_backup/pfetl-demo` directory. The normal launcher uses the regular ledger. Demo writes persist across launches. **Reset demo data** restores the fixtures after confirmation and discards entries in the demo ledger.
 
-The initial fixtures through Phase 033 include INR and USD with a sample historical rate, account groups, assets and a liability, category roots and children, tags, opening balances, income, expenses, a rebate, and a paired transfer. Income and Expense are available from Transactions. Transfer Entry, the Daily ledger, Accounts, and other roadmap screens become available in their owning phases.
+The initial fixtures through Phase 035 include INR and USD with a sample historical rate, account groups, assets and a liability, category roots and children, tags, opening balances, income, expenses, a rebate, cross-currency support, and a paired transfer. Income and Expense (including cross-currency entry) are available from Transactions. Transfer Entry, the Daily ledger, Accounts, and other roadmap screens become available in their owning phases.
 
 Until the Settings entry flows are complete, every phase adding a manually testable experience must include a PFETL Demo acceptance walkthrough. Reuse existing fixtures when they exercise the new behavior. Add the smallest representative dataset through the owning repository or application use case when the current data cannot exercise it. Provide a confirmed reset path to newly added fixtures and preserve tester-created data on ordinary relaunches and upgrades. Include a fresh regular-ledger check for empty states that seeded data would hide.
 
@@ -1065,6 +1077,19 @@ Do not amend architecture simply because an agent prefers another library/patter
 4. **Data/contract impact**: None. Database formats, schemas, and two-database separation remain unchanged.
 5. **Affected future phases**: Phase 149 (implementation & policy unit tests) and Phase 150 (M10 release security gate).
 6. **Approval**: Approved by Shan on 2026-12-04.
+
+#### 2026-12-06 — Cross-currency Income and Expense support (M2)
+
+1. **Evidence / rationale**: During M2 (immediately following Phase 035 cross-currency transfers), Shan confirmed that ordinary `INCOME` and `EXPENSE` transactions (including negative corrections/rebates) must also support recording in a foreign currency different from the owning account's currency with bulletproof exact arithmetic and Material 3 Expressive UX.
+2. **Amended authority**: §12 Canonical transaction and sign model, §17 Canonical final schema blueprint, and Phases `028–032` previously restricted `INCOME`/`EXPENSE` creation strictly to account currency.
+3. **Change**:
+   - Keep `TransactionRecord` canonical ledger accounting strictly in the owning account's native currency (`enteredMinorUnits` & `accountDeltaMinor`).
+   - Add `TransactionExchangeFact` (`transaction_exchange_fact` table in `household.db` Schema v15) as a tightly owned 1:1 provenance record written/updated atomically alongside `TransactionRecord` via `TransactionRepository`.
+   - Generalize `CreateIncomeCommand` / `CreateExpenseCommand` to `CategorizedAmountSpec` (`AccountCurrency`, `ForeignCurrencyAmounts`, `ForeignCurrencyByRate`) using `ExactRate` integer/decimal math with `HALF_UP` rounding and zero `Double`/`Float`.
+   - Extend Android `IncomeEntryScreen` and `ExpenseEntryScreen` with a conditional currency selector and animated `TransactionForeignExchangeCard` (Settled Amount / Exchange Rate segmented modes + polite live-region provenance preview).
+4. **Data/contract impact**: Adds `household.db` migration `14 -> 15` (`transaction_exchange_fact` + SQLite triggers enforcing `INCOME`/`EXPENSE`, distinct currencies, same-sign amounts, and `DIRECT` rate). Existing account-currency rows require no backfill.
+5. **Affected future phases**: `049`, `050`, `051`, `052`, `079`, `085`, `086`, `099`, `137`, `139`, `140`, `178`, `188`.
+6. **Approval**: Approved by Shan on 2026-12-06.
 
 ---
 

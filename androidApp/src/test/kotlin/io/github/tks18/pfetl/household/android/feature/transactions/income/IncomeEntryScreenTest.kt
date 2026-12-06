@@ -31,6 +31,7 @@ import io.github.tks18.pfetl.household.android.BuildConfig
 import io.github.tks18.pfetl.household.android.MainActivity
 import io.github.tks18.pfetl.household.android.R
 import io.github.tks18.pfetl.household.android.di.AndroidAppGraph
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencyOption
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdAppScaffold
 import io.github.tks18.pfetl.household.android.ui.haptics.HapticIntent
 import io.github.tks18.pfetl.household.android.ui.haptics.HouseholdHaptics
@@ -53,6 +54,9 @@ import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeUseCase
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
@@ -377,6 +381,188 @@ class IncomeEntryScreenTest {
             .assertIsEnabled()
     }
 
+    @Test
+    fun crossCurrencyIncomePersistsAccountBalanceAndExchangeFactToSqlite() {
+        val dbName = DatabaseKind.HOUSEHOLD.fileName
+        context.deleteDatabase(dbName)
+        val fixedTxId = TransactionId.fromTrusted("50000000-0000-0000-0000-000000000099")
+        val baseGraph =
+            AndroidAppGraph.create(
+                versionName = BuildConfig.VERSION_NAME,
+                mainDispatcher = Dispatchers.Unconfined,
+                applicationContext = context,
+            )
+        val appGraph =
+            AndroidAppGraph(
+                versionName = baseGraph.versionName,
+                platformInfo = baseGraph.platformInfo,
+                clock = baseGraph.clock,
+                idGenerator = { fixedTxId.value },
+                dispatchers = baseGraph.dispatchers,
+                logger = baseGraph.logger,
+                databaseDriverFactory = baseGraph.databaseDriverFactory,
+            )
+        val seeded = seedRealHouseholdDatabase(appGraph, includeUsd = true)
+
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                HouseholdTheme(dynamicColor = false) {
+                    HouseholdAppScaffold(
+                        metadata = appGraph.bootstrapMetadata,
+                        appGraph = appGraph,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("transactions_add_income_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("income_entry_amount_field").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("income_entry_amount_field").performTextInput("100.00")
+
+        composeRule.onNodeWithTag("income_entry_category_selector").performScrollTo()
+        selectorButton("income_entry_category_selector").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("income_category_option_${seeded.salaryCategoryId.value}").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("income_entry_account_selector").performScrollTo()
+        selectorButton("income_entry_account_selector").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("income_account_option_${seeded.checkingAccountId.value}").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("income_entry_currency_selector").performScrollTo()
+        selectorButton("income_entry_currency_selector").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("income_currency_option_USD").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("income_entry_fx_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("income_entry_fx_mode_rate").performScrollTo().performClick()
+        composeRule.onNodeWithTag("income_entry_fx_rate_field").performScrollTo().performTextInput("85.50")
+        composeRule
+            .onNodeWithTag("income_entry_fx_preview")
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        composeRule.onNodeWithTag("income_entry_fx_mode_settled").performScrollTo().performClick()
+        composeRule.onNodeWithTag("income_entry_fx_settled_field").performScrollTo().performTextInput("8550.00")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("income_entry_save_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("transactions_income_saved_banner").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        (appGraph.openTransactionSession() as AppResult.Success).value.use { session ->
+            runBlocking {
+                val position =
+                    (
+                        session.accountBalances.getPosition(
+                            seeded.checkingAccountId,
+                        ) as AppResult.Success
+                    ).value
+                assertEquals(855_000L, position.rawBalance.minorUnits)
+
+                val persisted = (session.transactions.getWithExchangeFact(fixedTxId) as AppResult.Success).value!!
+                assertEquals(855_000L, persisted.record.accountDeltaMinor)
+                val fact = persisted.exchangeFact!!
+                assertEquals(MoneyAmount(10_000L, CurrencyCode.fromTrusted("USD")), fact.foreignAmount)
+                assertEquals(MoneyAmount(855_000L, CurrencyCode.fromTrusted("INR")), fact.accountAmount)
+                assertEquals("85.5", fact.exactRate.toDecimalString())
+                assertEquals(TransactionExchangeDerivation.EXPLICIT_AMOUNTS, fact.derivation)
+            }
+        }
+    }
+
+    @Test
+    fun crossCurrencyFxCardRemainsUsableAt200PercentFontScale() {
+        val today = HouseholdDate(2026, 5, 12)
+        val checkingId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000001")
+        val salaryId = CategoryId.fromTrusted("40000000-0000-0000-0000-000000000001")
+        val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+        val usdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002")
+        val inrCode = CurrencyCode.fromTrusted("INR")
+        val usdCode = CurrencyCode.fromTrusted("USD")
+        val state =
+            IncomeEntryUiState(
+                amountText = "100.00",
+                selectedAccountId = checkingId,
+                selectedCategoryId = salaryId,
+                selectedCurrencyCode = usdCode,
+                currencyOverriddenByUser = true,
+                settledAmountText = "8550.00",
+                financialDate = today,
+                todayDate = today,
+                baselineDate = today,
+                isLoading = false,
+                availableAccounts =
+                    listOf(
+                        IncomeAccountOption(
+                            id = checkingId,
+                            name = "Household Checking",
+                            currencyId = inrId,
+                            currencyCode = inrCode,
+                            currencySymbol = "₹",
+                            decimalScale = 2,
+                            classification = AccountClassification.ASSET,
+                            includeInTotals = true,
+                        ),
+                    ),
+                availableCategories =
+                    listOf(
+                        IncomeCategoryOption(
+                            id = salaryId,
+                            name = "Salary",
+                            parentId = null,
+                            parentName = null,
+                        ),
+                    ),
+                availableCurrencies =
+                    listOf(
+                        TransactionCurrencyOption(inrId, inrCode, "Indian Rupee", "₹", 2),
+                        TransactionCurrencyOption(usdId, usdCode, "US Dollar", "$", 2),
+                    ),
+            )
+
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    HouseholdTheme(dynamicColor = false) {
+                        Box(modifier = Modifier.width(360.dp)) {
+                            IncomeEntryScreen(uiState = state, onAction = {})
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("income_entry_currency_selector").performScrollTo()
+        selectorButton("income_entry_currency_selector").assertIsDisplayed()
+        composeRule.onNodeWithTag("income_entry_fx_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("income_entry_fx_mode_settled").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("income_entry_fx_mode_rate").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("income_entry_fx_settled_field").performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("income_entry_fx_preview")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule
+            .onNodeWithTag("income_entry_save_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
+
     private fun selectorButton(tag: String) =
         composeRule.onNode(
             hasParent(hasTestTag(tag)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
@@ -387,9 +573,13 @@ class IncomeEntryScreenTest {
         val salaryCategoryId: CategoryId,
     )
 
-    private fun seedRealHouseholdDatabase(graph: AndroidAppGraph): SeededIds {
+    private fun seedRealHouseholdDatabase(
+        graph: AndroidAppGraph,
+        includeUsd: Boolean = false,
+    ): SeededIds {
         val now = graph.clock.now()
         val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
+        val usdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002")
         val groupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001")
         val checkingId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000001")
         val hiddenAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000002")
@@ -412,6 +602,20 @@ class IncomeEntryScreenTest {
                         sortOrder = 0,
                     ),
                 )
+                if (includeUsd) {
+                    session.currencies.insert(
+                        Currency(
+                            id = usdId,
+                            code = CurrencyCode.fromTrusted("USD"),
+                            name = "US Dollar",
+                            symbol = "$",
+                            decimalScale = 2,
+                            symbolPosition = SymbolPosition.BEFORE,
+                            lifecycle = CurrencyLifecycle.ACTIVE,
+                            sortOrder = 1,
+                        ),
+                    )
+                }
             }
             (graph.openAccountGroupSession() as AppResult.Success).value.use { session ->
                 session.accountGroups.insert(
@@ -584,7 +788,13 @@ class IncomeEntryScreenTest {
             object : TransactionRepository {
                 val inserted = mutableListOf<TransactionRecord>()
 
-                override suspend fun insert(record: TransactionRecord): AppResult<Unit> {
+                override suspend fun insert(record: TransactionRecord): AppResult<Unit> =
+                    insertWithExchangeFact(record, exchangeFact = null)
+
+                override suspend fun insertWithExchangeFact(
+                    record: TransactionRecord,
+                    exchangeFact: TransactionExchangeFact?,
+                ): AppResult<Unit> {
                     insertCalls += 1
                     insertGate?.await()
                     inserted += record
@@ -592,6 +802,11 @@ class IncomeEntryScreenTest {
                 }
 
                 override suspend fun update(record: TransactionRecord): AppResult<TransactionRecord> = error("Unused")
+
+                override suspend fun updateWithExchangeFact(
+                    record: TransactionRecord,
+                    exchangeFact: TransactionExchangeFact?,
+                ): AppResult<PersistedCategorizedTransaction> = error("Unused")
 
                 override suspend fun void(
                     id: TransactionId,
@@ -611,6 +826,14 @@ class IncomeEntryScreenTest {
 
                 override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> =
                     AppResult.Success(inserted.firstOrNull { it.id == id })
+
+                override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> =
+                    AppResult.Success(null)
+
+                override suspend fun getWithExchangeFact(
+                    id: TransactionId,
+                ): AppResult<PersistedCategorizedTransaction?> =
+                    AppResult.Success(inserted.firstOrNull { it.id == id }?.let { PersistedCategorizedTransaction(it) })
 
                 override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
                     AppResult.Success(null)

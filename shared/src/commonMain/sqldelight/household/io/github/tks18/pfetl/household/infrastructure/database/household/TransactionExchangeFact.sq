@@ -1,0 +1,127 @@
+CREATE TABLE transaction_exchange_fact (
+    transaction_id TEXT NOT NULL PRIMARY KEY REFERENCES transaction_record(transaction_id) ON DELETE RESTRICT,
+    foreign_currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    account_currency_id TEXT NOT NULL REFERENCES currency(currency_id) ON DELETE RESTRICT,
+    foreign_minor_units INTEGER NOT NULL CHECK(foreign_minor_units <> 0 AND foreign_minor_units <> (-9223372036854775807 - 1)),
+    account_minor_units INTEGER NOT NULL CHECK(account_minor_units <> 0 AND account_minor_units <> (-9223372036854775807 - 1)),
+    fx_rate_unscaled INTEGER NOT NULL CHECK(fx_rate_unscaled > 0),
+    fx_rate_scale INTEGER NOT NULL CHECK(fx_rate_scale BETWEEN 0 AND 12),
+    fx_rate_direction TEXT NOT NULL CHECK(fx_rate_direction = 'DIRECT'),
+    fx_derivation TEXT NOT NULL CHECK(fx_derivation IN ('EXPLICIT_AMOUNTS', 'FOREIGN_AMOUNT_AND_RATE')),
+    fx_rounding_mode TEXT NOT NULL CHECK(fx_rounding_mode IN ('UNNECESSARY', 'HALF_UP', 'HALF_EVEN', 'DOWN', 'UP')),
+    fx_rounding_delta_minor INTEGER NOT NULL,
+    CHECK(foreign_currency_id <> account_currency_id),
+    CHECK(
+        (foreign_minor_units > 0 AND account_minor_units > 0) OR
+        (foreign_minor_units < 0 AND account_minor_units < 0)
+    )
+);
+
+CREATE TRIGGER validate_transaction_exchange_fact_insert
+BEFORE INSERT ON transaction_exchange_fact
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transaction exchange fact')
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM transaction_record AS tx
+        JOIN account AS acc ON acc.account_id = tx.account_id
+        WHERE tx.transaction_id = new.transaction_id
+          AND tx.kind IN ('INCOME', 'EXPENSE')
+          AND tx.currency_id = acc.currency_id
+          AND new.account_currency_id = tx.currency_id
+          AND new.account_minor_units = tx.entered_minor_units
+          AND new.foreign_currency_id <> tx.currency_id
+    );
+END;
+
+CREATE TRIGGER validate_transaction_exchange_fact_update
+BEFORE UPDATE ON transaction_exchange_fact
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transaction exchange fact')
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM transaction_record AS tx
+        JOIN account AS acc ON acc.account_id = tx.account_id
+        WHERE tx.transaction_id = new.transaction_id
+          AND tx.kind IN ('INCOME', 'EXPENSE')
+          AND tx.currency_id = acc.currency_id
+          AND new.account_currency_id = tx.currency_id
+          AND new.account_minor_units = tx.entered_minor_units
+          AND new.foreign_currency_id <> tx.currency_id
+    );
+END;
+
+CREATE TRIGGER validate_transaction_record_fx_update
+BEFORE UPDATE OF kind, currency_id, account_id, entered_minor_units ON transaction_record
+BEGIN
+    SELECT RAISE(ABORT, 'Invalid transaction exchange fact')
+    WHERE EXISTS (
+        SELECT 1
+        FROM transaction_exchange_fact AS fx
+        WHERE fx.transaction_id = new.transaction_id
+          AND (
+              new.kind NOT IN ('INCOME', 'EXPENSE')
+              OR fx.account_currency_id <> new.currency_id
+              OR fx.account_minor_units <> new.entered_minor_units
+              OR fx.foreign_currency_id = new.currency_id
+              OR NOT EXISTS (
+                  SELECT 1
+                  FROM account AS acc
+                  WHERE acc.account_id = new.account_id
+                    AND acc.currency_id = new.currency_id
+              )
+          )
+    );
+END;
+
+insertTransactionExchangeFact:
+INSERT INTO transaction_exchange_fact(
+    transaction_id,
+    foreign_currency_id,
+    account_currency_id,
+    foreign_minor_units,
+    account_minor_units,
+    fx_rate_unscaled,
+    fx_rate_scale,
+    fx_rate_direction,
+    fx_derivation,
+    fx_rounding_mode,
+    fx_rounding_delta_minor
+)
+VALUES (
+    :transactionId,
+    :foreignCurrencyId,
+    :accountCurrencyId,
+    :foreignMinorUnits,
+    :accountMinorUnits,
+    :fxRateUnscaled,
+    :fxRateScale,
+    :fxRateDirection,
+    :fxDerivation,
+    :fxRoundingMode,
+    :fxRoundingDeltaMinor
+);
+
+selectTransactionExchangeFactById:
+SELECT
+    fx.transaction_id,
+    fx.foreign_currency_id,
+    f_cur.code AS foreign_currency_code,
+    fx.account_currency_id,
+    a_cur.code AS account_currency_code,
+    fx.foreign_minor_units,
+    fx.account_minor_units,
+    fx.fx_rate_unscaled,
+    fx.fx_rate_scale,
+    fx.fx_rate_direction,
+    fx.fx_derivation,
+    fx.fx_rounding_mode,
+    fx.fx_rounding_delta_minor
+FROM transaction_exchange_fact AS fx
+JOIN currency AS f_cur ON f_cur.currency_id = fx.foreign_currency_id
+JOIN currency AS a_cur ON a_cur.currency_id = fx.account_currency_id
+WHERE fx.transaction_id = :transactionId;
+
+clearTransactionExchangeFactById:
+DELETE FROM transaction_exchange_fact
+WHERE transaction_id = :transactionId;

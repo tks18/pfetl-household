@@ -1,5 +1,6 @@
 package io.github.tks18.pfetl.household.android.feature.transactions.expense
 
+import io.github.tks18.pfetl.household.android.feature.transactions.toTransactionCurrencyOptions
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.domain.Account
 import io.github.tks18.pfetl.household.feature.categories.application.port.CategoryReadRepository
@@ -15,12 +16,12 @@ internal suspend fun loadExpenseEntryOptions(
     currencies: CurrencyReadRepository,
     categories: CategoryReadRepository,
 ): AppResult<ExpenseEntryOptions> {
-    val activeCurrencies =
+    val activeCurrencyList =
         currencies
             .listActive()
             .fold({ it }, { return AppResult.Failure(it) })
             .filter { it.isActive }
-            .associateBy { it.id }
+    val activeCurrencies = activeCurrencyList.associateBy { it.id }
     val selectableAccounts =
         accounts
             .listSelectable()
@@ -41,7 +42,13 @@ internal suspend fun loadExpenseEntryOptions(
         }
     }
 
-    return AppResult.Success(ExpenseEntryOptions(selectableAccounts, expenseCategories))
+    return AppResult.Success(
+        ExpenseEntryOptions(
+            accounts = selectableAccounts,
+            categories = expenseCategories,
+            currencies = activeCurrencyList.toTransactionCurrencyOptions(),
+        ),
+    )
 }
 
 private fun Account.toExpenseOption(currency: Currency): ExpenseAccountOption =

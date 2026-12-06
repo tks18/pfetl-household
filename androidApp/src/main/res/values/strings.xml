@@ -228,4 +228,41 @@
     <string name="expense_entry_discard_body">The details you entered will be lost if you leave.</string>
     <string name="expense_entry_discard">Discard</string>
     <string name="expense_entry_keep_editing">Keep editing</string>
+
+    <string name="transaction_entry_currency_label">Transaction currency</string>
+    <string name="transaction_entry_currency_placeholder">Choose currency</string>
+    <string name="transaction_entry_currency_display_with_symbol">%1$s — %2$s (%3$s)</string>
+    <string name="transaction_entry_currency_display_no_symbol">%1$s — %2$s</string>
+    <string name="transaction_entry_currency_sheet_title">Choose transaction currency</string>
+    <string name="transaction_entry_currency_sheet_subtitle">Record in the account currency or any active currency</string>
+    <string name="transaction_entry_currency_account_default">Account currency</string>
+    <string name="transaction_entry_fx_settles_in">Account settles in %1$s</string>
+    <string name="transaction_entry_fx_title">Currency exchange</string>
+    <string name="transaction_entry_fx_pair_badge">%1$s → %2$s</string>
+    <string name="transaction_entry_fx_mode_settled">Settled amount</string>
+    <string name="transaction_entry_fx_mode_rate">Exchange rate</string>
+    <string name="transaction_entry_fx_settled_label">Settled in %1$s</string>
+    <string name="transaction_entry_fx_rate_label">Exchange rate</string>
+    <string name="transaction_entry_fx_rate_prefix">1 %1$s = </string>
+    <string name="transaction_entry_fx_awaiting_title">Converting %1$s into %2$s</string>
+    <string name="transaction_entry_fx_awaiting_body">Enter the settled account amount or exchange rate to preview exact accounting.</string>
+    <string name="transaction_entry_fx_preview_rate">Derived rate: %1$s</string>
+    <string name="transaction_entry_fx_preview_settled">Settled in %1$s: %2$s</string>
+    <string name="transaction_entry_fx_preview_provenance">Ledger records %1$s (original %2$s preserved)</string>
+    <string name="transaction_entry_fx_preview_rounded">Rounded half-up from %1$s; original foreign amount preserved</string>
+    <string name="transaction_entry_fx_preview_exact">Exact conversion from %1$s; original foreign amount preserved</string>
+    <string name="transaction_entry_fx_settled_error_required">Enter the settled account amount.</string>
+    <string name="transaction_entry_fx_settled_error_format">Enter a valid settled amount.</string>
+    <string name="transaction_entry_fx_settled_error_zero">Settled amount must be non-zero.</string>
+    <string name="transaction_entry_fx_settled_error_overflow">Settled amount exceeds the supported numeric range.</string>
+    <string name="transaction_entry_fx_settled_error_sign_mismatch">Settled amount must have the same sign as the entered amount.</string>
+    <string name="transaction_entry_fx_settled_error_rate_failed">Unable to derive a valid exchange rate from these amounts.</string>
+    <string name="transaction_entry_fx_rate_error_required">Enter an exchange rate.</string>
+    <string name="transaction_entry_fx_rate_error_format">Enter a valid decimal exchange rate.</string>
+    <string name="transaction_entry_fx_rate_error_positive">Exchange rate must be greater than zero.</string>
+    <string name="transaction_entry_fx_rate_error_scale">Exchange rate supports at most %1$d decimal places.</string>
+    <string name="transaction_entry_fx_rate_error_overflow">Exchange rate exceeds the supported numeric range.</string>
+    <string name="transaction_entry_fx_rate_error_rounds_to_zero">Converted amount rounds to zero in %1$s.</string>
+    <string name="transaction_entry_fx_rate_error_generic_zero">Converted settled amount rounds to zero.</string>
+    <string name="transaction_entry_fx_rate_error_conversion_overflow">Converted settled amount exceeds the supported numeric range.</string>
 </resources>

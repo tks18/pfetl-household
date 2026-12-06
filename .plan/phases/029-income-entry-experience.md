@@ -1,11 +1,11 @@
 # Phase 029 — Income Entry Experience
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 4 focused hours  
-**Previous:** Phase 028 — Income Transaction Persistence  
-**Next:** Phase 030 — Expense Transaction Persistence  
-**Risk:** Medium — first production financial-entry UX  
-**Runtime behavior change:** Adds Android Add Income flow  
+**Target release:** `v0.3.0`
+**Expected effort:** 4 focused hours
+**Previous:** Phase 028 — Income Transaction Persistence
+**Next:** Phase 030 — Expense Transaction Persistence
+**Risk:** Medium — first production financial-entry UX
+**Runtime behavior change:** Adds Android Add Income flow
 **Schema/persistence change:** None
 
 ## 1. Outcome
@@ -283,3 +283,7 @@ Dynamic color may be included if already part of the M0 test harness.
 ## 17. Handoff to Phase 030
 
 Phase 030 extends the same canonical persistence architecture with EXPENSE. It must not fork a second transaction repository or copy income orchestration wholesale when a shared seam is genuinely identical.
+
+## 18. Consolidated M2 amendment — Cross-currency Income Entry (2026-12-06)
+
+`IncomeEntryScreen` and `IncomeEntryViewModel` now expose an optional transaction currency selector (shown when `> 1` active currency exists) and an animated `TransactionForeignExchangeCard` when the selected currency differs from the selected account currency. Users may enter either the settled account-currency amount (deriving the exact rate) or an exact `DIRECT` rate (`1 FOREIGN = rate ACCOUNT`, `HALF_UP` rounding), with zero floating-point math and polite live-region provenance preview.

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionCurrencySelectionSheet
 import io.github.tks18.pfetl.household.android.feature.transactions.TransactionPickerOption
 import io.github.tks18.pfetl.household.android.ui.component.form.HouseholdSelectionSheet
 import io.github.tks18.pfetl.household.android.ui.haptics.HapticIntent
@@ -92,6 +93,17 @@ internal fun ExpenseEntryPickers(
                     )
                 }
             }
+
+        ExpenseEntryPicker.CURRENCY ->
+            TransactionCurrencySelectionSheet(
+                visible = true,
+                currencies = state.options?.currencies.orEmpty(),
+                selectedCurrencyCode = state.effectiveCurrencyCode,
+                accountCurrencyCode = state.selectedAccount?.currencyCode,
+                tag = "expense",
+                onSelect = { code -> onAction(ExpenseEntryAction.CurrencySelected(code)) },
+                onDismiss = dismiss,
+            )
 
         ExpenseEntryPicker.DATE ->
             ExpenseDateDialog(state.financialDate, dismiss) { date ->

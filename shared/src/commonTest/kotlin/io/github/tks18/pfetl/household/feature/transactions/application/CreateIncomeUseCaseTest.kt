@@ -18,10 +18,14 @@ import io.github.tks18.pfetl.household.feature.currency.application.port.Currenc
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.CanonicalTransactionPolicy
 import io.github.tks18.pfetl.household.feature.transactions.domain.DerivedTransactionSemantics
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionPolicy
@@ -29,6 +33,8 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRe
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -51,6 +57,7 @@ class CreateIncomeUseCaseTest {
     private val cashGroupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001")
     private val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
     private val usdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002")
+    private val archivedEurId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000003")
 
     private val inr =
         Currency(
@@ -73,6 +80,17 @@ class CreateIncomeUseCaseTest {
             symbolPosition = SymbolPosition.BEFORE,
             lifecycle = CurrencyLifecycle.ACTIVE,
             sortOrder = 2,
+        )
+    private val archivedEur =
+        Currency(
+            id = archivedEurId,
+            code = CurrencyCode.fromTrusted("EUR"),
+            name = "Euro",
+            symbol = "€",
+            decimalScale = 2,
+            symbolPosition = SymbolPosition.BEFORE,
+            lifecycle = CurrencyLifecycle.ARCHIVED,
+            sortOrder = 3,
         )
 
     private val activeSelectableAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000001")
@@ -602,6 +620,146 @@ class CreateIncomeUseCaseTest {
             )
         }
 
+    @Test
+    fun cross_currency_income_with_explicit_amounts_and_negative_correction_persist_facts_and_account_balance() =
+        runSynchronousSuspend {
+            val env = TestEnvironment()
+            val foreignReceipt =
+                assertIs<AppResult.Success<CreatedTransaction>>(
+                    env.createIncome(
+                        CreateIncomeCommand(
+                            accountId = activeSelectableAccountId,
+                            categoryId = activeIncomeCategoryId,
+                            amountSpec =
+                                CategorizedAmountSpec.ForeignCurrencyAmounts(
+                                    foreignAmount = MoneyAmount(10_000L, usd.code),
+                                    accountAmount = MoneyAmount(855_000L, inr.code),
+                                ),
+                            financialDate = HouseholdDate(2025, 2, 2),
+                        ),
+                    ),
+                ).value
+
+            val fact = assertNotNull(foreignReceipt.exchangeFact)
+            assertEquals(usdId, fact.foreignCurrencyId)
+            assertEquals(inrId, fact.accountCurrencyId)
+            assertEquals(MoneyAmount(10_000L, usd.code), fact.foreignAmount)
+            assertEquals(MoneyAmount(855_000L, inr.code), fact.accountAmount)
+            assertEquals("85.5", fact.exactRate.toDecimalString())
+            assertEquals(TransactionExchangeDerivation.EXPLICIT_AMOUNTS, fact.derivation)
+            assertEquals(fact, env.transactions.storedExchangeFacts()[foreignReceipt.transactionId])
+
+            val record = assertNotNull(env.transactions.storedRecords().singleOrNull())
+            assertEquals(inrId, record.currencyId)
+            assertEquals(855_000L, record.enteredMinorUnits)
+            assertEquals(855_000L, record.accountDeltaMinor)
+
+            val correction =
+                assertIs<AppResult.Success<CreatedTransaction>>(
+                    env.createIncome(
+                        CreateIncomeCommand(
+                            accountId = activeSelectableAccountId,
+                            categoryId = activeIncomeCategoryId,
+                            amountSpec =
+                                CategorizedAmountSpec.ForeignCurrencyAmounts(
+                                    foreignAmount = MoneyAmount(-2_000L, usd.code),
+                                    accountAmount = MoneyAmount(-171_000L, inr.code),
+                                ),
+                            financialDate = HouseholdDate(2025, 2, 3),
+                        ),
+                    ),
+                ).value
+            val correctionFact = assertNotNull(correction.exchangeFact)
+            assertEquals(-2_000L, correctionFact.foreignAmount.minorUnits)
+            assertEquals(-171_000L, correctionFact.accountAmount.minorUnits)
+            assertEquals("85.5", correctionFact.exactRate.toDecimalString())
+
+            assertEquals(
+                684_000L,
+                assertIs<AppResult.Success<AccountRawBalance>>(
+                    env.balanceService.getRawBalance(activeSelectableAccountId),
+                ).value.amount.minorUnits,
+            )
+        }
+
+    @Test
+    fun cross_currency_income_by_rate_converts_with_exact_rounding_and_rejects_invalid_specs() =
+        runSynchronousSuspend {
+            val env = TestEnvironment()
+            val rate = assertIs<AppResult.Success<ExactRate>>(ExactRate.parse("83.335")).value
+            val byRate =
+                assertIs<AppResult.Success<CreatedTransaction>>(
+                    env.createIncome(
+                        CreateIncomeCommand(
+                            accountId = activeSelectableAccountId,
+                            categoryId = activeIncomeCategoryId,
+                            amountSpec =
+                                CategorizedAmountSpec.ForeignCurrencyByRate(
+                                    foreignAmount = MoneyAmount(100L, usd.code),
+                                    accountCurrency = inr.code,
+                                    rate = rate,
+                                ),
+                            financialDate = HouseholdDate(2025, 2, 4),
+                        ),
+                    ),
+                ).value
+
+            val fact = assertNotNull(byRate.exchangeFact)
+            assertEquals(MoneyAmount(8_334L, inr.code), fact.accountAmount)
+            assertEquals(TransactionExchangeDerivation.FOREIGN_AMOUNT_AND_RATE, fact.derivation)
+            assertEquals(ExactRoundingMode.HALF_UP, fact.roundingMode)
+            assertTrue(fact.roundingDeltaMinor != 0L)
+
+            val invalidSpecs =
+                listOf(
+                    CategorizedAmountSpec.ForeignCurrencyAmounts(
+                        foreignAmount = MoneyAmount(1_000L, inr.code),
+                        accountAmount = MoneyAmount(1_000L, inr.code),
+                    ) to "foreignAmount",
+                    CategorizedAmountSpec.ForeignCurrencyAmounts(
+                        foreignAmount = MoneyAmount(1_000L, usd.code),
+                        accountAmount = MoneyAmount(-85_500L, inr.code),
+                    ) to "enteredAmountMinor",
+                    CategorizedAmountSpec.ForeignCurrencyAmounts(
+                        foreignAmount = MoneyAmount(1_000L, archivedEur.code),
+                        accountAmount = MoneyAmount(90_000L, inr.code),
+                    ) to "foreignCurrency",
+                    CategorizedAmountSpec.ForeignCurrencyByRate(
+                        foreignAmount = MoneyAmount(100L, usd.code),
+                        accountCurrency = inr.code,
+                        rate = rate,
+                        rateDirection = RateDirection.INVERTED,
+                    ) to "rateDirection",
+                    CategorizedAmountSpec.ForeignCurrencyByRate(
+                        foreignAmount = MoneyAmount(100L, usd.code),
+                        accountCurrency = inr.code,
+                        rate = rate,
+                        rateBaseCurrency = inr.code,
+                        rateQuoteCurrency = usd.code,
+                    ) to "rateCurrencyPair",
+                    CategorizedAmountSpec.ForeignCurrencyByRate(
+                        foreignAmount = MoneyAmount(1L, usd.code),
+                        accountCurrency = inr.code,
+                        rate = ExactRate(1L, 3),
+                    ) to "enteredAmountMinor",
+                )
+            for ((spec, expectedField) in invalidSpecs) {
+                val failure =
+                    assertIs<AppResult.Failure>(
+                        env.createIncome(
+                            CreateIncomeCommand(
+                                accountId = activeSelectableAccountId,
+                                categoryId = activeIncomeCategoryId,
+                                amountSpec = spec,
+                                financialDate = HouseholdDate(2025, 2, 5),
+                            ),
+                        ),
+                    ).error
+                assertEquals(expectedField, assertIs<AppError.Validation>(failure).field)
+            }
+            assertEquals(1, env.transactions.storedRecords().size)
+        }
+
     private inner class TestEnvironment(
         private val fixedId: String? = null,
     ) {
@@ -650,14 +808,15 @@ class CreateIncomeUseCaseTest {
             }
         val currencies =
             object : CurrencyReadRepository {
-                private val data = mapOf(inrId to inr, usdId to usd)
+                private val data = mapOf(inrId to inr, usdId to usd, archivedEurId to archivedEur)
 
                 override suspend fun get(id: CurrencyId): AppResult<Currency?> = AppResult.Success(data[id])
 
                 override suspend fun getByCode(code: CurrencyCode): AppResult<Currency?> =
                     AppResult.Success(data.values.firstOrNull { it.code == code })
 
-                override suspend fun listActive(): AppResult<List<Currency>> = AppResult.Success(data.values.toList())
+                override suspend fun listActive(): AppResult<List<Currency>> =
+                    AppResult.Success(data.values.filter { it.isActive })
 
                 override suspend fun listAll(): AppResult<List<Currency>> = AppResult.Success(data.values.toList())
             }
@@ -752,11 +911,20 @@ class CreateIncomeUseCaseTest {
 
     private class FakeTransactionRepository : TransactionRepository {
         private val byId = linkedMapOf<TransactionId, TransactionRecord>()
+        private val exchangeFacts = linkedMapOf<TransactionId, TransactionExchangeFact>()
         var nextInsertFailure: AppError? = null
 
         fun storedRecords(): List<TransactionRecord> = byId.values.toList()
 
+        fun storedExchangeFacts(): Map<TransactionId, TransactionExchangeFact> = exchangeFacts.toMap()
+
         override suspend fun get(id: TransactionId): AppResult<TransactionRecord?> = AppResult.Success(byId[id])
+
+        override suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?> =
+            AppResult.Success(exchangeFacts[id])
+
+        override suspend fun getWithExchangeFact(id: TransactionId): AppResult<PersistedCategorizedTransaction?> =
+            AppResult.Success(byId[id]?.let { PersistedCategorizedTransaction(it, exchangeFacts[id]) })
 
         override suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?> =
             AppResult.Success(
@@ -806,7 +974,13 @@ class CreateIncomeUseCaseTest {
                     .mapValues { (_, records) -> records.sumOf { it.accountDeltaMinor } },
             )
 
-        override suspend fun insert(record: TransactionRecord): AppResult<Unit> {
+        override suspend fun insert(record: TransactionRecord): AppResult<Unit> =
+            insertWithExchangeFact(record, exchangeFact = null)
+
+        override suspend fun insertWithExchangeFact(
+            record: TransactionRecord,
+            exchangeFact: TransactionExchangeFact?,
+        ): AppResult<Unit> {
             val forcedFailure = nextInsertFailure
             if (forcedFailure != null) {
                 nextInsertFailure = null
@@ -821,12 +995,28 @@ class CreateIncomeUseCaseTest {
                 )
             }
             byId[record.id] = record
+            if (exchangeFact != null) {
+                exchangeFacts[record.id] = exchangeFact
+            }
             return AppResult.Success(Unit)
         }
 
         override suspend fun update(record: TransactionRecord): AppResult<TransactionRecord> {
             byId[record.id] = record
             return AppResult.Success(record)
+        }
+
+        override suspend fun updateWithExchangeFact(
+            record: TransactionRecord,
+            exchangeFact: TransactionExchangeFact?,
+        ): AppResult<PersistedCategorizedTransaction> {
+            byId[record.id] = record
+            if (exchangeFact != null) {
+                exchangeFacts[record.id] = exchangeFact
+            } else {
+                exchangeFacts.remove(record.id)
+            }
+            return AppResult.Success(PersistedCategorizedTransaction(record, exchangeFact))
         }
 
         override suspend fun void(
