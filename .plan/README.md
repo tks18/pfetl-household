@@ -674,7 +674,7 @@ Creation/edit/delete of the pair occurs atomically inside `household.db`.
 
 For same-currency transfer, absolute out/in values match. For cross-currency transfer, both entered currency amounts and an explicit exact exchange fact are retained; do not manufacture equality across currencies.
 
-`transfer-as-expense` is an analytics policy for eligible destination accounts. It never changes the underlying paired-transfer ledger representation.
+`transfer-as-expense` is an analytics policy for eligible destination accounts. It never changes the underlying paired-transfer ledger representation. Eligibility is declared through a typed account purpose and defaults to unconfigured. Reports retain ordinary expenses and expense-like outbound transfers as distinct totals in their native currencies.
 
 ---
 
@@ -774,6 +774,8 @@ transaction_record
 transaction_exchange_fact
 transaction_tag
 transfer_pair
+transfer_fee_link
+account_transfer_expense_policy
 transaction_template
 credit_card_profile
 debit_card_profile
@@ -1325,7 +1327,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **036** | [Transfer Entry Experience](phases/036-transfer-entry-experience.md) | `v0.3.0` |
 | [x] | **037** | [Transfer Editing and Atomic Replacement](phases/037-transfer-editing-and-atomic-replacement.md) | `v0.3.0` |
 | [x] | **038** | [Transfer Deletion and Historical Integrity](phases/038-transfer-deletion-and-historical-integrity.md) | `v0.3.0` |
-| [ ] | **039** | [Transfer Fee Semantics and Transfer-as-Expense Policy](phases/039-transfer-fee-semantics-and-transfer-as-expense-policy.md) | `v0.3.0` |
+| [x] | **039** | [Transfer Fee Semantics and Transfer-as-Expense Policy](phases/039-transfer-fee-semantics-and-transfer-as-expense-policy.md) | `v0.3.0` |
 | [ ] | **040** | [Hierarchical Category Picker](phases/040-hierarchical-category-picker.md) | `v0.3.0` |
 | [ ] | **041** | [Grouped Account Picker](phases/041-grouped-account-picker.md) | `v0.3.0` |
 | [ ] | **042** | [Tag Picker and Tag Chips](phases/042-tag-picker-and-tag-chips.md) | `v0.3.0` |

@@ -1,10 +1,10 @@
 # Phase 039 - Transfer Fee Semantics and Transfer-as-Expense Policy
 
-**Expected effort:** 2-3 hours  
-**Previous:** Phase 038  
-**Next:** Phase 040 - Category Picker UX  
-**Risk:** High - ledger truth vs reporting semantics  
-**Runtime behavior change:** transfer fees supported; transfer-as-expense policy becomes queryable  
+**Expected effort:** 2-3 hours
+**Previous:** Phase 038
+**Next:** Phase 040 - Category Picker UX
+**Risk:** High - ledger truth vs reporting semantics
+**Runtime behavior change:** transfer fees supported; transfer-as-expense policy becomes queryable
 **Schema/persistence change:** yes, bounded linkage/policy changes
 
 ## 1. Outcome
@@ -46,7 +46,8 @@ Its account delta is negative under the Phase-027 expense policy. If the fee is 
 - focused tests.
 
 ### Transfer-as-expense policy
-Add the smallest typed account-level policy/eligibility seam required by the authoritative account model. Do not build its Settings UI here if that belongs to later account/settings phases.
+
+Accounts start with no reporting configuration. The policy records an explicit purpose and enabled state. Standard asset accounts may be designated for savings, investment, or insurance, and standard liabilities may be designated for loans. Card behaviors are ineligible. Account groups remain organizational metadata. The read-only reporting port exposes per-currency ordinary expenses and expense-like outbound transfer totals. Configuration is available through the authoritative write session.
 
 ### Do not modify
 - persisted transfer leg kinds/deltas;
@@ -101,13 +102,15 @@ Transfer-as-expense tests:
 
 ## 8. Manual proof
 
-With synthetic accounts:
-1. create transfer with a fee;
-2. inspect DB: 2 transfer legs + 1 expense + pair link;
-3. verify balances;
-4. toggle transfer-as-expense policy on an eligible destination;
-5. prove ledger rows/balances do not change while the reporting classification result does;
-6. void the transfer and prove both legs plus the linked fee are `VOIDED`, identities remain queryable, and balances/expense aggregates exclude them.
+Run the synthetic SQLite acceptance tests from the repository root on Windows.
+
+```powershell
+.\gradlew.bat :shared:jvmTest --tests '*TransferFeeAndReportingIntegrationTest'
+```
+
+The fixture creates a 2,000-minor-unit INR transfer and a 125-minor-unit USD fee paid from a separate wallet. Inspect the test assertions for two transfer legs, one expense, one pair, one fee link, and the three account deltas. Enabling reporting on the destination adds 2,000 INR minor units to the expense-like transfer total and keeps the ordinary USD expense at 125 minor units. Disabling reporting removes the INR classification while the ledger records and balances stay the same.
+
+The lifecycle test edits the fee in place, removes it while retaining the historical link, attaches a new fee, and voids the pair. The final report and balance queries exclude the voided records. A separate test injects SQLite failures during fee insert, edit, and void and checks that the aggregate rolls back.
 
 ## 9. Non-goals
 
@@ -115,12 +118,12 @@ No transfer analytics UI, settings editor for every account behavior, recurrence
 
 ## 10. Completion checklist
 
-- [ ] Fee is a linked ordinary EXPENSE, never a transfer leg.
-- [ ] Fee lifecycle uses POSTED/VOIDED semantics and is atomic/referentially safe with the pair.
-- [ ] Transfer-as-expense is reporting-only.
-- [ ] Policy cannot mutate ledger truth or balances.
-- [ ] Fee cannot be double-counted by transfer-as-expense classification.
-- [ ] Transfer subsystem create/edit/void invariants remain green.
+- [x] Fee is a linked ordinary EXPENSE, never a transfer leg.
+- [x] Fee lifecycle uses POSTED/VOIDED semantics and is atomic/referentially safe with the pair.
+- [x] Transfer-as-expense is reporting-only.
+- [x] Policy cannot mutate ledger truth or balances.
+- [x] Fee cannot be double-counted by transfer-as-expense classification.
+- [x] Transfer subsystem create/edit/void invariants remain green.
 
 ## 11. Commit
 
