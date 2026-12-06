@@ -1,6 +1,8 @@
 package io.github.tks18.pfetl.household.feature.transactions.application.port
 
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedCategorizedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
@@ -14,6 +16,10 @@ import io.github.tks18.pfetl.household.foundation.time.HouseholdDate
  */
 interface TransactionReadRepository {
     suspend fun get(id: TransactionId): AppResult<TransactionRecord?>
+
+    suspend fun getExchangeFact(id: TransactionId): AppResult<TransactionExchangeFact?>
+
+    suspend fun getWithExchangeFact(id: TransactionId): AppResult<PersistedCategorizedTransaction?>
 
     suspend fun getOpeningBalanceByAccount(accountId: AccountId): AppResult<TransactionRecord?>
 
@@ -37,7 +43,17 @@ interface TransactionReadRepository {
 interface TransactionRepository : TransactionReadRepository {
     suspend fun insert(record: TransactionRecord): AppResult<Unit>
 
+    suspend fun insertWithExchangeFact(
+        record: TransactionRecord,
+        exchangeFact: TransactionExchangeFact?,
+    ): AppResult<Unit>
+
     suspend fun update(record: TransactionRecord): AppResult<TransactionRecord>
+
+    suspend fun updateWithExchangeFact(
+        record: TransactionRecord,
+        exchangeFact: TransactionExchangeFact?,
+    ): AppResult<PersistedCategorizedTransaction>
 
     suspend fun void(
         id: TransactionId,
