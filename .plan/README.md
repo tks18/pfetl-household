@@ -1296,7 +1296,7 @@ This is the canonical daily progress ledger. Check phases here as they pass thei
 | [x] | **032** | [Expense Entry Experience](phases/032-expense-entry-experience.md) | `v0.3.0` |
 | [x] | **033** | [Paired Transfer Persistence](phases/033-paired-transfer-persistence.md) | `v0.3.0` |
 | [x] | **034** | [Transfer Creation Service and Validation](phases/034-transfer-creation-service-and-validation.md) | `v0.3.0` |
-| [ ] | **035** | [Cross-Currency Transfer Facts](phases/035-cross-currency-transfer-facts.md) | `v0.3.0` |
+| [x] | **035** | [Cross-Currency Transfer Facts](phases/035-cross-currency-transfer-facts.md) | `v0.3.0` |
 | [ ] | **036** | [Transfer Entry Experience](phases/036-transfer-entry-experience.md) | `v0.3.0` |
 | [ ] | **037** | [Transfer Editing and Atomic Replacement](phases/037-transfer-editing-and-atomic-replacement.md) | `v0.3.0` |
 | [ ] | **038** | [Transfer Deletion and Historical Integrity](phases/038-transfer-deletion-and-historical-integrity.md) | `v0.3.0` |
