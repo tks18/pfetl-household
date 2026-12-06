@@ -13,6 +13,7 @@ import io.github.tks18.pfetl.household.feature.currency.application.port.Currenc
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
@@ -21,10 +22,13 @@ import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPair
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
 import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
@@ -47,6 +51,8 @@ class TransferServiceTest {
     private val groupId = AccountGroupId.fromTrusted("20000000-0000-0000-0000-000000000001")
     private val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
     private val usdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002")
+    private val jpyId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000003")
+    private val bhdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000004")
 
     private val inr =
         Currency(
@@ -70,6 +76,28 @@ class TransferServiceTest {
             lifecycle = CurrencyLifecycle.ACTIVE,
             sortOrder = 1,
         )
+    private val jpy =
+        Currency(
+            id = jpyId,
+            code = CurrencyCode.fromTrusted("JPY"),
+            name = "Japanese Yen",
+            symbol = "¥",
+            decimalScale = 0,
+            symbolPosition = SymbolPosition.BEFORE,
+            lifecycle = CurrencyLifecycle.ACTIVE,
+            sortOrder = 2,
+        )
+    private val bhd =
+        Currency(
+            id = bhdId,
+            code = CurrencyCode.fromTrusted("BHD"),
+            name = "Bahraini Dinar",
+            symbol = "BD",
+            decimalScale = 3,
+            symbolPosition = SymbolPosition.BEFORE,
+            lifecycle = CurrencyLifecycle.ACTIVE,
+            sortOrder = 3,
+        )
 
     private val sourceId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000001")
     private val destinationId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000002")
@@ -78,6 +106,8 @@ class TransferServiceTest {
     private val usdAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000005")
     private val liabilityAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000006")
     private val missingCurrencyAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000007")
+    private val jpyAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000009")
+    private val bhdAccountId = AccountId.fromTrusted("30000000-0000-0000-0000-000000000010")
     private val missingCurrencyId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000099")
 
     private val baseCreatedAt = EpochMillis(500L)
@@ -174,12 +204,42 @@ class TransferServiceTest {
             createdAt = baseCreatedAt,
             updatedAt = baseCreatedAt,
         )
+    private val jpyAccount =
+        Account(
+            id = jpyAccountId,
+            name = "Tokyo JPY",
+            groupId = groupId,
+            currencyId = jpyId,
+            classification = AccountClassification.ASSET,
+            behavior = AccountBehavior.STANDARD,
+            sortOrder = 6,
+            lifecycle = AccountLifecycle.ACTIVE,
+            visibleInSelectors = true,
+            includeInTotals = true,
+            createdAt = baseCreatedAt,
+            updatedAt = baseCreatedAt,
+        )
+    private val bhdAccount =
+        Account(
+            id = bhdAccountId,
+            name = "Manama BHD",
+            groupId = groupId,
+            currencyId = bhdId,
+            classification = AccountClassification.ASSET,
+            behavior = AccountBehavior.STANDARD,
+            sortOrder = 7,
+            lifecycle = AccountLifecycle.ACTIVE,
+            visibleInSelectors = true,
+            includeInTotals = true,
+            createdAt = baseCreatedAt,
+            updatedAt = baseCreatedAt,
+        )
 
     private val defaultCommand =
         CreateTransferCommand(
             sourceAccountId = sourceId,
             destinationAccountId = destinationId,
-            amount = MoneyAmount(25_000L, inr.code),
+            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(25_000L, inr.code)),
             financialDate = selectedDate,
             occurredAt = occurredAt,
         )
@@ -204,6 +264,8 @@ class TransferServiceTest {
             assertEquals(created.inLeg, persisted.inLeg)
             assertEquals(created.outTransactionId, created.outLeg.id)
             assertEquals(created.inTransactionId, created.inLeg.id)
+            assertNull(created.exchangeFact)
+            assertNull(persisted.exchangeFact)
 
             assertEquals(TransactionKind.TRANSFER_OUT, created.outLeg.kind)
             assertEquals(TransactionStatus.POSTED, created.outLeg.status)
@@ -235,7 +297,9 @@ class TransferServiceTest {
                 val env = Fixture()
                 val result =
                     env.service.createTransfer(
-                        defaultCommand.copy(amount = MoneyAmount(invalidMinor, inr.code)),
+                        defaultCommand.copy(
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(invalidMinor, inr.code)),
+                        ),
                     )
                 val error = assertIs<AppError.Validation>(assertIs<AppResult.Failure>(result).error)
                 assertEquals("enteredAmountMinor", error.field)
@@ -329,7 +393,7 @@ class TransferServiceTest {
         }
 
     @Test
-    fun cross_currency_accounts_and_amount_currency_mismatch_are_rejected_without_id_generation_or_writes() =
+    fun same_currency_spec_with_cross_currency_accounts_and_amount_currency_mismatch_are_rejected() =
         runSynchronousSuspend {
             val crossCurrencyEnv = Fixture()
             val crossCurrencyError =
@@ -349,7 +413,9 @@ class TransferServiceTest {
                 assertIs<AppError.Validation>(
                     assertIs<AppResult.Failure>(
                         wrongAmountCurrencyEnv.service.createTransfer(
-                            defaultCommand.copy(amount = MoneyAmount(25_000L, usd.code)),
+                            defaultCommand.copy(
+                                amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(25_000L, usd.code)),
+                            ),
                         ),
                     ).error,
                 )
@@ -384,6 +450,412 @@ class TransferServiceTest {
                 )
             assertEquals("Currency", missingCurrencyError.entityKind)
             assertZeroSideEffects(missingCurrencyEnv)
+        }
+
+    @Test
+    fun cross_currency_explicit_amounts_create_pair_with_derived_exact_rate_and_no_phantom_rows() =
+        runSynchronousSuspend {
+            val env = Fixture()
+            // 10,000.00 INR -> 120.00 USD => exact rate 0.012
+            val inrToUsd =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = usdAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyAmounts(
+                                    sourceAmount = MoneyAmount(1_000_000L, inr.code),
+                                    destinationAmount = MoneyAmount(12_000L, usd.code),
+                                ),
+                            financialDate = selectedDate,
+                            occurredAt = occurredAt,
+                        ),
+                    ),
+                ).value
+
+            assertEquals(1, env.transfers.pairs.size)
+            assertEquals(2, env.transfers.records.size)
+            assertEquals(inrId, inrToUsd.outLeg.currencyId)
+            assertEquals(1_000_000L, inrToUsd.outLeg.enteredMinorUnits)
+            assertEquals(-1_000_000L, inrToUsd.outLeg.accountDeltaMinor)
+            assertEquals(usdId, inrToUsd.inLeg.currencyId)
+            assertEquals(12_000L, inrToUsd.inLeg.enteredMinorUnits)
+            assertEquals(12_000L, inrToUsd.inLeg.accountDeltaMinor)
+
+            val inrFact = assertNotNull(inrToUsd.exchangeFact)
+            assertEquals(inrToUsd.transferPairId, inrFact.transferPairId)
+            assertEquals(inrId, inrFact.sourceCurrencyId)
+            assertEquals(usdId, inrFact.destinationCurrencyId)
+            assertEquals(MoneyAmount(1_000_000L, inr.code), inrFact.sourceAmount)
+            assertEquals(MoneyAmount(12_000L, usd.code), inrFact.destinationAmount)
+            assertEquals(ExactRate(12L, 3), inrFact.exactRate)
+            assertEquals(RateDirection.DIRECT, inrFact.rateDirection)
+            assertEquals(TransferExchangeDerivation.EXPLICIT_AMOUNTS, inrFact.derivation)
+            assertEquals(ExactRoundingMode.HALF_UP, inrFact.roundingMode)
+            assertEquals(0L, inrFact.roundingDeltaMinor)
+
+            // 100.00 USD -> 8,350.00 INR => exact rate 83.5
+            val usdToInr =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = usdAccountId,
+                            destinationAccountId = destinationId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyAmounts(
+                                    sourceAmount = MoneyAmount(10_000L, usd.code),
+                                    destinationAmount = MoneyAmount(835_000L, inr.code),
+                                ),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            val usdFact = assertNotNull(usdToInr.exchangeFact)
+            assertEquals(ExactRate(835L, 1), usdFact.exactRate)
+            assertEquals(TransferExchangeDerivation.EXPLICIT_AMOUNTS, usdFact.derivation)
+
+            // Non-terminating ratio: 300.00 INR -> 1.00 USD rounds deterministically at MAX_SCALE
+            val repeating =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = usdAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyAmounts(
+                                    sourceAmount = MoneyAmount(30_000L, inr.code),
+                                    destinationAmount = MoneyAmount(100L, usd.code),
+                                    rateRoundingMode = ExactRoundingMode.HALF_UP,
+                                ),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            assertEquals(ExactRate(3_333_333_333L, 12), assertNotNull(repeating.exchangeFact).exactRate)
+        }
+
+    @Test
+    fun cross_currency_by_rate_rounds_deterministically_across_scales_and_updates_balances_independently() =
+        runSynchronousSuspend {
+            val env = Fixture()
+            env.seedBalance(sourceId, 500_000L, inrId)
+            env.seedBalance(usdAccountId, 20_000L, usdId)
+            env.seedBalance(jpyAccountId, 0L, jpyId)
+            env.seedBalance(bhdAccountId, 0L, bhdId)
+
+            // 100.40 INR (10_040 minor) * 0.0125 (125 * 10^-4) = 125.5 minor USD -> HALF_UP = 126 minor ($1.26)
+            val halfUpUsd =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = usdAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyByRate(
+                                    sourceAmount = MoneyAmount(10_040L, inr.code),
+                                    destinationCurrency = usd.code,
+                                    rate = ExactRate(125L, 4),
+                                    roundingMode = ExactRoundingMode.HALF_UP,
+                                ),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            val halfUpFact = assertNotNull(halfUpUsd.exchangeFact)
+            assertEquals(126L, halfUpUsd.inLeg.enteredMinorUnits)
+            assertEquals(126L, halfUpFact.destinationAmount.minorUnits)
+            assertEquals(ExactRate(125L, 4), halfUpFact.exactRate)
+            assertEquals(TransferExchangeDerivation.SOURCE_AMOUNT_AND_RATE, halfUpFact.derivation)
+            assertEquals(ExactRoundingMode.HALF_UP, halfUpFact.roundingMode)
+            assertEquals(1L, halfUpFact.roundingDeltaMinor)
+
+            // 101.20 INR (10_120 minor) * 0.0125 = 126.5 minor USD -> HALF_EVEN = 126 minor (tie to even)
+            val halfEvenUsd =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = sourceId,
+                            destinationAccountId = usdAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyByRate(
+                                    sourceAmount = MoneyAmount(10_120L, inr.code),
+                                    destinationCurrency = usd.code,
+                                    rate = ExactRate(125L, 4),
+                                    roundingMode = ExactRoundingMode.HALF_EVEN,
+                                ),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            assertEquals(126L, halfEvenUsd.inLeg.enteredMinorUnits)
+            assertEquals(0L, assertNotNull(halfEvenUsd.exchangeFact).roundingDeltaMinor)
+
+            // USD (scale 2) -> JPY (scale 0): 10.00 USD * 151.25 = 1512.5 JPY -> HALF_UP = 1513 JPY
+            val usdToJpy =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = usdAccountId,
+                            destinationAccountId = jpyAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyByRate(
+                                    sourceAmount = MoneyAmount(1_000L, usd.code),
+                                    destinationCurrency = jpy.code,
+                                    rate = ExactRate(15_125L, 2),
+                                    roundingMode = ExactRoundingMode.HALF_UP,
+                                ),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            assertEquals(1_513L, usdToJpy.inLeg.enteredMinorUnits)
+            assertEquals(1L, assertNotNull(usdToJpy.exchangeFact).roundingDeltaMinor)
+
+            // JPY (scale 0) -> BHD (scale 3): 1000 JPY * 0.0025 = 2.500 BHD -> 2_500 minor BHD (exact)
+            val jpyToBhd =
+                assertIs<AppResult.Success<CreatedTransfer>>(
+                    env.service.createTransfer(
+                        CreateTransferCommand(
+                            sourceAccountId = jpyAccountId,
+                            destinationAccountId = bhdAccountId,
+                            amountSpec =
+                                TransferAmountSpec.CrossCurrencyByRate(
+                                    sourceAmount = MoneyAmount(1_000L, jpy.code),
+                                    destinationCurrency = bhd.code,
+                                    rate = ExactRate(25L, 4),
+                                    roundingMode = ExactRoundingMode.UNNECESSARY,
+                                ),
+                            financialDate = selectedDate,
+                        ),
+                    ),
+                ).value
+            assertEquals(2_500L, jpyToBhd.inLeg.enteredMinorUnits)
+            assertEquals(0L, assertNotNull(jpyToBhd.exchangeFact).roundingDeltaMinor)
+
+            // Only seeded (4) + 2*4 transfer legs = 12 records total; zero phantom rows.
+            assertEquals(4, env.transfers.pairs.size)
+            assertEquals(12, env.transfers.records.size)
+
+            // Independent per-currency balances:
+            // INR: 500_000 - 10_040 - 10_120 = 479_840
+            // USD: 20_000 + 126 + 126 - 1_000 = 19_252
+            // JPY: 0 + 1_513 - 1_000 = 513
+            // BHD: 2_500
+            assertEquals(479_840L, rawBalance(env, sourceId))
+            assertEquals(19_252L, rawBalance(env, usdAccountId))
+            assertEquals(513L, rawBalance(env, jpyAccountId))
+            assertEquals(2_500L, rawBalance(env, bhdAccountId))
+        }
+
+    @Test
+    fun cross_currency_invalid_specs_directions_currencies_overflow_and_zero_target_are_rejected() =
+        runSynchronousSuspend {
+            val cases =
+                listOf(
+                    // Zero / negative amounts in CrossCurrencyAmounts
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyAmounts(
+                                sourceAmount = MoneyAmount(0L, inr.code),
+                                destinationAmount = MoneyAmount(100L, usd.code),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("sourceAmountMinor" to ValidationReason.OUT_OF_RANGE),
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyAmounts(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationAmount = MoneyAmount(-10L, usd.code),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("destinationAmountMinor" to ValidationReason.OUT_OF_RANGE),
+                    // Same currency in CrossCurrencyAmounts
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyAmounts(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationAmount = MoneyAmount(10_000L, inr.code),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("destinationAmount" to ValidationReason.INVALID_STATE),
+                    // Zero / negative in CrossCurrencyByRate
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(0L, inr.code),
+                                destinationCurrency = usd.code,
+                                rate = ExactRate(12L, 3),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("sourceAmountMinor" to ValidationReason.OUT_OF_RANGE),
+                    // Same currency in CrossCurrencyByRate
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationCurrency = inr.code,
+                                rate = ExactRate(1L, 0),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("destinationCurrency" to ValidationReason.INVALID_STATE),
+                    // Inverted rateDirection
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationCurrency = usd.code,
+                                rate = ExactRate(8_350L, 2),
+                                rateDirection = RateDirection.INVERTED,
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("rateDirection" to ValidationReason.INVALID_STATE),
+                    // Equal rateBaseCurrency and rateQuoteCurrency
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationCurrency = usd.code,
+                                rate = ExactRate(12L, 3),
+                                rateBaseCurrency = inr.code,
+                                rateQuoteCurrency = inr.code,
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("rateQuoteCurrency" to ValidationReason.INVALID_STATE),
+                    // Inverted/mismatched rate currency pair (USD -> INR instead of INR -> USD)
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationCurrency = usd.code,
+                                rate = ExactRate(835L, 1),
+                                rateBaseCurrency = usd.code,
+                                rateQuoteCurrency = inr.code,
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("rateCurrencyPair" to ValidationReason.INVALID_STATE),
+                    // Same-currency accounts given CrossCurrencyAmounts
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = destinationId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyAmounts(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationAmount = MoneyAmount(120L, usd.code),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("amountSpec" to ValidationReason.INVALID_STATE),
+                    // Same-currency accounts given CrossCurrencyByRate
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = destinationId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationCurrency = usd.code,
+                                rate = ExactRate(12L, 3),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("amountSpec" to ValidationReason.INVALID_STATE),
+                    // Source currency mismatch against source account
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyAmounts(
+                                sourceAmount = MoneyAmount(10_000L, jpy.code),
+                                destinationAmount = MoneyAmount(100L, usd.code),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("sourceAmount" to ValidationReason.INVALID_STATE),
+                    // Destination currency mismatch against destination account
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(10_000L, inr.code),
+                                destinationCurrency = jpy.code,
+                                rate = ExactRate(18L, 1),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("destinationCurrency" to ValidationReason.INVALID_STATE),
+                    // UNNECESSARY rounding when rate derivation is non-terminating
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyAmounts(
+                                sourceAmount = MoneyAmount(30_000L, inr.code),
+                                destinationAmount = MoneyAmount(100L, usd.code),
+                                rateRoundingMode = ExactRoundingMode.UNNECESSARY,
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("exactRate" to ValidationReason.INVALID_STATE),
+                    // UNNECESSARY rounding when target minor units require rounding
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(10_040L, inr.code),
+                                destinationCurrency = usd.code,
+                                rate = ExactRate(125L, 4),
+                                roundingMode = ExactRoundingMode.UNNECESSARY,
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("destinationAmount" to ValidationReason.INVALID_STATE),
+                    // Conversion rounds down to zero minor units
+                    CreateTransferCommand(
+                        sourceAccountId = sourceId,
+                        destinationAccountId = usdAccountId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(1L, inr.code),
+                                destinationCurrency = usd.code,
+                                rate = ExactRate(1L, 3),
+                                roundingMode = ExactRoundingMode.HALF_UP,
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("destinationAmount" to ValidationReason.OUT_OF_RANGE),
+                    // Target minor-unit Long overflow
+                    CreateTransferCommand(
+                        sourceAccountId = usdAccountId,
+                        destinationAccountId = sourceId,
+                        amountSpec =
+                            TransferAmountSpec.CrossCurrencyByRate(
+                                sourceAmount = MoneyAmount(Long.MAX_VALUE / 2L, usd.code),
+                                destinationCurrency = inr.code,
+                                rate = ExactRate(10L, 0),
+                            ),
+                        financialDate = selectedDate,
+                    ) to ("destinationAmount" to ValidationReason.OUT_OF_RANGE),
+                )
+
+            for ((command, expected) in cases) {
+                val env = Fixture()
+                val failure = assertIs<AppResult.Failure>(env.service.createTransfer(command))
+                val error = assertIs<AppError.Validation>(failure.error)
+                assertEquals(expected.first, error.field, "Unexpected error field for $command")
+                assertEquals(expected.second, error.reason, "Unexpected error reason for $command")
+                assertZeroSideEffects(env)
+            }
         }
 
     @Test
@@ -462,7 +934,11 @@ class TransferServiceTest {
             val retryEnv = Fixture()
             val rejected =
                 assertIs<AppResult.Failure>(
-                    retryEnv.service.createTransfer(defaultCommand.copy(amount = MoneyAmount(-500L, inr.code))),
+                    retryEnv.service.createTransfer(
+                        defaultCommand.copy(
+                            amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(-500L, inr.code)),
+                        ),
+                    ),
                 )
             assertIs<AppError.Validation>(rejected.error)
             assertZeroSideEffects(retryEnv)
@@ -497,7 +973,7 @@ class TransferServiceTest {
                     defaultCommand.copy(
                         sourceAccountId = sourceId,
                         destinationAccountId = destinationId,
-                        amount = MoneyAmount(30_000L, inr.code),
+                        amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(30_000L, inr.code)),
                     ),
                 ),
             )
@@ -511,7 +987,7 @@ class TransferServiceTest {
                     defaultCommand.copy(
                         sourceAccountId = sourceId,
                         destinationAccountId = liabilityAccountId,
-                        amount = MoneyAmount(15_000L, inr.code),
+                        amountSpec = TransferAmountSpec.SameCurrency(MoneyAmount(15_000L, inr.code)),
                     ),
                 ),
             )
@@ -565,10 +1041,18 @@ class TransferServiceTest {
                     archivedAccount,
                     usdAccount,
                     liabilityAccount,
+                    jpyAccount,
+                    bhdAccount,
                 ) + extraAccounts
             ).associateBy { it.id }
 
-        private val currencyMap = mapOf(inr.id to inr, usd.id to usd)
+        private val currencyMap =
+            mapOf(
+                inr.id to inr,
+                usd.id to usd,
+                jpy.id to jpy,
+                bhd.id to bhd,
+            )
 
         val idGenerator = SequenceIdGenerator(fixedIds)
         val clock = RecordingClock()
@@ -662,6 +1146,7 @@ class TransferServiceTest {
         fun seedBalance(
             accountId: AccountId,
             rawMinor: Long,
+            currencyId: CurrencyId = inrId,
         ) {
             val suffix =
                 (transfers.records.size + 1)
@@ -675,7 +1160,7 @@ class TransferServiceTest {
                     status = TransactionStatus.POSTED,
                     financialDate = HouseholdDate(2026, 1, 1),
                     accountId = accountId,
-                    currencyId = inrId,
+                    currencyId = currencyId,
                     enteredMinorUnits = rawMinor,
                     accountDeltaMinor = rawMinor,
                     createdAt = baseCreatedAt,

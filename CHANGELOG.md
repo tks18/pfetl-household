@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.9](https://github.com/tks18/pfetl-household/compare/v0.2.8...v0.2.9) (2026-12-06)
+
+
+### Features 🔥
+
+* **money:** derive ExactRate from positive cross-currency amounts ([8d4b5f7](https://github.com/tks18/pfetl-household/commit/8d4b5f76155f0c1cae511504f736e1ccf4e4017d))
+* **transfers:** add cross-currency fact schema, domain, and repo ([2416a7b](https://github.com/tks18/pfetl-household/commit/2416a7ba2b241ed6dbaeb505b74f843f84e79682))
+* **transfers:** add exact cross-currency transfer facts ([5953ef9](https://github.com/tks18/pfetl-household/commit/5953ef981f29dd80147f6325cca42027086f3a53))
+
+
+### Tests 🧪
+
+* **transfers:** verify cross-currency facts, rounding, and migration ([342898d](https://github.com/tks18/pfetl-household/commit/342898d37ea290aa4b2d54bca23151bac2a5f2e5))
+
+
+### Docs 📃
+
+* **plan:** mark phase 035 complete ([335fd6d](https://github.com/tks18/pfetl-household/commit/335fd6d7d084aa150de45f84a2b8d899503fed10))
+
 ### [0.2.8](https://github.com/tks18/pfetl-household/compare/v0.2.7...v0.2.8) (2026-12-06)
 
 
