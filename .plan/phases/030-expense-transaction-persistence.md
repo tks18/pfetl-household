@@ -1,11 +1,11 @@
 # Phase 030 — Expense Transaction Persistence
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 3–4 focused hours  
-**Previous:** Phase 029 — Income Entry Experience  
-**Next:** Phase 031 — Expense Rebate and Correction Semantics  
-**Risk:** High — second financial write path and liability compatibility  
-**Runtime behavior change:** Enables ordinary POSTED EXPENSE persistence  
+**Target release:** `v0.3.0`
+**Expected effort:** 3–4 focused hours
+**Previous:** Phase 029 — Income Entry Experience
+**Next:** Phase 031 — Expense Rebate and Correction Semantics
+**Risk:** High — second financial write path and liability compatibility
+**Runtime behavior change:** Enables ordinary POSTED EXPENSE persistence
 **Schema/persistence change:** No parallel schema; extends canonical transaction application/query path
 
 ## 1. Outcome
@@ -222,3 +222,7 @@ This phase must leave the Phase-031 semantic extension possible without schema c
 ## 15. Handoff to Phase 031
 
 Phase 031 may widen the CreateExpense input domain to signed non-zero amounts and define the exact meaning of negative EXPENSE. It must not introduce a new Refund/Rebate transaction kind.
+
+## 16. Consolidated M2 amendment — Cross-currency Expense (2026-12-06)
+
+Following Phase 035 (`Cross-Currency Transfer Facts`), `CreateExpenseCommand` was generalized to `CategorizedAmountSpec` (`AccountCurrency`, `ForeignCurrencyAmounts`, `ForeignCurrencyByRate`). Canonical `TransactionRecord` accounting remains strictly in the owning account's currency (`currencyId`, `enteredMinorUnits`, `accountDeltaMinor = checkedNegate(enteredMinorUnits)`), while cross-currency expenses (including negative rebates/corrections) persist an owned one-to-one `TransactionExchangeFact` (`transaction_exchange_fact`, Schema v15) atomically via `TransactionRepository.insertWithExchangeFact`.

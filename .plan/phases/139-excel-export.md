@@ -1,9 +1,9 @@
 # Phase 139 - Excel Export
 
-**Target release:** `v0.10.0`  
-**Expected effort:** 5-7 focused hours  
-**Previous:** Phase 138 - Android Share and File Export Experience  
-**Next:** Phase 140 - Structured Excel Import Parser and Validation  
+**Target release:** `v0.10.0`
+**Expected effort:** 5-7 focused hours
+**Previous:** Phase 138 - Android Share and File Export Experience
+**Next:** Phase 140 - Structured Excel Import Parser and Validation
 **Risk:** Medium-high library/runtime compatibility
 
 ## 1. Outcome
@@ -46,6 +46,7 @@ Accounts
 Categories
 Tags
 Transactions
+TransactionExchangeFacts
 TransactionTags
 TransferPairs
 Budgets

@@ -1,10 +1,10 @@
 # Phase 178 - MMBAK Income, Expense, Rebate and Opening-Balance Migration
 
-**Target release:** `v0.15.0`  
-**Expected effort:** 8-12 focused hours  
-**Previous:** Phase 177 - MMBAK Categories and Historical Reference Preservation  
-**Next:** Phase 179 - MMBAK Paired Transfer Migration  
-**Risk:** Canonical financial-history migration  
+**Target release:** `v0.15.0`
+**Expected effort:** 8-12 focused hours
+**Previous:** Phase 177 - MMBAK Categories and Historical Reference Preservation
+**Next:** Phase 179 - MMBAK Paired Transfer Migration
+**Risk:** Canonical financial-history migration
 **Release result:** Non-transfer source ledger rows map deterministically into canonical signed transactions without changing source financial meaning, including negative income corrections, expense rebates and opening balances.
 
 
@@ -48,6 +48,10 @@ Never use `Double` as canonical amount.
 
 For DO_TYPE 0:
 
+```kotlin
+// Mapped via CategorizedAmountSpec.AccountCurrency(...) for same-currency MMBAK rows
+```
+
 ```text
 kind = INCOME
 enteredAmountMinor = signed source amount
@@ -67,6 +71,8 @@ enteredAmountMinor = signed source amount
 accountDeltaMinor = checkedNegate(entered)
 category kind = EXPENSE
 ```
+
+For native-currency MMBAK rows, instantiate `CategorizedAmountSpec.AccountCurrency(...)` (no fabricated `TransactionExchangeFact`).
 
 The supplied latest reference contains one negative expense row, which therefore becomes a canonical EXPENSE rebate/correction, not Income.
 

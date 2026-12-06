@@ -1,9 +1,9 @@
 # Phase 137 - Canonical Data Export Model
 
-**Target release:** `v0.10.0`  
-**Expected effort:** 5-7 focused hours  
-**Previous:** Phase 136 - Theme System, Light, Dark and Dynamic Color  
-**Next:** Phase 138 - Android Share and File Export Experience  
+**Target release:** `v0.10.0`
+**Expected effort:** 5-7 focused hours
+**Previous:** Phase 136 - Theme System, Light, Dark and Dynamic Color
+**Next:** Phase 138 - Android Share and File Export Experience
 **Risk:** High interoperability contract
 
 ## 1. Outcome
@@ -52,6 +52,7 @@ The canonical export must enumerate the portable household universe intentionall
 - Categories;
 - Tags;
 - Transactions;
+- TransactionExchangeFacts (1:1 cross-currency Income/Expense FX provenance);
 - TransactionTags;
 - TransferPairs and transfer-specific facts;
 - Budgets and overrides;

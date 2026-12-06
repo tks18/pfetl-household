@@ -1,11 +1,11 @@
 # Phase 079 - Recurring Income and Expense Materialization
 
-**Target release:** `v0.5.0`  
-**Expected effort:** 5-6 focused hours  
-**Previous:** Phase 078  
-**Next:** Phase 080 - Recurring Transfer Materialization  
-**Risk:** Very High  
-**Runtime behavior change:** Automatic due income/expense occurrences can create canonical transactions  
+**Target release:** `v0.5.0`
+**Expected effort:** 5-6 focused hours
+**Previous:** Phase 078
+**Next:** Phase 080 - Recurring Transfer Materialization
+**Risk:** Very High
+**Runtime behavior change:** Automatic due income/expense occurrences can create canonical transactions
 **Schema/persistence change:** Adds automation provenance/idempotency link to transaction write path
 
 ## 1. Outcome
@@ -75,7 +75,7 @@ Flow:
 2. require intent kind income/expense;
 3. if provenance already exists, reconcile to MATERIALIZED;
 4. claim eligible occurrence if not already MATERIALIZING under recovery policy;
-5. build normal create command with `financialDate = occurrence.dueDate`;
+5. build normal create command (`CategorizedAmountSpec`) with `financialDate = occurrence.dueDate` (preserving native currency or cross-currency spec if configured on the rule);
 6. call existing service;
 7. persist provenance/ack;
 8. emit typed result.

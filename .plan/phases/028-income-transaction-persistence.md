@@ -1,11 +1,11 @@
 # Phase 028 — Income Transaction Persistence
 
-**Target release:** `v0.3.0`  
-**Expected effort:** 3–4 focused hours  
-**Previous:** Phase 027 — Canonical Transaction Sign and Validation Model  
-**Next:** Phase 029 — Income Entry Experience  
-**Risk:** Medium–High  
-**Runtime behavior change:** First user-created canonical financial transaction write path  
+**Target release:** `v0.3.0`
+**Expected effort:** 3–4 focused hours
+**Previous:** Phase 027 — Canonical Transaction Sign and Validation Model
+**Next:** Phase 029 — Income Entry Experience
+**Risk:** Medium–High
+**Runtime behavior change:** First user-created canonical financial transaction write path
 **Schema/persistence change:** Uses/evolves canonical transaction queries; no income-specific table
 
 ## 1. Outcome
@@ -264,3 +264,7 @@ The physical nullable `category_id` migration seam remains, but CreateIncome its
 ## 18. Handoff to Phase 029
 
 Phase 029 may build Android income entry against this application use case. Compose/ViewModel code must never construct TransactionRecord or calculate account deltas directly.
+
+## 19. Consolidated M2 amendment — Cross-currency Income (2026-12-06)
+
+Following Phase 035 (`Cross-Currency Transfer Facts`), `CreateIncomeCommand` was generalized to use `CategorizedAmountSpec` (`AccountCurrency`, `ForeignCurrencyAmounts`, `ForeignCurrencyByRate`). Canonical `TransactionRecord` accounting remains strictly in the owning account's currency (`currencyId`, `enteredMinorUnits`, `accountDeltaMinor`), while cross-currency income persists an owned one-to-one `TransactionExchangeFact` (`transaction_exchange_fact`, Schema v15) atomically via `TransactionRepository.insertWithExchangeFact` / `updateWithExchangeFact` / `getWithExchangeFact`. Negative income corrections remain signed `INCOME` across both currencies.

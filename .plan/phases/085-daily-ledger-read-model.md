@@ -1,10 +1,10 @@
 # Phase 085 - Daily Ledger Read Model
 
-**Target release:** `v0.6.0`  
-**Expected effort:** 2-4 focused hours  
-**Previous:** Phase 084 - Periods, Budgets and Automation Completion Gate  
-**Next:** Phase 086 - Daily Ledger Experience  
-**Risk:** High  
+**Target release:** `v0.6.0`
+**Expected effort:** 2-4 focused hours
+**Previous:** Phase 084 - Periods, Budgets and Automation Completion Gate
+**Next:** Phase 086 - Daily Ledger Experience
+**Risk:** High
 
 ## 1. Outcome
 
@@ -46,6 +46,7 @@ data class DailyLedgerItem(
     val occurredAt: Instant?,
     val kind: LedgerDisplayKind,
     val enteredAmount: MoneyAmount,
+    val foreignExchangeProvenance: TransactionExchangeFact? = null,
     val primaryAccount: AccountSummary,
     val counterpartAccount: AccountSummary?,
     val category: HistoricalCategoryLabel?,
@@ -118,6 +119,7 @@ Daily uses entered financial meaning, not raw account delta as the visible amoun
 - INCOME `+100` displays income `100`;
 - EXPENSE `+100` displays expense `100`;
 - rebate EXPENSE `-25` displays rebate/correction `25` with explicit rebate semantics;
+- cross-currency INCOME/EXPENSE displays the settled account-currency amount plus optional foreign-currency provenance (`foreignAmount` and settled `exactRate` from `transaction_exchange_fact`) without consulting mutable rate tables;
 - transfer shows source/destination amounts without inventing a single mixed-currency scalar;
 - opening balance is labeled opening balance, never income.
 

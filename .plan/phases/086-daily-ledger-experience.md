@@ -33,7 +33,7 @@ Each row shows, as applicable:
 - category or transfer counterpart;
 - description/payee fallback;
 - account context;
-- signed semantic amount presentation;
+- signed semantic amount presentation (plus secondary foreign-currency pill/caption when `foreignExchangeProvenance` is present);
 - compact provenance badges only when useful;
 - stable accessibility description.
 
