@@ -33,10 +33,12 @@ import io.github.tks18.pfetl.household.feature.transactions.application.CreatedT
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.TransferAmountSpec
 import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.id.IdGenerator
 import io.github.tks18.pfetl.household.foundation.id.nextCanonicalUuid
@@ -435,22 +437,36 @@ class AndroidAppGraphTest {
         }
 
         val incomeAccountSession = (graph.openAccountSession() as AppResult.Success).value
-        val incomeAccount =
+        val (incomeAccount, usdAccount) =
             incomeAccountSession.use {
                 runBlocking {
                     val activeGroupId =
                         (it.accountGroups.listActive() as AppResult.Success<List<AccountGroup>>).value.first().id
                     val inrId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000001")
-                    (
-                        it.createAccount(
-                            name = "Salary Bank",
-                            groupId = activeGroupId,
-                            currencyId = inrId,
-                            classification = AccountClassification.ASSET,
-                            behavior = AccountBehavior.STANDARD,
-                            sortOrder = 1,
-                        ) as AppResult.Success<Account>
-                    ).value
+                    val usdId = CurrencyId.fromTrusted("00000000-0000-0000-0000-000000000002")
+                    val salaryBank =
+                        (
+                            it.createAccount(
+                                name = "Salary Bank",
+                                groupId = activeGroupId,
+                                currencyId = inrId,
+                                classification = AccountClassification.ASSET,
+                                behavior = AccountBehavior.STANDARD,
+                                sortOrder = 1,
+                            ) as AppResult.Success<Account>
+                        ).value
+                    val travelUsd =
+                        (
+                            it.createAccount(
+                                name = "Travel USD",
+                                groupId = activeGroupId,
+                                currencyId = usdId,
+                                classification = AccountClassification.ASSET,
+                                behavior = AccountBehavior.STANDARD,
+                                sortOrder = 2,
+                            ) as AppResult.Success<Account>
+                        ).value
+                    salaryBank to travelUsd
                 }
             }
 
@@ -485,7 +501,10 @@ class AndroidAppGraphTest {
 
                 val allAccounts =
                     (it.accounts.listActive() as AppResult.Success<List<Account>>).value
-                val sourceAccount = allAccounts.first { candidate -> candidate.id != incomeAccount.id }
+                val sourceAccount =
+                    allAccounts.first { candidate ->
+                        candidate.id != incomeAccount.id && candidate.id != usdAccount.id
+                    }
                 val transferService = graph.createTransferService(it.transfers, it.accounts, it.currencies)
                 val createdTransfer =
                     (
@@ -493,7 +512,10 @@ class AndroidAppGraphTest {
                             CreateTransferCommand(
                                 sourceAccountId = sourceAccount.id,
                                 destinationAccountId = incomeAccount.id,
-                                amount = MoneyAmount(400L, CurrencyCode.fromTrusted("INR")),
+                                amountSpec =
+                                    TransferAmountSpec.SameCurrency(
+                                        MoneyAmount(400L, CurrencyCode.fromTrusted("INR")),
+                                    ),
                                 financialDate = HouseholdDate(2025, 1, 6),
                             ),
                         ) as AppResult.Success<CreatedTransfer>
@@ -520,7 +542,10 @@ class AndroidAppGraphTest {
                             CreateTransferCommand(
                                 sourceAccountId = incomeAccount.id,
                                 destinationAccountId = sourceAccount.id,
-                                amount = MoneyAmount(100L, CurrencyCode.fromTrusted("INR")),
+                                amountSpec =
+                                    TransferAmountSpec.SameCurrency(
+                                        MoneyAmount(100L, CurrencyCode.fromTrusted("INR")),
+                                    ),
                                 financialDate = HouseholdDate(2025, 1, 7),
                             ),
                         ) as AppResult.Success<CreatedTransfer>
@@ -531,6 +556,48 @@ class AndroidAppGraphTest {
                             as AppResult.Success<PersistedTransfer?>
                     ).value,
                 )
+
+                val fxRate = (ExactRate.parse("0.012") as AppResult.Success<ExactRate>).value
+                val crossCurrencyTransfer =
+                    (
+                        it.transferService.createTransfer(
+                            CreateTransferCommand(
+                                sourceAccountId = sourceAccount.id,
+                                destinationAccountId = usdAccount.id,
+                                amountSpec =
+                                    TransferAmountSpec.CrossCurrencyByRate(
+                                        sourceAmount = MoneyAmount(10_000L, CurrencyCode.fromTrusted("INR")),
+                                        destinationCurrency = CurrencyCode.fromTrusted("USD"),
+                                        rate = fxRate,
+                                    ),
+                                financialDate = HouseholdDate(2025, 1, 8),
+                            ),
+                        ) as AppResult.Success<CreatedTransfer>
+                    ).value
+                val persistedCross =
+                    (
+                        it.transfers.getPair(crossCurrencyTransfer.transferPairId)
+                            as AppResult.Success<PersistedTransfer?>
+                    ).value
+                assertEquals(
+                    PersistedTransfer(
+                        crossCurrencyTransfer.pair,
+                        crossCurrencyTransfer.outLeg,
+                        crossCurrencyTransfer.inLeg,
+                    ),
+                    persistedCross,
+                )
+                assertEquals(
+                    TransferExchangeDerivation.SOURCE_AMOUNT_AND_RATE,
+                    persistedCross?.exchangeFact?.derivation,
+                )
+                assertEquals(120L, persistedCross?.inLeg?.enteredMinorUnits)
+                val usdAfter =
+                    (it.accountBalances.getPosition(usdAccount.id) as AppResult.Success<AccountPosition>).value
+                assertEquals(120L, usdAfter.rawBalance.minorUnits)
+                val inrAfter =
+                    (it.accountBalances.getPosition(sourceAccount.id) as AppResult.Success<AccountPosition>).value
+                assertEquals(2_200L, inrAfter.rawBalance.minorUnits)
             }
         }
     }

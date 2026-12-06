@@ -1041,6 +1041,7 @@ internal object SourceBoundaryValidator {
             "CreateExpenseCommand",
             "TransferService",
             "CreateTransferCommand",
+            "TransferAmountSpec",
             "CreatedTransfer",
             "CreatedTransaction",
             "CategoryRepository",

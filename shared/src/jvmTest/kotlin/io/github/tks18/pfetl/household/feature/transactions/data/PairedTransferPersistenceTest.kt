@@ -18,19 +18,29 @@ import io.github.tks18.pfetl.household.feature.categories.domain.Category
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryId
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryKind
 import io.github.tks18.pfetl.household.feature.categories.domain.CategoryLifecycle
+import io.github.tks18.pfetl.household.feature.currency.data.SqlDelightExchangeRateRepository
 import io.github.tks18.pfetl.household.feature.currency.domain.Currency
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyLifecycle
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateFact
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateId
+import io.github.tks18.pfetl.household.feature.currency.domain.ExchangeRateSource
+import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionId
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeDerivation
+import io.github.tks18.pfetl.household.feature.transactions.domain.TransferExchangeFact
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPair
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransferPairId
 import io.github.tks18.pfetl.household.foundation.concurrency.StandardAppDispatchers
 import io.github.tks18.pfetl.household.foundation.money.CurrencyCode
+import io.github.tks18.pfetl.household.foundation.money.ExactRate
+import io.github.tks18.pfetl.household.foundation.money.ExactRoundingMode
+import io.github.tks18.pfetl.household.foundation.money.MoneyAmount
 import io.github.tks18.pfetl.household.foundation.result.AppError
 import io.github.tks18.pfetl.household.foundation.result.AppResult
 import io.github.tks18.pfetl.household.foundation.time.EpochMillis
@@ -73,6 +83,9 @@ class PairedTransferPersistenceTest {
     private val groupId = AccountGroupId.fromTrusted("10000000-0000-0000-0000-000000000001")
     private val source = AccountId.fromTrusted("20000000-0000-0000-0000-000000000001")
     private val destination = AccountId.fromTrusted("20000000-0000-0000-0000-000000000002")
+    private val usdAccount = AccountId.fromTrusted("20000000-0000-0000-0000-000000000003")
+    private val inrCode = CurrencyCode.fromTrusted("INR")
+    private val usdCode = CurrencyCode.fromTrusted("USD")
     private val inrId = CurrencyId.fromTrusted("30000000-0000-0000-0000-000000000001")
     private val usdId = CurrencyId.fromTrusted("30000000-0000-0000-0000-000000000002")
     private val incomeCategory = CategoryId.fromTrusted("40000000-0000-0000-0000-000000000001")
@@ -177,7 +190,23 @@ class PairedTransferPersistenceTest {
                 database.transaction {
                     database.transactionQueries.insertRecord(outLeg)
                     database.transactionQueries.insertRecord(inLeg.copy(accountId = source))
-                    database.transferPairQueries.insertTransferPair(pairId.value, outId.value, inId.value, 1_000, 1_000)
+                    database.transferPairQueries.insertTransferPair(
+                        transferPairId = pairId.value,
+                        transferOutTransactionId = outId.value,
+                        transferInTransactionId = inId.value,
+                        createdAtEpochMs = now.value,
+                        updatedAtEpochMs = now.value,
+                        fxSourceCurrencyId = null,
+                        fxDestinationCurrencyId = null,
+                        fxSourceMinorUnits = null,
+                        fxDestinationMinorUnits = null,
+                        fxRateUnscaled = null,
+                        fxRateScale = null,
+                        fxRateDirection = null,
+                        fxDerivation = null,
+                        fxRoundingMode = null,
+                        fxRoundingDeltaMinor = null,
+                    )
                 }
             }
             assertEmptyTransfer(driver, session)
@@ -188,6 +217,232 @@ class PairedTransferPersistenceTest {
                 database.transactionQueries.insertRecord(outLeg.copy(transferPairId = null))
             }
             assertEmptyTransfer(driver, session)
+        }
+
+    @Test
+    fun cross_currency_pair_round_trips_exact_fact_updates_independent_balances_and_ignores_global_rates() =
+        withFreshDatabase { driver, session ->
+            val inrOpening = record(testId("000000000010"), TransactionKind.OPENING_BALANCE, source, 50_000L, 50_000L)
+            val usdOpening =
+                record(
+                    id = testId("000000000011"),
+                    kind = TransactionKind.OPENING_BALANCE,
+                    accountId = usdAccount,
+                    entered = 2_000L,
+                    delta = 2_000L,
+                    currencyId = usdId,
+                )
+            success(session.transactions.insertOpeningBalance(inrOpening))
+            success(session.transactions.insertOpeningBalance(usdOpening))
+
+            val pair1Id = TransferPairId.fromTrusted("50000000-0000-0000-0000-000000000010")
+            val out1Id = testId("000000000012")
+            val in1Id = testId("000000000013")
+            val fact1 =
+                TransferExchangeFact(
+                    transferPairId = pair1Id,
+                    sourceCurrencyId = inrId,
+                    destinationCurrencyId = usdId,
+                    sourceAmount = MoneyAmount(10_000L, inrCode),
+                    destinationAmount = MoneyAmount(120L, usdCode),
+                    exactRate = ExactRate(12L, 3),
+                    rateDirection = RateDirection.DIRECT,
+                    derivation = TransferExchangeDerivation.EXPLICIT_AMOUNTS,
+                    roundingMode = ExactRoundingMode.HALF_UP,
+                    roundingDeltaMinor = 0L,
+                )
+            val pair1 = TransferPair(pair1Id, out1Id, in1Id, now, now, fact1)
+            val out1 =
+                record(out1Id, TransactionKind.TRANSFER_OUT, source, 10_000L, -10_000L, inrId)
+                    .copy(transferPairId = pair1Id)
+            val in1 =
+                record(in1Id, TransactionKind.TRANSFER_IN, usdAccount, 120L, 120L, usdId)
+                    .copy(transferPairId = pair1Id)
+            success(session.transfers.insertPair(pair1, out1, in1))
+
+            val pair2Id = TransferPairId.fromTrusted("50000000-0000-0000-0000-000000000011")
+            val out2Id = testId("000000000014")
+            val in2Id = testId("000000000015")
+            val fact2 =
+                TransferExchangeFact(
+                    transferPairId = pair2Id,
+                    sourceCurrencyId = usdId,
+                    destinationCurrencyId = inrId,
+                    sourceAmount = MoneyAmount(500L, usdCode),
+                    destinationAmount = MoneyAmount(41_763L, inrCode),
+                    exactRate = ExactRate(83_525L, 3),
+                    rateDirection = RateDirection.DIRECT,
+                    derivation = TransferExchangeDerivation.SOURCE_AMOUNT_AND_RATE,
+                    roundingMode = ExactRoundingMode.HALF_UP,
+                    roundingDeltaMinor = 1L,
+                )
+            val pair2 = TransferPair(pair2Id, out2Id, in2Id, now, now, fact2)
+            val out2 =
+                record(out2Id, TransactionKind.TRANSFER_OUT, usdAccount, 500L, -500L, usdId)
+                    .copy(transferPairId = pair2Id)
+            val in2 =
+                record(in2Id, TransactionKind.TRANSFER_IN, source, 41_763L, 41_763L, inrId)
+                    .copy(transferPairId = pair2Id)
+            success(session.transfers.insertPair(pair2, out2, in2))
+
+            assertEquals(2L, scalar(driver, "SELECT COUNT(*) FROM transfer_pair"))
+            assertEquals(6L, scalar(driver, "SELECT COUNT(*) FROM transaction_record"))
+            assertEquals(PersistedTransfer(pair1, out1, in1), success(session.transfers.getPair(pair1Id)))
+            assertEquals(PersistedTransfer(pair2, out2, in2), success(session.transfers.getPair(pair2Id)))
+
+            // Mutating global currency-rate history must never change historical pair reconstruction.
+            val rates = SqlDelightExchangeRateRepository(driver, dispatchers)
+            success(
+                rates.insert(
+                    ExchangeRateFact(
+                        id = ExchangeRateId.fromTrusted("80000000-0000-0000-0000-000000000001"),
+                        baseCurrencyId = inrId,
+                        quoteCurrencyId = usdId,
+                        effectiveDate = date,
+                        rate = ExactRate(99L, 2),
+                        source = ExchangeRateSource.MANUAL,
+                        createdAt = EpochMillis(5_000L),
+                    ),
+                ),
+            )
+            success(
+                rates.insert(
+                    ExchangeRateFact(
+                        id = ExchangeRateId.fromTrusted("80000000-0000-0000-0000-000000000002"),
+                        baseCurrencyId = usdId,
+                        quoteCurrencyId = inrId,
+                        effectiveDate = date,
+                        rate = ExactRate(9_999L, 2),
+                        source = ExchangeRateSource.MANUAL,
+                        createdAt = EpochMillis(5_000L),
+                    ),
+                ),
+            )
+            assertEquals(PersistedTransfer(pair1, out1, in1), success(session.transfers.getPair(pair1Id)))
+            assertEquals(PersistedTransfer(pair2, out2, in2), success(session.transfers.getPair(pair2Id)))
+
+            // INR: 50_000 - 10_000 + 41_763 = 81_763; USD: 2_000 + 120 - 500 = 1_620
+            assertEquals(81_763L, rawBalance(session, source))
+            assertEquals(1_620L, rawBalance(session, usdAccount))
+        }
+
+    @Test
+    fun sqlite_rejects_malformed_cross_currency_pairs_and_tampering_updates() =
+        withFreshDatabase { driver, session ->
+            val database = HouseholdDatabase(driver)
+            val crossOut =
+                record(outId, TransactionKind.TRANSFER_OUT, source, 10_000L, -10_000L, inrId)
+                    .copy(transferPairId = pairId)
+            val crossIn =
+                record(inId, TransactionKind.TRANSFER_IN, usdAccount, 120L, 120L, usdId)
+                    .copy(transferPairId = pairId)
+
+            // Cross-currency legs with null FX columns must be rejected by BEFORE INSERT trigger.
+            assertFailsWith<SQLException> {
+                database.transaction {
+                    database.transactionQueries.insertRecord(crossOut)
+                    database.transactionQueries.insertRecord(crossIn)
+                    database.transferPairQueries.insertTransferPair(
+                        transferPairId = pairId.value,
+                        transferOutTransactionId = outId.value,
+                        transferInTransactionId = inId.value,
+                        createdAtEpochMs = now.value,
+                        updatedAtEpochMs = now.value,
+                        fxSourceCurrencyId = null,
+                        fxDestinationCurrencyId = null,
+                        fxSourceMinorUnits = null,
+                        fxDestinationMinorUnits = null,
+                        fxRateUnscaled = null,
+                        fxRateScale = null,
+                        fxRateDirection = null,
+                        fxDerivation = null,
+                        fxRoundingMode = null,
+                        fxRoundingDeltaMinor = null,
+                    )
+                }
+            }
+
+            // Cross-currency legs with INVERTED direction or mismatched amount must be rejected.
+            assertFailsWith<SQLException> {
+                database.transaction {
+                    database.transactionQueries.insertRecord(crossOut)
+                    database.transactionQueries.insertRecord(crossIn)
+                    database.transferPairQueries.insertTransferPair(
+                        transferPairId = pairId.value,
+                        transferOutTransactionId = outId.value,
+                        transferInTransactionId = inId.value,
+                        createdAtEpochMs = now.value,
+                        updatedAtEpochMs = now.value,
+                        fxSourceCurrencyId = inrId.value,
+                        fxDestinationCurrencyId = usdId.value,
+                        fxSourceMinorUnits = 10_000L,
+                        fxDestinationMinorUnits = 120L,
+                        fxRateUnscaled = 12L,
+                        fxRateScale = 3L,
+                        fxRateDirection = "INVERTED",
+                        fxDerivation = "EXPLICIT_AMOUNTS",
+                        fxRoundingMode = "HALF_UP",
+                        fxRoundingDeltaMinor = 0L,
+                    )
+                }
+            }
+
+            // Same-currency legs with non-null FX columns must be rejected.
+            assertFailsWith<SQLException> {
+                database.transaction {
+                    database.transactionQueries.insertRecord(outLeg)
+                    database.transactionQueries.insertRecord(inLeg)
+                    database.transferPairQueries.insertTransferPair(
+                        transferPairId = pairId.value,
+                        transferOutTransactionId = outId.value,
+                        transferInTransactionId = inId.value,
+                        createdAtEpochMs = now.value,
+                        updatedAtEpochMs = now.value,
+                        fxSourceCurrencyId = inrId.value,
+                        fxDestinationCurrencyId = inrId.value,
+                        fxSourceMinorUnits = 1_000L,
+                        fxDestinationMinorUnits = 1_000L,
+                        fxRateUnscaled = 1L,
+                        fxRateScale = 0L,
+                        fxRateDirection = "DIRECT",
+                        fxDerivation = "EXPLICIT_AMOUNTS",
+                        fxRoundingMode = "HALF_UP",
+                        fxRoundingDeltaMinor = 0L,
+                    )
+                }
+            }
+            assertEmptyTransfer(driver, session)
+
+            // Valid cross-currency pair cannot be corrupted by direct SQL UPDATE.
+            val fact =
+                TransferExchangeFact(
+                    transferPairId = pairId,
+                    sourceCurrencyId = inrId,
+                    destinationCurrencyId = usdId,
+                    sourceAmount = MoneyAmount(10_000L, inrCode),
+                    destinationAmount = MoneyAmount(120L, usdCode),
+                    exactRate = ExactRate(12L, 3),
+                    derivation = TransferExchangeDerivation.EXPLICIT_AMOUNTS,
+                    roundingMode = ExactRoundingMode.HALF_UP,
+                )
+            val validPair = TransferPair(pairId, outId, inId, now, now, fact)
+            success(session.transfers.insertPair(validPair, crossOut, crossIn))
+
+            assertFailsWith<SQLException> {
+                driver.execute(
+                    null,
+                    "UPDATE transfer_pair SET fx_rate_unscaled = 0 WHERE transfer_pair_id = '${pairId.value}'",
+                    0,
+                )
+            }
+            assertFailsWith<SQLException> {
+                driver.execute(
+                    null,
+                    "UPDATE transfer_pair SET fx_source_minor_units = 999 WHERE transfer_pair_id = '${pairId.value}'",
+                    0,
+                )
+            }
+            assertEquals(PersistedTransfer(validPair, crossOut, crossIn), success(session.transfers.getPair(pairId)))
         }
 
     @Test
@@ -267,6 +522,72 @@ class PairedTransferPersistenceTest {
             assertEquals(0L, scalar(driver, "SELECT COUNT(*) FROM pragma_foreign_key_check"))
         }
 
+    @Test
+    fun migration_from_13_preserves_same_currency_pairs_and_supports_cross_currency_facts() =
+        withVersion13Database { driver, session ->
+            // Create a valid Phase-033 same-currency transfer_pair under schema v13.
+            val database = HouseholdDatabase(driver)
+            database.transaction {
+                database.transactionQueries.insertRecord(outLeg)
+                database.transactionQueries.insertRecord(inLeg)
+                driver.execute(
+                    null,
+                    """
+                    INSERT INTO transfer_pair(
+                        transfer_pair_id, transfer_out_transaction_id, transfer_in_transaction_id,
+                        created_at_epoch_ms, updated_at_epoch_ms
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                    5,
+                ) {
+                    bindString(0, pairId.value)
+                    bindString(1, outId.value)
+                    bindString(2, inId.value)
+                    bindLong(3, now.value)
+                    bindLong(4, now.value)
+                }
+            }
+
+            migrateFrom13(driver)
+            val preserved = success(session.transfers.getPair(pairId))
+            assertEquals(PersistedTransfer(pair, outLeg, inLeg), preserved)
+            assertNull(preserved?.exchangeFact)
+            assertEquals(0L, scalar(driver, "SELECT COUNT(*) FROM pragma_foreign_key_check"))
+
+            // Post-migration cross-currency insert succeeds and reconstructs exact exchange fact.
+            val crossPairId = TransferPairId.fromTrusted("50000000-0000-0000-0000-000000000020")
+            val crossOutId = testId("000000000021")
+            val crossInId = testId("000000000022")
+            val crossFact =
+                TransferExchangeFact(
+                    transferPairId = crossPairId,
+                    sourceCurrencyId = inrId,
+                    destinationCurrencyId = usdId,
+                    sourceAmount = MoneyAmount(10_000L, inrCode),
+                    destinationAmount = MoneyAmount(120L, usdCode),
+                    exactRate = ExactRate(12L, 3),
+                    derivation = TransferExchangeDerivation.EXPLICIT_AMOUNTS,
+                    roundingMode = ExactRoundingMode.HALF_UP,
+                )
+            val crossPair = TransferPair(crossPairId, crossOutId, crossInId, now, now, crossFact)
+            val crossOut =
+                record(crossOutId, TransactionKind.TRANSFER_OUT, source, 10_000L, -10_000L, inrId)
+                    .copy(transferPairId = crossPairId)
+            val crossIn =
+                record(crossInId, TransactionKind.TRANSFER_IN, usdAccount, 120L, 120L, usdId)
+                    .copy(transferPairId = crossPairId)
+            success(session.transfers.insertPair(crossPair, crossOut, crossIn))
+
+            assertEquals(
+                PersistedTransfer(crossPair, crossOut, crossIn),
+                success(session.transfers.getPair(crossPairId)),
+            )
+            assertEquals(-11_000L, rawBalance(session, source))
+            assertEquals(1_000L, rawBalance(session, destination))
+            assertEquals(120L, rawBalance(session, usdAccount))
+            assertEquals(0L, scalar(driver, "SELECT COUNT(*) FROM pragma_foreign_key_check"))
+        }
+
     private suspend fun assertEmptyTransfer(
         driver: SqlDriver,
         session: TransactionWriteSession,
@@ -275,6 +596,7 @@ class PairedTransferPersistenceTest {
         assertEquals(0L, scalar(driver, "SELECT COUNT(*) FROM transaction_record"))
         assertEquals(0L, rawBalance(session, source))
         assertEquals(0L, rawBalance(session, destination))
+        assertEquals(0L, rawBalance(session, usdAccount))
         assertNull(success(session.transfers.getPair(pairId)))
     }
 
@@ -288,9 +610,21 @@ class PairedTransferPersistenceTest {
     }
 
     private fun withVersion12Database(block: suspend (SqlDriver, TransactionWriteSession) -> Unit) {
+        withSchemaSnapshot(12, "phase033-migration", block)
+    }
+
+    private fun withVersion13Database(block: suspend (SqlDriver, TransactionWriteSession) -> Unit) {
+        withSchemaSnapshot(13, "phase035-migration", block)
+    }
+
+    private fun withSchemaSnapshot(
+        version: Int,
+        tempPrefix: String,
+        block: suspend (SqlDriver, TransactionWriteSession) -> Unit,
+    ) {
         runBlocking {
-            val snapshot = File("src/commonMain/sqldelight/household/schemas/12.db")
-            val tempDir = Files.createTempDirectory("phase033-migration").toFile()
+            val snapshot = File("src/commonMain/sqldelight/household/schemas/$version.db")
+            val tempDir = Files.createTempDirectory(tempPrefix).toFile()
             try {
                 val databaseFile = tempDir.resolve("household.db")
                 snapshot.copyTo(databaseFile)
@@ -306,6 +640,12 @@ class PairedTransferPersistenceTest {
     private fun migrateFrom12(driver: SqlDriver) {
         HouseholdDatabase(driver).transaction {
             HouseholdDatabase.Schema.migrate(driver, 12, HouseholdDatabase.Schema.version)
+        }
+    }
+
+    private fun migrateFrom13(driver: SqlDriver) {
+        HouseholdDatabase(driver).transaction {
+            HouseholdDatabase.Schema.migrate(driver, 13, HouseholdDatabase.Schema.version)
         }
     }
 
@@ -332,8 +672,9 @@ class PairedTransferPersistenceTest {
         success(SqlDelightAccountGroupRepository(driver, dispatchers).insert(group))
         success(session.currencies.insert(currency(inrId, "INR", "Rupee")))
         success(session.currencies.insert(currency(usdId, "USD", "Dollar")))
-        success(session.accounts.insert(account(source, "Source", 0)))
-        success(session.accounts.insert(account(destination, "Destination", 1)))
+        success(session.accounts.insert(account(source, "Source", 0, inrId)))
+        success(session.accounts.insert(account(destination, "Destination", 1, inrId)))
+        success(session.accounts.insert(account(usdAccount, "USD Vault", 2, usdId)))
         val categories = SqlDelightCategoryRepository(driver, dispatchers)
         success(categories.insert(category(incomeCategory, CategoryKind.INCOME, "Pay")))
         success(categories.insert(category(expenseCategory, CategoryKind.EXPENSE, "Food")))
@@ -351,12 +692,13 @@ class PairedTransferPersistenceTest {
         id: AccountId,
         name: String,
         sortOrder: Int,
+        currencyId: CurrencyId = inrId,
     ): Account =
         Account(
             id = id,
             name = name,
             groupId = groupId,
-            currencyId = inrId,
+            currencyId = currencyId,
             classification = AccountClassification.ASSET,
             behavior = AccountBehavior.STANDARD,
             sortOrder = sortOrder,
@@ -379,6 +721,7 @@ class PairedTransferPersistenceTest {
         accountId: AccountId,
         entered: Long,
         delta: Long,
+        currencyId: CurrencyId = inrId,
     ): TransactionRecord =
         TransactionRecord(
             id = id,
@@ -386,7 +729,7 @@ class PairedTransferPersistenceTest {
             status = TransactionStatus.POSTED,
             financialDate = date,
             accountId = accountId,
-            currencyId = inrId,
+            currencyId = currencyId,
             enteredMinorUnits = entered,
             accountDeltaMinor = delta,
             createdAt = now,

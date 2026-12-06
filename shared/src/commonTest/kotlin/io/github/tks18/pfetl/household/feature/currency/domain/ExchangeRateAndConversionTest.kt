@@ -471,6 +471,77 @@ class ExchangeRateAndConversionTest {
             createdAt = EpochMillis(1_735_689_600_000L),
         )
 
+    @Test
+    fun derive_from_amounts_preserves_exact_decimals_and_rounds_non_terminating_deterministically() {
+        val usdToInr =
+            ExactRate.deriveFromAmounts(
+                sourceMinorUnits = 10_000L,
+                sourceScale = 2,
+                destinationMinorUnits = 855_000L,
+                destinationScale = 2,
+                roundingMode = ExactRoundingMode.UNNECESSARY,
+            )
+        assertEquals("85.5", usdToInr.toDecimalString())
+
+        val inrToUsd =
+            ExactRate.deriveFromAmounts(
+                sourceMinorUnits = 1_000_000L,
+                sourceScale = 2,
+                destinationMinorUnits = 12_000L,
+                destinationScale = 2,
+                roundingMode = ExactRoundingMode.UNNECESSARY,
+            )
+        assertEquals("0.012", inrToUsd.toDecimalString())
+
+        val jpyToBhd =
+            ExactRate.deriveFromAmounts(
+                sourceMinorUnits = 10_000L,
+                sourceScale = 0,
+                destinationMinorUnits = 25_000L,
+                destinationScale = 3,
+                roundingMode = ExactRoundingMode.UNNECESSARY,
+            )
+        assertEquals("0.0025", jpyToBhd.toDecimalString())
+
+        val nonTerminating =
+            ExactRate.deriveFromAmounts(
+                sourceMinorUnits = 855_000L,
+                sourceScale = 2,
+                destinationMinorUnits = 10_000L,
+                destinationScale = 2,
+                roundingMode = ExactRoundingMode.HALF_UP,
+            )
+        assertEquals("0.011695906433", nonTerminating.toDecimalString())
+
+        assertFailsWith<ArithmeticException> {
+            ExactRate.deriveFromAmounts(
+                sourceMinorUnits = 855_000L,
+                sourceScale = 2,
+                destinationMinorUnits = 10_000L,
+                destinationScale = 2,
+                roundingMode = ExactRoundingMode.UNNECESSARY,
+            )
+        }
+        assertFailsWith<ArithmeticException> {
+            ExactRate.deriveFromAmounts(
+                sourceMinorUnits = Long.MAX_VALUE,
+                sourceScale = 0,
+                destinationMinorUnits = 1L,
+                destinationScale = 6,
+                roundingMode = ExactRoundingMode.HALF_UP,
+            )
+        }
+        assertFailsWith<ArithmeticException> {
+            ExactRate.deriveFromAmounts(
+                sourceMinorUnits = 1L,
+                sourceScale = 6,
+                destinationMinorUnits = Long.MAX_VALUE,
+                destinationScale = 0,
+                roundingMode = ExactRoundingMode.HALF_UP,
+            )
+        }
+    }
+
     private class FakeCurrencyReadRepo(
         items: List<Currency>,
     ) : CurrencyReadRepository {
