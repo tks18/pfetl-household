@@ -28,9 +28,12 @@ import io.github.tks18.pfetl.household.feature.currency.domain.SymbolPosition
 import io.github.tks18.pfetl.household.feature.tags.domain.Tag
 import io.github.tks18.pfetl.household.feature.tags.domain.TagLifecycle
 import io.github.tks18.pfetl.household.feature.transactions.application.CreateIncomeCommand
+import io.github.tks18.pfetl.household.feature.transactions.application.CreateTransferCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransaction
+import io.github.tks18.pfetl.household.feature.transactions.application.CreatedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.application.EditOpeningBalanceCommand
 import io.github.tks18.pfetl.household.feature.transactions.application.SetOpeningBalanceCommand
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionStatus
@@ -479,6 +482,55 @@ class AndroidAppGraphTest {
                 val position =
                     (it.accountBalances.getPosition(incomeAccount.id) as AppResult.Success<AccountPosition>).value
                 assertEquals(1_000L, position.rawBalance.minorUnits)
+
+                val allAccounts =
+                    (it.accounts.listActive() as AppResult.Success<List<Account>>).value
+                val sourceAccount = allAccounts.first { candidate -> candidate.id != incomeAccount.id }
+                val transferService = graph.createTransferService(it.transfers, it.accounts, it.currencies)
+                val createdTransfer =
+                    (
+                        transferService.createTransfer(
+                            CreateTransferCommand(
+                                sourceAccountId = sourceAccount.id,
+                                destinationAccountId = incomeAccount.id,
+                                amount = MoneyAmount(400L, CurrencyCode.fromTrusted("INR")),
+                                financialDate = HouseholdDate(2025, 1, 6),
+                            ),
+                        ) as AppResult.Success<CreatedTransfer>
+                    ).value
+                val persistedTransfer =
+                    (
+                        it.transfers.getPair(createdTransfer.transferPairId)
+                            as AppResult.Success<PersistedTransfer?>
+                    ).value
+                assertEquals(
+                    PersistedTransfer(createdTransfer.pair, createdTransfer.outLeg, createdTransfer.inLeg),
+                    persistedTransfer,
+                )
+                val sourceAfter =
+                    (it.accountBalances.getPosition(sourceAccount.id) as AppResult.Success<AccountPosition>).value
+                val destinationAfter =
+                    (it.accountBalances.getPosition(incomeAccount.id) as AppResult.Success<AccountPosition>).value
+                assertEquals(12_100L, sourceAfter.rawBalance.minorUnits)
+                assertEquals(1_400L, destinationAfter.rawBalance.minorUnits)
+
+                val sessionTransfer =
+                    (
+                        it.transferService.createTransfer(
+                            CreateTransferCommand(
+                                sourceAccountId = incomeAccount.id,
+                                destinationAccountId = sourceAccount.id,
+                                amount = MoneyAmount(100L, CurrencyCode.fromTrusted("INR")),
+                                financialDate = HouseholdDate(2025, 1, 7),
+                            ),
+                        ) as AppResult.Success<CreatedTransfer>
+                    ).value
+                assertNotNull(
+                    (
+                        it.transfers.getPair(sessionTransfer.transferPairId)
+                            as AppResult.Success<PersistedTransfer?>
+                    ).value,
+                )
             }
         }
     }
