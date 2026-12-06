@@ -23,7 +23,9 @@ import io.github.tks18.pfetl.household.feature.currency.data.openCurrencyWriteSe
 import io.github.tks18.pfetl.household.feature.currency.data.openExchangeRateWriteSession
 import io.github.tks18.pfetl.household.feature.tags.data.TagWriteSession
 import io.github.tks18.pfetl.household.feature.tags.data.openTagWriteSession
+import io.github.tks18.pfetl.household.feature.transactions.application.TransferService
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransactionReadRepository
+import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
 import io.github.tks18.pfetl.household.feature.transactions.data.TransactionWriteSession
 import io.github.tks18.pfetl.household.feature.transactions.data.openTransactionWriteSession
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
@@ -212,6 +214,19 @@ class AndroidAppGraph(
             accounts = accounts,
             currencies = currencies,
             transactions = transactions,
+        )
+
+    fun createTransferService(
+        transfers: TransferRepository,
+        accounts: AccountReadRepository,
+        currencies: CurrencyReadRepository,
+    ): TransferService =
+        TransferService(
+            transfers = transfers,
+            accounts = accounts,
+            currencies = currencies,
+            idGenerator = idGenerator,
+            clock = clock,
         )
 
     internal fun createIncomeEntryViewModelFactory(): ViewModelProvider.Factory =
