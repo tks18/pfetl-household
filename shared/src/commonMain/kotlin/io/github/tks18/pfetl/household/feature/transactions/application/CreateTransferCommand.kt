@@ -138,3 +138,39 @@ data class UpdatedTransfer(
     val updatedAt: EpochMillis
         get() = pair.updatedAt
 }
+
+/**
+ * Explicit command to logically void an existing transfer aggregate (`POSTED -> VOIDED`) while
+ * retaining pair identity, both leg records, and any owned exchange fact for historical audit.
+ *
+ * When [expectedUpdatedAt] is provided, persistence rejects stale deletions if the transfer
+ * changed since it was loaded.
+ */
+data class DeleteTransferCommand(
+    val transferPairId: TransferPairId,
+    val expectedUpdatedAt: EpochMillis? = null,
+)
+
+/**
+ * Voided logical transfer aggregate returned only after atomic status transition commits.
+ */
+data class DeletedTransfer(
+    val pair: TransferPair,
+    val outLeg: TransactionRecord,
+    val inLeg: TransactionRecord,
+) {
+    val transferPairId: TransferPairId
+        get() = pair.id
+
+    val outTransactionId: TransactionId
+        get() = outLeg.id
+
+    val inTransactionId: TransactionId
+        get() = inLeg.id
+
+    val exchangeFact: TransferExchangeFact?
+        get() = pair.exchangeFact
+
+    val voidedAt: EpochMillis
+        get() = requireNotNull(outLeg.voidedAt)
+}

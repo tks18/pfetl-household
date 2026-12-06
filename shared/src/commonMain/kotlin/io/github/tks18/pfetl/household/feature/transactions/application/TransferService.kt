@@ -9,6 +9,7 @@ import io.github.tks18.pfetl.household.feature.currency.domain.CurrencyId
 import io.github.tks18.pfetl.household.feature.currency.domain.RateDirection
 import io.github.tks18.pfetl.household.feature.transactions.application.port.TransferRepository
 import io.github.tks18.pfetl.household.feature.transactions.domain.CanonicalTransactionPolicy
+import io.github.tks18.pfetl.household.feature.transactions.domain.PersistedTransfer
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionKind
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionPolicy
 import io.github.tks18.pfetl.household.feature.transactions.domain.TransactionRecord
@@ -232,6 +233,73 @@ class TransferService(
                     inLeg = persisted.inLeg,
                 )
             }
+    }
+
+    /**
+     * Logically voids a posted transfer aggregate (`POSTED -> VOIDED`) while retaining pair
+     * identity, both leg records, and any owned exchange fact as historical truth.
+     */
+    suspend fun deleteTransfer(command: DeleteTransferCommand): AppResult<DeletedTransfer> {
+        val existing =
+            transfers.getPair(command.transferPairId).fold({ it }, { return AppResult.Failure(it) })
+                ?: return AppResult.Failure(
+                    AppError.NotFound(
+                        entityKind = "TransferPair",
+                        identifier = command.transferPairId.value,
+                        message = "Transfer '${command.transferPairId.value}' does not exist.",
+                    ),
+                )
+
+        preflightDeletion(existing)?.let { return AppResult.Failure(it) }
+
+        if (command.expectedUpdatedAt != null && existing.pair.updatedAt != command.expectedUpdatedAt) {
+            return AppResult.Failure(
+                AppError.Conflict(
+                    reason = "stale_transfer_pair",
+                    message = "This transfer changed after it was loaded. Reload before deleting.",
+                ),
+            )
+        }
+
+        val voidedAt = clock.now()
+        if (voidedAt < existing.pair.createdAt ||
+            voidedAt < existing.outLeg.createdAt ||
+            voidedAt < existing.inLeg.createdAt
+        ) {
+            return AppResult.Failure(
+                AppError.Validation(
+                    field = "voidedAt",
+                    reason = ValidationReason.INVALID_STATE,
+                    message = "Transfer voidedAt must not precede createdAt.",
+                ),
+            )
+        }
+
+        return transfers
+            .voidPair(
+                id = command.transferPairId,
+                voidedAt = voidedAt,
+                expectedUpdatedAt = command.expectedUpdatedAt,
+            ).map { persisted ->
+                DeletedTransfer(
+                    pair = persisted.pair,
+                    outLeg = persisted.outLeg,
+                    inLeg = persisted.inLeg,
+                )
+            }
+    }
+
+    private fun preflightDeletion(existing: PersistedTransfer): AppError? {
+        if (existing.outLeg.status != TransactionStatus.POSTED ||
+            existing.inLeg.status != TransactionStatus.POSTED
+        ) {
+            return AppError.Validation(
+                field = "status",
+                reason = ValidationReason.INVALID_STATE,
+                message = "Transfer '${existing.pair.id.value}' is already voided.",
+            )
+        }
+        return null
     }
 
     private suspend fun validateAndResolveTransfer(

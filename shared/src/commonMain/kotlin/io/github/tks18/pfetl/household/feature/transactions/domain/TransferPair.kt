@@ -28,6 +28,7 @@ data class TransferPair(
     internal fun validateLegs(
         outLeg: TransactionRecord,
         inLeg: TransactionRecord,
+        allowVoided: Boolean = false,
     ): AppResult<Unit> {
         val violation =
             when {
@@ -40,7 +41,10 @@ data class TransferPair(
                 outLeg.transferPairId != id || inLeg.transferPairId != id ->
                     "Both transfer legs must reference the pair."
 
-                outLeg.status != TransactionStatus.POSTED || inLeg.status != TransactionStatus.POSTED ->
+                outLeg.status != inLeg.status ->
+                    "Both transfer legs must share the same lifecycle status."
+
+                !allowVoided && outLeg.status != TransactionStatus.POSTED ->
                     "Both transfer legs must be posted."
 
                 outLeg.accountId == inLeg.accountId ->
@@ -94,6 +98,15 @@ data class PersistedTransfer(
     val outLeg: TransactionRecord,
     val inLeg: TransactionRecord,
 ) {
+    val status: TransactionStatus
+        get() = outLeg.status
+
+    val isVoided: Boolean
+        get() = outLeg.status == TransactionStatus.VOIDED && inLeg.status == TransactionStatus.VOIDED
+
+    val voidedAt: EpochMillis?
+        get() = outLeg.voidedAt
+
     val exchangeFact: TransferExchangeFact?
         get() = pair.exchangeFact
 }
