@@ -29,6 +29,8 @@ import io.github.tks18.pfetl.household.android.feature.transactions.expense.Expe
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseEntryViewModel
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryRoute
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferEntryRoute
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferEntryViewModel
 import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionScheme
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.foundation.BootstrapMetadata
@@ -83,6 +85,8 @@ internal class HouseholdNavigationState(
     fun openIncomeEntry() = openTransactionEntry(HouseholdRoute.IncomeEntry)
 
     fun openExpenseEntry() = openTransactionEntry(HouseholdRoute.ExpenseEntry)
+
+    fun openTransferEntry() = openTransactionEntry(HouseholdRoute.TransferEntry)
 
     private fun openTransactionEntry(route: HouseholdRoute) {
         currentDestination = TopLevelDestination.TRANSACTIONS
@@ -141,6 +145,7 @@ internal fun HouseholdNavDisplay(
     val topLevelMetadata = remember { mapOf(TOP_LEVEL_ENTRY_METADATA_KEY to true) }
     var lastSavedIncomeId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastSavedExpenseId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastSavedTransferPairId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val provider =
         entryProvider<NavKey> {
@@ -149,15 +154,24 @@ internal fun HouseholdNavDisplay(
                     onAddIncome = {
                         lastSavedIncomeId = null
                         lastSavedExpenseId = null
+                        lastSavedTransferPairId = null
                         navigationState.openIncomeEntry()
                     },
                     showSavedIncomeBanner = lastSavedIncomeId != null,
                     onAddExpense = {
                         lastSavedIncomeId = null
                         lastSavedExpenseId = null
+                        lastSavedTransferPairId = null
                         navigationState.openExpenseEntry()
                     },
                     showSavedExpenseBanner = lastSavedExpenseId != null,
+                    onAddTransfer = {
+                        lastSavedIncomeId = null
+                        lastSavedExpenseId = null
+                        lastSavedTransferPairId = null
+                        navigationState.openTransferEntry()
+                    },
+                    showSavedTransferBanner = lastSavedTransferPairId != null,
                 )
             }
             entry<HouseholdRoute.Accounts>(metadata = topLevelMetadata) {
@@ -179,6 +193,20 @@ internal fun HouseholdNavDisplay(
                     onNavigateBack = navigationState::goBack,
                     onSaved = { id ->
                         lastSavedExpenseId = id.value
+                        navigationState.goBack()
+                    },
+                )
+            }
+            entry<HouseholdRoute.TransferEntry> {
+                val factory =
+                    remember(appGraph) {
+                        appGraph?.createTransferEntryViewModelFactory() ?: unavailableTransferFactory()
+                    }
+                TransferEntryRoute(
+                    factory = factory,
+                    onNavigateBack = navigationState::goBack,
+                    onSaved = { pairId ->
+                        lastSavedTransferPairId = pairId.value
                         navigationState.goBack()
                     },
                 )
@@ -241,6 +269,14 @@ private fun unavailableExpenseFactory(): ViewModelProvider.Factory =
     ExpenseEntryViewModel.Factory(
         loadOptions = { unavailableEntrySession },
         createExpense = { unavailableEntrySession },
+        clock = shellPreviewClock,
+    )
+
+private fun unavailableTransferFactory(): ViewModelProvider.Factory =
+    TransferEntryViewModel.Factory(
+        loadOptions = { unavailableEntrySession },
+        lookupDirectRate = { _, _, _ -> unavailableEntrySession },
+        createTransfer = { unavailableEntrySession },
         clock = shellPreviewClock,
     )
 

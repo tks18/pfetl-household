@@ -6,6 +6,9 @@ import io.github.tks18.pfetl.household.android.feature.transactions.expense.Expe
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.loadExpenseEntryOptions
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryDependencies
 import io.github.tks18.pfetl.household.android.feature.transactions.income.IncomeEntryViewModel
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferEntryViewModel
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.TransferSavedRateHint
+import io.github.tks18.pfetl.household.android.feature.transactions.transfer.loadTransferEntryOptions
 import io.github.tks18.pfetl.household.feature.accounts.application.AccountBalanceService
 import io.github.tks18.pfetl.household.feature.accounts.application.port.AccountReadRepository
 import io.github.tks18.pfetl.household.feature.accounts.data.AccountGroupWriteSession
@@ -248,15 +251,58 @@ class AndroidAppGraph(
     internal fun createExpenseEntryViewModelFactory(): ViewModelProvider.Factory =
         ExpenseEntryViewModel.Factory(
             loadOptions = {
-                withExpenseSession { session ->
+                withTransactionSession { session ->
                     loadExpenseEntryOptions(session.accounts, session.currencies, session.categories)
                 }
             },
-            createExpense = { command -> withExpenseSession { session -> session.createExpense(command) } },
+            createExpense = { command -> withTransactionSession { session -> session.createExpense(command) } },
             clock = clock,
         )
 
-    private suspend fun <T> withExpenseSession(
+    internal fun createTransferEntryViewModelFactory(): ViewModelProvider.Factory =
+        TransferEntryViewModel.Factory(
+            loadOptions = {
+                withTransactionSession { session ->
+                    loadTransferEntryOptions(
+                        accounts = session.accounts,
+                        currencies = session.currencies,
+                        accountBalances = session.accountBalances,
+                    )
+                }
+            },
+            lookupDirectRate = { baseCurrencyId, quoteCurrencyId, asOfDate ->
+                withContext(dispatchers.io) {
+                    when (val session = openExchangeRateSession()) {
+                        is AppResult.Success ->
+                            session.value.use { fxSession ->
+                                fxSession.exchangeRates
+                                    .selectLatestEligible(
+                                        baseCurrencyId = baseCurrencyId,
+                                        quoteCurrencyId = quoteCurrencyId,
+                                        asOfDate = asOfDate,
+                                    ).map { fact ->
+                                        fact?.let {
+                                            TransferSavedRateHint(
+                                                rate = it.rate,
+                                                effectiveDate = it.effectiveDate,
+                                            )
+                                        }
+                                    }
+                            }
+
+                        is AppResult.Failure -> session
+                    }
+                }
+            },
+            createTransfer = { command ->
+                withTransactionSession { session ->
+                    session.transferService.createTransfer(command)
+                }
+            },
+            clock = clock,
+        )
+
+    private suspend fun <T> withTransactionSession(
         block: suspend (TransactionWriteSession) -> AppResult<T>,
     ): AppResult<T> =
         withContext(dispatchers.io) {
