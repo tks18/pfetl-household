@@ -6,43 +6,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,8 +46,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryActions
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryCorrectionNotice
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryScaffold
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdEmptyState
@@ -89,36 +79,14 @@ internal fun ExpenseEntryScreen(
     LaunchedEffect(uiState.formRevision) {
         if (uiState.formRevision > 0) scrolling.scrollTo(0)
     }
-    Scaffold(
-        modifier = modifier.fillMaxSize().testTag("expense_entry_screen"),
-        contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.expense_entry_title),
-                        style = HouseholdTheme.typographyRoles.screenTitle,
-                        modifier = Modifier.householdHeading(),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = { onAction(ExpenseEntryAction.BackRequested) },
-                        enabled = !uiState.isSaving,
-                        modifier =
-                            Modifier
-                                .householdMinimumTouchTarget(dimensions.minTouchTarget)
-                                .testTag("expense_entry_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.expense_entry_navigate_back),
-                        )
-                    }
-                },
-            )
-        },
+    TransactionEntryScaffold(
+        title = stringResource(R.string.expense_entry_title),
+        backDescription = stringResource(R.string.expense_entry_navigate_back),
+        tag = "expense_entry",
+        isSaving = uiState.isSaving,
+        onBack = { onAction(ExpenseEntryAction.BackRequested) },
+        snackbarHostState = snackbarHostState,
+        modifier = modifier,
     ) { padding ->
         Box(
             modifier =
@@ -132,7 +100,7 @@ internal fun ExpenseEntryScreen(
             Column(
                 modifier =
                     Modifier
-                        .widthIn(max = dimensions.expandedWorkspaceMaxWidth)
+                        .widthIn(max = dimensions.transactionEntryMaxWidth)
                         .fillMaxWidth()
                         .verticalScroll(scrolling)
                         .padding(horizontal = spacing.lg, vertical = spacing.md),
@@ -195,7 +163,6 @@ private fun ExpenseEntryForm(
     val account = state.selectedAccount
     val category = state.selectedCategory
     val decimalScale = account?.decimalScale ?: 2
-    val threshold = HouseholdTheme.dimensions.minTouchTarget
     val field = key(state.formRevision) { rememberTextFieldState(initialText = state.amountText) }
     val latestText by rememberUpdatedState(state.amountText)
     val latestOnAction by rememberUpdatedState(onAction)
@@ -205,31 +172,32 @@ private fun ExpenseEntryForm(
         }
     }
 
-    ExpenseMeaningBanner(state.amountMeaning)
     state.loadError?.let { ExpenseLoadError(it, onAction) }
     state.submissionError?.let { ExpenseSubmissionError(it) }
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        HouseholdMoneyField(
-            state = field,
-            label = stringResource(R.string.expense_entry_amount_label),
-            placeholder = if (decimalScale == 0) "0" else "0." + "0".repeat(decimalScale),
-            config =
-                HouseholdMoneyFieldConfig(
-                    maxFractionDigits = decimalScale,
-                    allowSign = true,
-                    currencySymbol = account?.let { it.currencySymbol ?: it.currencyCode.value },
-                ),
-            validation =
-                state.amountError?.let { HouseholdFieldValidation.Error(expenseAmountError(it, decimalScale)) }
-                    ?: HouseholdFieldValidation.Valid(),
-            imeAction = ImeAction.Done,
-            enabled = enabled,
-            modifier = Modifier.padding(HouseholdTheme.spacing.lg).testTag("expense_entry_amount_field"),
+    HouseholdMoneyField(
+        state = field,
+        label = stringResource(R.string.expense_entry_amount_label),
+        placeholder = if (decimalScale == 0) "0" else "0." + "0".repeat(decimalScale),
+        config =
+            HouseholdMoneyFieldConfig(
+                maxFractionDigits = decimalScale,
+                allowSign = true,
+                currencySymbol = account?.let { it.currencySymbol ?: it.currencyCode.value },
+            ),
+        validation =
+            state.amountError?.let { HouseholdFieldValidation.Error(expenseAmountError(it, decimalScale)) }
+                ?: HouseholdFieldValidation.Valid(),
+        imeAction = ImeAction.Done,
+        enabled = enabled,
+        modifier = Modifier.testTag("expense_entry_amount_field"),
+    )
+
+    if (state.amountMeaning == ExpenseAmountMeaning.REBATE_OR_CORRECTION) {
+        TransactionEntryCorrectionNotice(
+            title = stringResource(R.string.expense_entry_rebate),
+            description = stringResource(R.string.expense_entry_rebate_help),
+            modifier = Modifier.testTag("expense_entry_amount_meaning"),
         )
     }
 
@@ -238,6 +206,8 @@ private fun ExpenseEntryForm(
         selectedText = category?.let { expenseCategoryLabel(it) },
         placeholder = stringResource(R.string.expense_entry_choose_category),
         onOpen = { onAction(ExpenseEntryAction.OpenPicker(ExpenseEntryPicker.CATEGORY)) },
+        compact = true,
+        leadingContent = { Icon(Icons.Rounded.Category, contentDescription = null) },
         validation = expenseSelectionValidation(state.categoryError, account = false),
         enabled = enabled && state.options?.categories?.isNotEmpty() == true,
         modifier = Modifier.testTag("expense_entry_category_selector"),
@@ -247,6 +217,8 @@ private fun ExpenseEntryForm(
         selectedText = account?.let { expenseAccountLabel(it) },
         placeholder = stringResource(R.string.expense_entry_choose_account),
         onOpen = { onAction(ExpenseEntryAction.OpenPicker(ExpenseEntryPicker.ACCOUNT)) },
+        compact = true,
+        leadingContent = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
         validation =
             if (state.accountError == null && account?.includeInTotals == false) {
                 HouseholdFieldValidation.Valid(stringResource(R.string.expense_entry_excluded_totals))
@@ -259,85 +231,24 @@ private fun ExpenseEntryForm(
     ExpenseDateAndTimeFields(state, onAction, enabled)
 
     val canSubmit = enabled && state.options?.hasPrerequisites == true && state.loadError == null
-    Button(
-        onClick = {
+    val finance = HouseholdTheme.financeColors
+    TransactionEntryActions(
+        saveLabel = stringResource(if (state.isSaving) R.string.expense_entry_saving else R.string.expense_entry_save),
+        continueLabel = stringResource(R.string.expense_entry_save_continue),
+        tag = "expense_entry",
+        enabled = canSubmit,
+        isSaving = state.isSaving,
+        accent = finance.expense,
+        onAccent = finance.onExpense,
+        onSave = {
             onAction(ExpenseEntryAction.AmountChanged(field.text.toString()))
             onAction(ExpenseEntryAction.Save)
         },
-        enabled = canSubmit,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .householdMinimumTouchTarget(threshold)
-                .testTag("expense_entry_save_button"),
-    ) {
-        if (state.isSaving) {
-            CircularProgressIndicator(
-                modifier = Modifier.padding(end = HouseholdTheme.spacing.sm).size(18.dp),
-                strokeWidth = 2.dp,
-            )
-        }
-        Text(stringResource(if (state.isSaving) R.string.expense_entry_saving else R.string.expense_entry_save))
-    }
-    FilledTonalButton(
-        onClick = {
+        onContinue = {
             onAction(ExpenseEntryAction.AmountChanged(field.text.toString()))
             onAction(ExpenseEntryAction.SaveAndContinue)
         },
-        enabled = canSubmit,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .householdMinimumTouchTarget(threshold)
-                .testTag("expense_entry_save_and_continue_button"),
-    ) {
-        Text(stringResource(R.string.expense_entry_save_continue))
-    }
-}
-
-@Composable
-private fun ExpenseMeaningBanner(meaning: ExpenseAmountMeaning) {
-    val rebate = meaning == ExpenseAmountMeaning.REBATE_OR_CORRECTION
-    val finance = HouseholdTheme.financeColors
-    val foreground = if (rebate) finance.onWarningContainer else finance.onExpenseContainer
-    val spacing = HouseholdTheme.spacing
-    Surface(
-        color = if (rebate) finance.warningContainer else finance.expenseContainer,
-        contentColor = foreground,
-        shape = MaterialTheme.shapes.large,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .testTag("expense_entry_amount_meaning")
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Row(
-            modifier = Modifier.padding(spacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = if (rebate) Icons.Rounded.Replay else Icons.Rounded.ArrowDownward,
-                contentDescription = null,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.xs), modifier = Modifier.weight(1f)) {
-                Text(
-                    text =
-                        stringResource(
-                            if (rebate) R.string.expense_entry_rebate else R.string.expense_entry_expense,
-                        ),
-                    style = HouseholdTheme.typographyRoles.rowTitle,
-                )
-                Text(
-                    text =
-                        stringResource(
-                            if (rebate) R.string.expense_entry_rebate_help else R.string.expense_entry_expense_help,
-                        ),
-                    style = HouseholdTheme.typographyRoles.supportingText,
-                )
-            }
-        }
-    }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -362,6 +273,8 @@ private fun ExpenseDateAndTimeFields(
                 .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
         placeholder = stringResource(R.string.expense_entry_date),
         onOpen = { onAction(ExpenseEntryAction.OpenPicker(ExpenseEntryPicker.DATE)) },
+        compact = true,
+        leadingContent = { Icon(Icons.Rounded.CalendarToday, contentDescription = null) },
         enabled = enabled,
         modifier = Modifier.testTag("expense_entry_date_selector"),
     )
@@ -390,6 +303,8 @@ private fun ExpenseDateAndTimeFields(
                 },
             placeholder = stringResource(R.string.expense_entry_no_time),
             onOpen = { onAction(ExpenseEntryAction.OpenPicker(ExpenseEntryPicker.TIME)) },
+            compact = true,
+            leadingContent = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
             enabled = enabled,
             modifier = Modifier.weight(1f).testTag("expense_entry_time_selector"),
         )

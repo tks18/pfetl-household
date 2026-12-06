@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import io.github.tks18.pfetl.household.android.debug.DemoLedgerContent
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseAccountOption
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseCategoryOption
 import io.github.tks18.pfetl.household.android.feature.transactions.expense.ExpenseEntryOptions
@@ -136,6 +137,26 @@ fun ExpenseEntryDarkGoldenTest() {
     ExpenseGolden(
         ExpenseGoldenFixtures.valid.copy(amountText = "-25.00"),
     )
+}
+
+@PreviewTest
+@Preview(
+    name = "Expense Entry Demo Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 870,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+fun ExpenseEntryDemoDarkGoldenTest() {
+    HouseholdGoldenSurface {
+        DemoLedgerContent {
+            ExpenseEntryScreen(
+                uiState = ExpenseGoldenFixtures.valid,
+                onAction = {},
+            )
+        }
+    }
 }
 
 @PreviewTest

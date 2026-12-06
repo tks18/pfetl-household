@@ -2,7 +2,6 @@ package io.github.tks18.pfetl.household.android.feature.transactions.income
 
 import android.content.res.Configuration
 import android.text.format.DateFormat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,50 +9,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,8 +43,6 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TimePickerDialogDefaults
 import androidx.compose.material3.TimePickerDisplayMode
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -85,24 +63,24 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.tks18.pfetl.household.android.R
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryActions
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryCorrectionNotice
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionEntryScaffold
+import io.github.tks18.pfetl.household.android.feature.transactions.TransactionPickerOption
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdHeading
 import io.github.tks18.pfetl.household.android.ui.accessibility.householdMinimumTouchTarget
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdEmptyState
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdErrorState
-import io.github.tks18.pfetl.household.android.ui.component.HouseholdListRow
 import io.github.tks18.pfetl.household.android.ui.component.HouseholdLoadingState
-import io.github.tks18.pfetl.household.android.ui.component.HouseholdMetricTone
 import io.github.tks18.pfetl.household.android.ui.component.form.HouseholdFieldValidation
 import io.github.tks18.pfetl.household.android.ui.component.form.HouseholdMoneyField
 import io.github.tks18.pfetl.household.android.ui.component.form.HouseholdMoneyFieldConfig
 import io.github.tks18.pfetl.household.android.ui.component.form.HouseholdSelectionSheet
 import io.github.tks18.pfetl.household.android.ui.component.form.HouseholdSelectorField
 import io.github.tks18.pfetl.household.android.ui.haptics.HapticIntent
-import io.github.tks18.pfetl.household.android.ui.motion.HouseholdMotionRole
 import io.github.tks18.pfetl.household.android.ui.theme.HouseholdTheme
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountClassification
 import io.github.tks18.pfetl.household.feature.accounts.domain.AccountId
@@ -129,59 +107,24 @@ internal fun IncomeEntryScreen(
 ) {
     val spacing = HouseholdTheme.spacing
     val dimensions = HouseholdTheme.dimensions
-    val typographyRoles = HouseholdTheme.typographyRoles
     val financeColors = HouseholdTheme.financeColors
     val haptics = HouseholdTheme.haptics
 
-    Scaffold(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .testTag("income_entry_screen"),
-        contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.income_entry_title),
-                        style = typographyRoles.screenTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier
-                                .householdHeading()
-                                .testTag("income_entry_title"),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = { onAction(IncomeEntryAction.NavigateBackRequested) },
-                        enabled = !uiState.isSaving,
-                        modifier =
-                            Modifier
-                                .householdMinimumTouchTarget(dimensions.minTouchTarget)
-                                .testTag("income_entry_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.income_entry_cd_navigate_back),
-                        )
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-            )
-        },
+    TransactionEntryScaffold(
+        title = stringResource(R.string.income_entry_title),
+        backDescription = stringResource(R.string.income_entry_cd_navigate_back),
+        tag = "income_entry",
+        isSaving = uiState.isSaving,
+        onBack = { onAction(IncomeEntryAction.NavigateBackRequested) },
+        snackbarHostState = snackbarHostState,
+        modifier = modifier,
     ) { innerPadding ->
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
                     .imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -191,7 +134,7 @@ internal fun IncomeEntryScreen(
                     Box(
                         modifier =
                             Modifier
-                                .widthIn(max = dimensions.expandedWorkspaceMaxWidth)
+                                .widthIn(max = dimensions.transactionEntryMaxWidth)
                                 .fillMaxSize()
                                 .padding(spacing.lg)
                                 .verticalScroll(rememberScrollState()),
@@ -208,7 +151,7 @@ internal fun IncomeEntryScreen(
                     Box(
                         modifier =
                             Modifier
-                                .widthIn(max = dimensions.expandedWorkspaceMaxWidth)
+                                .widthIn(max = dimensions.transactionEntryMaxWidth)
                                 .fillMaxSize()
                                 .padding(spacing.lg)
                                 .verticalScroll(rememberScrollState()),
@@ -242,7 +185,7 @@ internal fun IncomeEntryScreen(
                     Box(
                         modifier =
                             Modifier
-                                .widthIn(max = dimensions.expandedWorkspaceMaxWidth)
+                                .widthIn(max = dimensions.transactionEntryMaxWidth)
                                 .fillMaxSize()
                                 .padding(spacing.lg)
                                 .verticalScroll(rememberScrollState()),
@@ -262,7 +205,7 @@ internal fun IncomeEntryScreen(
                         onAction = onAction,
                         modifier =
                             Modifier
-                                .widthIn(max = dimensions.expandedWorkspaceMaxWidth)
+                                .widthIn(max = dimensions.transactionEntryMaxWidth)
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = spacing.lg, vertical = spacing.md),
@@ -438,7 +381,6 @@ private fun IncomeEntryFormBody(
     val dimensions = HouseholdTheme.dimensions
     val typographyRoles = HouseholdTheme.typographyRoles
     val financeColors = HouseholdTheme.financeColors
-    val motionScheme = HouseholdTheme.motion
     val haptics = HouseholdTheme.haptics
 
     val amountFieldState = rememberTextFieldState(initialText = uiState.amountText)
@@ -474,7 +416,7 @@ private fun IncomeEntryFormBody(
     val selectedAccount = uiState.selectedAccount
     val selectedCategory = uiState.selectedCategory
 
-    val amountValidation = resolveAmountValidation(uiState.validation.amountError, selectedAccount)
+    val amountValidation = resolveAmountValidation(uiState.validation.amountError)
     val categoryValidation = resolveCategoryValidation(uiState.validation.categoryError)
     val accountValidation = resolveAccountValidation(uiState.validation.accountError, selectedAccount)
 
@@ -482,83 +424,6 @@ private fun IncomeEntryFormBody(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        AnimatedContent(
-            targetState = uiState.isCorrectionMode,
-            transitionSpec = { motionScheme.stateChangeTransform(HouseholdMotionRole.EMPHASIZED) },
-            label = "IncomeModeBannerTransition",
-        ) { correctionMode ->
-            val containerColor =
-                if (correctionMode) {
-                    financeColors.warningContainer
-                } else {
-                    financeColors.incomeContainer
-                }
-            val contentColor =
-                if (correctionMode) {
-                    financeColors.onWarningContainer
-                } else {
-                    financeColors.onIncomeContainer
-                }
-            val icon =
-                if (correctionMode) {
-                    Icons.Rounded.WarningAmber
-                } else {
-                    Icons.Rounded.ArrowUpward
-                }
-            val badgeText =
-                stringResource(
-                    if (correctionMode) {
-                        R.string.income_entry_mode_correction_badge
-                    } else {
-                        R.string.income_entry_mode_normal_badge
-                    },
-                )
-            val supportingText =
-                stringResource(
-                    if (correctionMode) {
-                        R.string.income_entry_mode_correction_supporting
-                    } else {
-                        R.string.income_entry_mode_normal_supporting
-                    },
-                )
-
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = containerColor,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("income_entry_mode_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = contentColor,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = typographyRoles.rowTitle,
-                            color = contentColor,
-                        )
-                        Text(
-                            text = supportingText,
-                            style = typographyRoles.caption,
-                            color = contentColor,
-                        )
-                    }
-                }
-            }
-        }
-
         AnimatedVisibility(visible = !uiState.submissionError.isNullOrBlank()) {
             val submissionMessage = uiState.submissionError.orEmpty()
             Surface(
@@ -592,39 +457,33 @@ private fun IncomeEntryFormBody(
             }
         }
 
-        ElevatedCard(
-            shape = MaterialTheme.shapes.large,
-            colors =
-                CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                val decimalScale = selectedAccount?.decimalScale ?: DEFAULT_DECIMAL_SCALE
-                val currencySymbol =
-                    selectedAccount?.let { account ->
-                        account.currencySymbol ?: account.currencyCode.value
-                    }
-                HouseholdMoneyField(
-                    state = amountFieldState,
-                    label = stringResource(R.string.income_entry_amount_label),
-                    placeholder = formatAmountPlaceholder(decimalScale),
-                    config =
-                        HouseholdMoneyFieldConfig(
-                            maxFractionDigits = decimalScale,
-                            allowSign = true,
-                            currencySymbol = currencySymbol,
-                        ),
-                    validation = amountValidation,
-                    enabled = !uiState.isSaving,
-                    imeAction = ImeAction.Done,
-                    modifier = Modifier.testTag("income_entry_amount_field"),
-                )
+        val decimalScale = selectedAccount?.decimalScale ?: DEFAULT_DECIMAL_SCALE
+        val currencySymbol =
+            selectedAccount?.let { account ->
+                account.currencySymbol ?: account.currencyCode.value
             }
+        HouseholdMoneyField(
+            state = amountFieldState,
+            label = stringResource(R.string.income_entry_amount_label),
+            placeholder = formatAmountPlaceholder(decimalScale),
+            config =
+                HouseholdMoneyFieldConfig(
+                    maxFractionDigits = decimalScale,
+                    allowSign = true,
+                    currencySymbol = currencySymbol,
+                ),
+            validation = amountValidation,
+            enabled = !uiState.isSaving,
+            imeAction = ImeAction.Done,
+            modifier = Modifier.testTag("income_entry_amount_field"),
+        )
+
+        AnimatedVisibility(visible = uiState.isCorrectionMode) {
+            TransactionEntryCorrectionNotice(
+                title = stringResource(R.string.income_entry_mode_correction_badge),
+                description = stringResource(R.string.income_entry_mode_correction_supporting),
+                modifier = Modifier.testTag("income_entry_mode_banner"),
+            )
         }
 
         val selectedCategoryLabel =
@@ -645,6 +504,7 @@ private fun IncomeEntryFormBody(
             selectedText = selectedCategoryLabel,
             placeholder = stringResource(R.string.income_entry_category_placeholder),
             onOpen = { onAction(IncomeEntryAction.OpenCategorySheet) },
+            compact = true,
             leadingContent = {
                 Icon(
                     imageVector = Icons.Rounded.Category,
@@ -671,6 +531,7 @@ private fun IncomeEntryFormBody(
             selectedText = selectedAccountLabel,
             placeholder = stringResource(R.string.income_entry_account_placeholder),
             onOpen = { onAction(IncomeEntryAction.OpenAccountSheet) },
+            compact = true,
             leadingContent = {
                 Icon(
                     imageVector = Icons.Rounded.AccountBalanceWallet,
@@ -689,6 +550,7 @@ private fun IncomeEntryFormBody(
                 selectedText = formatDisplayDate(uiState.financialDate),
                 placeholder = stringResource(R.string.income_entry_date_placeholder),
                 onOpen = { onAction(IncomeEntryAction.OpenDatePicker) },
+                compact = true,
                 leadingContent = {
                     Icon(
                         imageVector = Icons.Rounded.CalendarToday,
@@ -696,13 +558,6 @@ private fun IncomeEntryFormBody(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                validation =
-                    HouseholdFieldValidation.Valid(
-                        stringResource(
-                            R.string.income_entry_date_supporting,
-                            uiState.financialDate.toIsoString(),
-                        ),
-                    ),
                 enabled = !uiState.isSaving,
                 modifier = Modifier.testTag("income_entry_date_selector"),
             )
@@ -715,43 +570,27 @@ private fun IncomeEntryFormBody(
             ) {
                 val isTodaySelected = uiState.financialDate == uiState.todayDate
                 val isYesterdaySelected = uiState.financialDate == yesterdayDate
-                AssistChip(
+                FilterChip(
+                    selected = isTodaySelected,
                     onClick = {
                         haptics.perform(HapticIntent.SELECTION)
                         onAction(IncomeEntryAction.SelectToday)
                     },
                     enabled = !uiState.isSaving,
                     label = { Text(text = stringResource(R.string.income_entry_date_chip_today)) },
-                    colors =
-                        AssistChipDefaults.assistChipColors(
-                            containerColor =
-                                if (isTodaySelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                        ),
                     modifier =
                         Modifier
                             .householdMinimumTouchTarget(dimensions.minTouchTarget)
                             .testTag("income_entry_date_today_chip"),
                 )
-                AssistChip(
+                FilterChip(
+                    selected = isYesterdaySelected,
                     onClick = {
                         haptics.perform(HapticIntent.SELECTION)
                         onAction(IncomeEntryAction.SelectYesterday)
                     },
                     enabled = !uiState.isSaving,
                     label = { Text(text = stringResource(R.string.income_entry_date_chip_yesterday)) },
-                    colors =
-                        AssistChipDefaults.assistChipColors(
-                            containerColor =
-                                if (isYesterdaySelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                        ),
                     modifier =
                         Modifier
                             .householdMinimumTouchTarget(dimensions.minTouchTarget)
@@ -763,13 +602,14 @@ private fun IncomeEntryFormBody(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             HouseholdSelectorField(
                 label = stringResource(R.string.income_entry_time_label),
                 selectedText = uiState.occurredTime?.let(::formatDisplayTime),
                 placeholder = stringResource(R.string.income_entry_time_placeholder),
                 onOpen = { onAction(IncomeEntryAction.OpenTimePicker) },
+                compact = true,
                 leadingContent = {
                     Icon(
                         imageVector = Icons.Rounded.Schedule,
@@ -777,10 +617,6 @@ private fun IncomeEntryFormBody(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                validation =
-                    HouseholdFieldValidation.Valid(
-                        stringResource(R.string.income_entry_time_supporting),
-                    ),
                 enabled = !uiState.isSaving,
                 modifier =
                     Modifier
@@ -797,7 +633,6 @@ private fun IncomeEntryFormBody(
                     enabled = !uiState.isSaving,
                     modifier =
                         Modifier
-                            .padding(top = spacing.sm)
                             .householdMinimumTouchTarget(dimensions.minTouchTarget)
                             .testTag("income_entry_time_clear_button"),
                 ) {
@@ -809,46 +644,18 @@ private fun IncomeEntryFormBody(
             }
         }
 
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = spacing.sm, bottom = spacing.md),
-            verticalArrangement = Arrangement.spacedBy(spacing.sm),
-        ) {
-            Button(
-                onClick = { onAction(IncomeEntryAction.Save) },
-                enabled = !uiState.isSaving,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .householdMinimumTouchTarget(dimensions.minTouchTarget)
-                        .testTag("income_entry_save_button"),
-            ) {
-                if (uiState.isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(modifier = Modifier.width(spacing.sm))
-                    Text(text = stringResource(R.string.income_entry_saving_cta))
-                } else {
-                    Text(text = stringResource(R.string.income_entry_save_cta))
-                }
-            }
-
-            FilledTonalButton(
-                onClick = { onAction(IncomeEntryAction.SaveAndContinue) },
-                enabled = !uiState.isSaving,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .householdMinimumTouchTarget(dimensions.minTouchTarget)
-                        .testTag("income_entry_save_and_continue_button"),
-            ) {
-                Text(text = stringResource(R.string.income_entry_save_and_continue_cta))
-            }
-        }
+        val saveLabel = if (uiState.isSaving) R.string.income_entry_saving_cta else R.string.income_entry_save_cta
+        TransactionEntryActions(
+            saveLabel = stringResource(saveLabel),
+            continueLabel = stringResource(R.string.income_entry_save_and_continue_cta),
+            tag = "income_entry",
+            enabled = !uiState.isSaving,
+            isSaving = uiState.isSaving,
+            accent = financeColors.income,
+            onAccent = financeColors.onIncome,
+            onSave = { onAction(IncomeEntryAction.Save) },
+            onContinue = { onAction(IncomeEntryAction.SaveAndContinue) },
+        )
     }
 }
 
@@ -868,42 +675,11 @@ private fun IncomeCategorySelectionSheet(
         onDismiss = onDismiss,
     ) {
         categories.forEach { category ->
-            val selected = category.id == selectedCategoryId
             val isChild = category.parentId != null
-            HouseholdListRow(
-                headline = category.name,
-                supportingText =
-                    category.parentName
-                        ?: stringResource(R.string.income_entry_category_root_badge),
-                leadingContent = {
-                    Icon(
-                        imageVector =
-                            when {
-                                selected -> Icons.Rounded.CheckCircle
-                                isChild -> Icons.Rounded.SubdirectoryArrowRight
-                                else -> Icons.Rounded.Category
-                            },
-                        contentDescription = null,
-                        tint =
-                            if (selected) {
-                                HouseholdTheme.financeColors.income
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                    )
-                },
-                trailingPrimary =
-                    if (selected) {
-                        stringResource(R.string.income_entry_selected_option_badge)
-                    } else {
-                        null
-                    },
-                trailingTone =
-                    if (selected) {
-                        HouseholdMetricTone.INCOME
-                    } else {
-                        HouseholdMetricTone.NEUTRAL
-                    },
+            TransactionPickerOption(
+                title = category.name,
+                supporting = category.parentName,
+                selected = category.id == selectedCategoryId,
                 onClick = { onSelect(category.id) },
                 modifier =
                     Modifier
@@ -940,39 +716,12 @@ private fun IncomeAccountSelectionSheet(
                 } else {
                     classificationLabel
                 }
-            HouseholdListRow(
-                headline = account.name,
-                supportingText = supporting,
-                leadingContent = {
-                    Icon(
-                        imageVector =
-                            if (selected) {
-                                Icons.Rounded.CheckCircle
-                            } else {
-                                Icons.Rounded.AccountBalanceWallet
-                            },
-                        contentDescription = null,
-                        tint =
-                            if (selected) {
-                                HouseholdTheme.financeColors.income
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                    )
-                },
-                trailingPrimary = account.currencyCode.value,
-                trailingSecondary =
-                    if (selected) {
-                        stringResource(R.string.income_entry_selected_option_badge)
-                    } else {
-                        null
-                    },
-                trailingTone =
-                    if (selected) {
-                        HouseholdMetricTone.INCOME
-                    } else {
-                        HouseholdMetricTone.NEUTRAL
-                    },
+            val title =
+                stringResource(R.string.income_entry_account_display_format, account.name, account.currencyCode.value)
+            TransactionPickerOption(
+                title = title,
+                supporting = supporting,
+                selected = selected,
                 onClick = { onSelect(account.id) },
                 modifier = Modifier.testTag("income_account_option_${account.id.value}"),
             )
@@ -981,23 +730,9 @@ private fun IncomeAccountSelectionSheet(
 }
 
 @Composable
-private fun resolveAmountValidation(
-    error: IncomeAmountError?,
-    selectedAccount: IncomeAccountOption?,
-): HouseholdFieldValidation =
+private fun resolveAmountValidation(error: IncomeAmountError?): HouseholdFieldValidation =
     when (error) {
-        null -> {
-            val supporting =
-                if (selectedAccount != null) {
-                    stringResource(
-                        R.string.income_entry_amount_supporting_currency,
-                        selectedAccount.currencyCode.value,
-                    )
-                } else {
-                    stringResource(R.string.income_entry_amount_supporting_default)
-                }
-            HouseholdFieldValidation.Valid(supporting)
-        }
+        null -> HouseholdFieldValidation.Valid()
 
         IncomeAmountError.Required ->
             HouseholdFieldValidation.Error(stringResource(R.string.income_entry_amount_error_required))
@@ -1034,10 +769,7 @@ private fun resolveAmountValidation(
 @Composable
 private fun resolveCategoryValidation(error: IncomeSelectionError?): HouseholdFieldValidation =
     when (error) {
-        null ->
-            HouseholdFieldValidation.Valid(
-                stringResource(R.string.income_entry_category_supporting),
-            )
+        null -> HouseholdFieldValidation.Valid()
 
         IncomeSelectionError.Required ->
             HouseholdFieldValidation.Error(stringResource(R.string.income_entry_category_error_required))
@@ -1057,7 +789,7 @@ private fun resolveAccountValidation(
                 if (selectedAccount != null && !selectedAccount.includeInTotals) {
                     stringResource(R.string.income_entry_account_excluded_totals_note)
                 } else {
-                    stringResource(R.string.income_entry_account_supporting)
+                    null
                 }
             HouseholdFieldValidation.Valid(supporting)
         }
